@@ -22,6 +22,7 @@ func _initialize() -> void:
 	await _test_four_grading_companies_and_3d_slabs()
 
 	CardMeshBuilder.clear_cached_mesh()
+	SlabMeshBuilder.clear_caches()
 	CardMaterialFactory.clear_cached_shaders()
 	CardProtectionBuilder.clear_caches()
 	CardRenderCache.clear_all()
@@ -908,19 +909,61 @@ func _test_four_grading_companies_and_3d_slabs() -> void:
 	inspect_rig.grade_inspected_card(true, "LGA")
 	inspect_rig.toggle_shelf_placement(true)
 
+	var pca_shell: MeshInstance3D = c_pca.get_node_or_null("CgsSlab/AcrylicShell") as MeshInstance3D
+	var vgs_shell: MeshInstance3D = c_vgs.get_node_or_null("CgsSlab/AcrylicShell") as MeshInstance3D
+	var lga_shell: MeshInstance3D = c_lga.get_node_or_null("CgsSlab/AcrylicShell") as MeshInstance3D
+
+	var pca_notches: MeshInstance3D = c_pca.get_node_or_null("CgsSlab/PcaCornerNotches") as MeshInstance3D
+	var vgs_notches: MeshInstance3D = c_vgs.get_node_or_null("CgsSlab/PcaCornerNotches") as MeshInstance3D
+	var pca_vgs_sleeve: MeshInstance3D = c_pca.get_node_or_null("CgsSlab/VgsInnerSleeve") as MeshInstance3D
+	var vgs_inner_sleeve: MeshInstance3D = c_vgs.get_node_or_null("CgsSlab/VgsInnerSleeve") as MeshInstance3D
+
 	var pca_backing: MeshInstance3D = c_pca.get_node_or_null("CgsSlab/LabelPlate/LabelBacking") as MeshInstance3D
 	var vgs_backing: MeshInstance3D = c_vgs.get_node_or_null("CgsSlab/LabelPlate/LabelBacking") as MeshInstance3D
 	var lga_backing: MeshInstance3D = c_lga.get_node_or_null("CgsSlab/LabelPlate/LabelBacking") as MeshInstance3D
+
+	var pca_front: MeshInstance3D = c_pca.get_node_or_null("CgsSlab/LabelPlate/LabelFront") as MeshInstance3D
+	var pca_back: MeshInstance3D = c_pca.get_node_or_null("CgsSlab/LabelPlate/LabelBack") as MeshInstance3D
 	var lga_front: MeshInstance3D = c_lga.get_node_or_null("CgsSlab/LabelPlate/LabelFront") as MeshInstance3D
-	var lga_mat: StandardMaterial3D = lga_front.get_surface_override_material(0) as StandardMaterial3D if lga_front != null else null
+	var lga_back: MeshInstance3D = c_lga.get_node_or_null("CgsSlab/LabelPlate/LabelBack") as MeshInstance3D
+
+	var pca_shell_mat: ShaderMaterial = pca_shell.get_surface_override_material(0) as ShaderMaterial if pca_shell != null else null
+	var pca_front_mat: ShaderMaterial = pca_front.get_surface_override_material(0) as ShaderMaterial if pca_front != null else null
+	var pca_back_mat: ShaderMaterial = pca_back.get_surface_override_material(0) as ShaderMaterial if pca_back != null else null
+	var lga_front_mat: ShaderMaterial = lga_front.get_surface_override_material(0) as ShaderMaterial if lga_front != null else null
+	var lga_back_mat: ShaderMaterial = lga_back.get_surface_override_material(0) as ShaderMaterial if lga_back != null else null
+
+	var pca_depth: float = pca_shell.mesh.get_aabb().size.z if (pca_shell != null and pca_shell.mesh != null) else 0.0
+	var vgs_depth: float = vgs_shell.mesh.get_aabb().size.z if (vgs_shell != null and vgs_shell.mesh != null) else 0.0
+	var lga_mode_front: int = int(lga_front_mat.get_shader_parameter("label_mode")) if lga_front_mat != null else -1
+	var lga_mode_back: int = int(lga_back_mat.get_shader_parameter("label_mode")) if lga_back_mat != null else -1
+	var pca_front_tex: Variant = pca_front_mat.get_shader_parameter("albedo_tex") if pca_front_mat != null else null
+	var pca_back_tex: Variant = pca_back_mat.get_shader_parameter("albedo_tex") if pca_back_mat != null else null
+	var slab_cache_stats: Dictionary = CardRenderCache.get_stats()
 
 	_assert_true(
 		shelf_rig.get_displayed_cards().size() == 3
+		and pca_shell_mat != null and pca_shell_mat.shader != null and pca_shell_mat.shader.resource_path.ends_with("slab_acrylic.gdshader")
+		and vgs_depth > pca_depth * 1.4
+		and lga_shell != null and lga_shell.mesh != null
+		and pca_notches != null and pca_notches.visible and vgs_notches != null and not vgs_notches.visible
+		and vgs_inner_sleeve != null and vgs_inner_sleeve.visible and pca_vgs_sleeve != null and not pca_vgs_sleeve.visible,
+		"Geometría 3D diferenciada por empresa: VGS gruesa + inner sleeve, PCA delgada + muescas y shader acrílico PBR",
+		"pca_d=%.4f vgs_d=%.4f" % [pca_depth, vgs_depth]
+	)
+
+	_assert_true(
+		SlabLabelRenderer.TEX_W == 1280 and SlabLabelRenderer.TEX_H == 384
 		and pca_backing != null and pca_backing.visible
 		and vgs_backing != null and vgs_backing.visible
 		and lga_backing != null and not lga_backing.visible
-		and lga_mat != null and lga_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA,
-		"Slabs 3D de PCA, VGS Black Label y LGA láser conviven en la repisa con materiales independientes"
+		and pca_front_mat != null and pca_back_mat != null
+		and pca_front_mat.shader != null and pca_front_mat.shader.resource_path.ends_with("slab_label.gdshader")
+		and pca_front_tex is Texture2D and pca_back_tex is Texture2D
+		and lga_mode_front == 3 and lga_mode_back == 3
+		and int(slab_cache_stats.get("slabs", 0)) >= 3,
+		"Etiquetas 1280x384 frente/reverso con shader foil/láser y caché LRU independientes por slab",
+		"lga_f=%d lga_b=%d slabs_cached=%d" % [lga_mode_front, lga_mode_back, int(slab_cache_stats.get("slabs", 0))]
 	)
 
 	root.remove_child(room)

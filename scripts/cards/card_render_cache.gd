@@ -1,15 +1,19 @@
 class_name CardRenderCache
 extends RefCounted
-## Caché LRU en memoria de texturas horneadas (frentes, reversos y sobre) + cola limitada de lectura GPU por frame.
+## Caché LRU en memoria de texturas horneadas (frentes, reversos, etiquetas de slab y sobre)
+## + cola limitada de lectura GPU por frame.
 
 const MAX_FRONT_ENTRIES: int = 64
 const MAX_BACK_ENTRIES: int = 32
+const MAX_SLAB_ENTRIES: int = 32
 const MAX_READBACKS_PER_FRAME: int = 2
 
 static var _front_cache: Dictionary = {}
 static var _front_order: Array[String] = []
 static var _back_cache: Dictionary = {}
 static var _back_order: Array[String] = []
+static var _slab_cache: Dictionary = {}
+static var _slab_order: Array[String] = []
 static var _pack_foil_tex: ImageTexture = null
 
 static var _readback_frame: int = -1
@@ -31,6 +35,38 @@ static func build_back_key(card_def: CardDefinition, cond: CardCondition) -> Str
 	var qx: int = roundi((cond.centering_x if cond != null else 0.50) * 200.0)
 	var qy: int = roundi((cond.centering_y if cond != null else 0.50) * 200.0)
 	return "%s|%d|%d" % [full_flag, qx, qy]
+
+
+static func build_slab_key(card_def: CardDefinition, card_inst: CardInstance) -> String:
+	var def_id: String = card_def.id if card_def != null else "unknown"
+	if card_inst == null:
+		return def_id
+	var subs: Dictionary = card_inst.subgrade_report
+	var sc: String = "%.1f" % float(subs.get("centering", 0.0))
+	var scr: String = "%.1f" % float(subs.get("corners", 0.0))
+	var se: String = "%.1f" % float(subs.get("edges", 0.0))
+	var ssf: String = "%.1f" % float(subs.get("surface", 0.0))
+	var cond: CardCondition = card_inst.condition
+	var cx: int = roundi((cond.centering_x if cond != null else 0.50) * 100.0)
+	var cy: int = roundi((cond.centering_y if cond != null else 0.50) * 100.0)
+	return "%s|%s|%s|%.1f|%d|%d|%d|%d|%s|%s|%s|%s|%s|%s|%d|%d" % [
+		def_id,
+		card_inst.finish,
+		card_inst.grading_company.to_upper(),
+		card_inst.grade_score,
+		card_inst.psa_grade,
+		card_inst.score_1000,
+		1 if card_inst.is_black_label else 0,
+		1 if card_inst.is_pristine else 0,
+		"E:%s" % card_inst.misprint_tag if card_inst.is_error_certified else "N",
+		card_inst.cert_number,
+		sc,
+		scr,
+		se,
+		ssf,
+		cx,
+		cy,
+	]
 
 
 static func get_front(key: String) -> ImageTexture:
@@ -73,6 +109,26 @@ static func put_back(key: String, tex: ImageTexture) -> void:
 		_back_cache.erase(oldest)
 
 
+static func get_slab_bundle(key: String) -> Dictionary:
+	if not _slab_cache.has(key):
+		return {}
+	var raw: Variant = _slab_cache[key]
+	if raw is Dictionary:
+		_touch_order(_slab_order, key)
+		return raw
+	return {}
+
+
+static func put_slab_bundle(key: String, bundle: Dictionary) -> void:
+	if bundle.is_empty() or key.is_empty():
+		return
+	_slab_cache[key] = bundle
+	_touch_order(_slab_order, key)
+	while _slab_order.size() > MAX_SLAB_ENTRIES:
+		var oldest: String = _slab_order.pop_front()
+		_slab_cache.erase(oldest)
+
+
 static func get_pack_foil() -> ImageTexture:
 	return _pack_foil_tex
 
@@ -85,6 +141,7 @@ static func get_stats() -> Dictionary:
 	return {
 		"fronts": _front_cache.size(),
 		"backs": _back_cache.size(),
+		"slabs": _slab_cache.size(),
 		"has_pack_foil": _pack_foil_tex != null,
 	}
 
@@ -106,6 +163,8 @@ static func clear_all() -> void:
 	_front_order.clear()
 	_back_cache.clear()
 	_back_order.clear()
+	_slab_cache.clear()
+	_slab_order.clear()
 	_pack_foil_tex = null
 	_readback_frame = -1
 	_readbacks_this_frame = 0

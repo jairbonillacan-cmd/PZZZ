@@ -24,7 +24,8 @@ var _collision_shape: CollisionShape3D = null
 var _sleeve_node: Node3D = null
 var _toploader_node: Node3D = null
 var _slab_node: Node3D = null
-var _slab_label_mat: StandardMaterial3D = null
+var _slab_front_label_mat: ShaderMaterial = null
+var _slab_back_label_mat: ShaderMaterial = null
 var _front_mat: ShaderMaterial = null
 var _back_mat: ShaderMaterial = null
 var _flip_tween: Tween = null
@@ -340,7 +341,14 @@ func encapsulate_in_slab(grading_cfg: Dictionary, instant: bool = false) -> Dict
 	_sync_protection_visibility()
 	CardProtectionBuilder.apply_slab_company_style(_slab_node, card_inst)
 	var est_val: float = float(report.get("estimated_value_usd", raw_val))
-	SlabLabelRenderer.build_and_apply_label(self, card_def, card_inst, est_val, _slab_label_mat)
+	SlabLabelRenderer.build_and_apply_labels(
+		self,
+		card_def,
+		card_inst,
+		est_val,
+		_slab_front_label_mat,
+		_slab_back_label_mat
+	)
 
 	if not instant and DisplayServer.get_name() != "headless" and is_inside_tree() and _slab_node != null:
 		_kill_protection_tween()
@@ -426,7 +434,10 @@ func _ensure_slab_node() -> void:
 	add_child(_slab_node)
 	var label_front: MeshInstance3D = _slab_node.get_node_or_null("LabelPlate/LabelFront") as MeshInstance3D
 	if label_front != null:
-		_slab_label_mat = label_front.get_surface_override_material(0) as StandardMaterial3D
+		_slab_front_label_mat = label_front.get_surface_override_material(0) as ShaderMaterial
+	var label_back: MeshInstance3D = _slab_node.get_node_or_null("LabelPlate/LabelBack") as MeshInstance3D
+	if label_back != null:
+		_slab_back_label_mat = label_back.get_surface_override_material(0) as ShaderMaterial
 
 
 func _ensure_shared_shapes() -> void:

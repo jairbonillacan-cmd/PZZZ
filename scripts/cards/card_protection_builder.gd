@@ -1,17 +1,18 @@
 class_name CardProtectionBuilder
 extends RefCounted
-## Construye fundas físicas transparentes en 3D (Penny Sleeve, Toploader y CGS Slab) compartiendo mallas y materiales.
+## Construye fundas físicas transparentes en 3D (Penny Sleeve, Toploader y Slabs diferenciados por certificadora)
+## compartiendo mallas y materiales ópticos PBR.
+
+const SLAB_ACRYLIC_SHADER_PATH: String = "res://shaders/slab_acrylic.gdshader"
+const SLAB_LABEL_SHADER_PATH: String = "res://shaders/slab_label.gdshader"
 
 static var _sleeve_mesh: BoxMesh = null
 static var _toploader_body_mesh: BoxMesh = null
 static var _toploader_side_rail_mesh: BoxMesh = null
 static var _toploader_bot_rail_mesh: BoxMesh = null
-static var _slab_shell_mesh: BoxMesh = null
-static var _slab_side_rail_mesh: BoxMesh = null
-static var _slab_horiz_rail_mesh: BoxMesh = null
-static var _slab_div_rail_mesh: BoxMesh = null
-static var _slab_back_plate_mesh: BoxMesh = null
-static var _slab_label_quad_mesh: QuadMesh = null
+static var _acrylic_shader: Shader = null
+static var _label_shader: Shader = null
+static var _slab_acrylic_mats: Dictionary = {}
 static var _slab_style_mats: Dictionary = {}
 
 
@@ -20,13 +21,11 @@ static func clear_caches() -> void:
 	_toploader_body_mesh = null
 	_toploader_side_rail_mesh = null
 	_toploader_bot_rail_mesh = null
-	_slab_shell_mesh = null
-	_slab_side_rail_mesh = null
-	_slab_horiz_rail_mesh = null
-	_slab_div_rail_mesh = null
-	_slab_back_plate_mesh = null
-	_slab_label_quad_mesh = null
+	_acrylic_shader = null
+	_label_shader = null
+	_slab_acrylic_mats.clear()
 	_slab_style_mats.clear()
+	SlabMeshBuilder.clear_caches()
 
 
 static func create_penny_sleeve_node() -> Node3D:
@@ -123,96 +122,51 @@ static func create_cgs_slab_node() -> Node3D:
 	var root: Node3D = Node3D.new()
 	root.name = "CgsSlab"
 
-	var slab_w: float = 0.094
-	var slab_h: float = 0.148
-	var slab_d: float = 0.0042
-	var center_y: float = 0.014
-	var rail_t: float = 0.0042
-	var rail_d: float = slab_d + 0.0005
+	# 1. Cápsula acrílica biselada externa (se intercambia por certificadora en apply_slab_company_style)
+	var shell_node: MeshInstance3D = _make_mesh_node("AcrylicShell", SlabMeshBuilder.get_shell_mesh("PCA"))
+	shell_node.position = Vector3(0.0, SlabMeshBuilder.SLAB_CENTER_Y, 0.0)
+	shell_node.set_surface_override_material(0, _get_acrylic_material("PCA", false))
+	root.add_child(shell_node)
 
-	if _slab_shell_mesh == null:
-		var acrylic_mat: StandardMaterial3D = StandardMaterial3D.new()
-		acrylic_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		acrylic_mat.albedo_color = Color(0.94, 0.98, 1.0, 0.16)
-		acrylic_mat.roughness = 0.04
-		acrylic_mat.metallic = 0.06
-		acrylic_mat.clearcoat_enabled = true
-		acrylic_mat.clearcoat_roughness = 0.05
-		acrylic_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-		acrylic_mat.render_priority = 3
+	# 2. Pozo interior (inner card well) + ventana de etiqueta
+	var well_node: MeshInstance3D = _make_mesh_node("InnerWell", SlabMeshBuilder.get_inner_well_mesh("PCA"))
+	well_node.set_surface_override_material(0, _get_rail_style_mat("pca_well", Color(0.56, 0.62, 0.70, 0.24), 0.30, 0.0, 2, false))
+	root.add_child(well_node)
 
-		_slab_shell_mesh = BoxMesh.new()
-		_slab_shell_mesh.size = Vector3(slab_w, slab_h, slab_d)
-		_slab_shell_mesh.material = acrylic_mat
+	# 3. Muescas internas en 4 esquinas exclusivas de PCA (estilo PSA)
+	var notches_node: MeshInstance3D = _make_mesh_node("PcaCornerNotches", SlabMeshBuilder.get_pca_corner_notches_mesh())
+	notches_node.set_surface_override_material(0, _get_rail_style_mat("pca_notches", Color(0.54, 0.60, 0.68, 0.34), 0.32, 0.0, 2, false))
+	notches_node.visible = true
+	root.add_child(notches_node)
 
-		var frost_mat: StandardMaterial3D = StandardMaterial3D.new()
-		frost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		frost_mat.albedo_color = Color(0.85, 0.92, 0.98, 0.36)
-		frost_mat.roughness = 0.18
-		frost_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-		frost_mat.render_priority = 3
+	# 4. Funda interior transparente exclusiva de VGS (estilo BGS/Beckett)
+	var vgs_sleeve: MeshInstance3D = _make_mesh_node("VgsInnerSleeve", SlabMeshBuilder.get_vgs_inner_sleeve_mesh())
+	vgs_sleeve.set_surface_override_material(0, _get_vgs_inner_sleeve_mat())
+	vgs_sleeve.visible = false
+	root.add_child(vgs_sleeve)
 
-		_slab_side_rail_mesh = BoxMesh.new()
-		_slab_side_rail_mesh.size = Vector3(rail_t, slab_h, rail_d)
-		_slab_side_rail_mesh.material = frost_mat
-
-		_slab_horiz_rail_mesh = BoxMesh.new()
-		_slab_horiz_rail_mesh.size = Vector3(slab_w, rail_t, rail_d)
-		_slab_horiz_rail_mesh.material = frost_mat
-
-		_slab_div_rail_mesh = BoxMesh.new()
-		_slab_div_rail_mesh.size = Vector3(slab_w - rail_t * 2.0, 0.0028, rail_d)
-		_slab_div_rail_mesh.material = frost_mat
-
-		var back_plate_mat: StandardMaterial3D = StandardMaterial3D.new()
-		back_plate_mat.albedo_color = Color("#132246")
-		back_plate_mat.roughness = 0.45
-		_slab_back_plate_mesh = BoxMesh.new()
-		_slab_back_plate_mesh.size = Vector3(0.080, 0.024, 0.0012)
-		_slab_back_plate_mesh.material = back_plate_mat
-
-		_slab_label_quad_mesh = QuadMesh.new()
-		_slab_label_quad_mesh.size = Vector2(0.080, 0.024)
-
-	var case_node: MeshInstance3D = _make_mesh_node("AcrylicShell", _slab_shell_mesh)
-	case_node.position = Vector3(0.0, center_y, 0.0)
-	root.add_child(case_node)
-
-	var left_r: MeshInstance3D = _make_mesh_node("LeftSlabRail", _slab_side_rail_mesh)
-	left_r.position = Vector3(-slab_w * 0.5 + rail_t * 0.5, center_y, 0.0)
-	root.add_child(left_r)
-
-	var right_r: MeshInstance3D = _make_mesh_node("RightSlabRail", _slab_side_rail_mesh)
-	right_r.position = Vector3(slab_w * 0.5 - rail_t * 0.5, center_y, 0.0)
-	root.add_child(right_r)
-
-	var bot_r: MeshInstance3D = _make_mesh_node("BottomSlabRail", _slab_horiz_rail_mesh)
-	bot_r.position = Vector3(0.0, center_y - slab_h * 0.5 + rail_t * 0.5, 0.0)
-	root.add_child(bot_r)
-
-	var top_r: MeshInstance3D = _make_mesh_node("TopSlabRail", _slab_horiz_rail_mesh)
-	top_r.position = Vector3(0.0, center_y + slab_h * 0.5 - rail_t * 0.5, 0.0)
-	root.add_child(top_r)
-
-	var div_r: MeshInstance3D = _make_mesh_node("DividerRail", _slab_div_rail_mesh)
-	div_r.position = Vector3(0.0, 0.0575, 0.0)
-	root.add_child(div_r)
-
+	# 5. Conjunto de etiqueta frente + reverso + placa base opaca (oculta en LGA láser)
 	var label_plate: Node3D = Node3D.new()
 	label_plate.name = "LabelPlate"
-	label_plate.position = Vector3(0.0, 0.0715, 0.0)
+	label_plate.position = Vector3(0.0, SlabMeshBuilder.LABEL_CENTER_Y, 0.0)
 	root.add_child(label_plate)
 
-	var back_plate: MeshInstance3D = _make_mesh_node("LabelBacking", _slab_back_plate_mesh)
+	var back_plate: MeshInstance3D = _make_mesh_node("LabelBacking", SlabMeshBuilder.get_label_backing_mesh())
+	back_plate.set_surface_override_material(0, _get_opaque_style_mat("pca_back", Color("#F5F2EB"), 0.55))
 	label_plate.add_child(back_plate)
 
-	var label_front_mat: StandardMaterial3D = StandardMaterial3D.new()
-	label_front_mat.roughness = 0.32
-	label_front_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	var front_quad: MeshInstance3D = _make_mesh_node("LabelFront", _slab_label_quad_mesh)
-	front_quad.set_surface_override_material(0, label_front_mat)
+	var quad_mesh: QuadMesh = SlabMeshBuilder.get_label_quad_mesh()
+
+	var front_quad: MeshInstance3D = _make_mesh_node("LabelFront", quad_mesh)
+	front_quad.set_surface_override_material(0, _create_label_shader_material())
 	front_quad.position = Vector3(0.0, 0.0, 0.0007)
 	label_plate.add_child(front_quad)
+
+	var back_quad: MeshInstance3D = _make_mesh_node("LabelBack", quad_mesh)
+	back_quad.set_surface_override_material(0, _create_label_shader_material())
+	back_quad.position = Vector3(0.0, 0.0, -0.0007)
+	back_quad.rotation = Vector3(0.0, PI, 0.0)
+	label_plate.add_child(back_quad)
 
 	return root
 
@@ -225,85 +179,259 @@ static func apply_slab_company_style(slab_node: Node3D, card_inst: CardInstance)
 	if code.is_empty():
 		code = "PCA"
 
+	var spec: Dictionary = SlabMeshBuilder.get_company_spec(code)
 	var shell_node: MeshInstance3D = slab_node.get_node_or_null("AcrylicShell") as MeshInstance3D
+	var well_node: MeshInstance3D = slab_node.get_node_or_null("InnerWell") as MeshInstance3D
+	var notches_node: MeshInstance3D = slab_node.get_node_or_null("PcaCornerNotches") as MeshInstance3D
+	var vgs_sleeve: MeshInstance3D = slab_node.get_node_or_null("VgsInnerSleeve") as MeshInstance3D
 	var back_node: MeshInstance3D = slab_node.get_node_or_null("LabelPlate/LabelBacking") as MeshInstance3D
 	var front_node: MeshInstance3D = slab_node.get_node_or_null("LabelPlate/LabelFront") as MeshInstance3D
-	var rail_names: Array[String] = [
-		"LeftSlabRail",
-		"RightSlabRail",
-		"BottomSlabRail",
-		"TopSlabRail",
-		"DividerRail",
-	]
+	var back_label_node: MeshInstance3D = slab_node.get_node_or_null("LabelPlate/LabelBack") as MeshInstance3D
 
-	var shell_mat: StandardMaterial3D = null
-	var rail_mat: StandardMaterial3D = null
-	var back_mat: StandardMaterial3D = null
+	var is_black_label: bool = card_inst.is_black_label
+	var is_pristine: bool = card_inst.is_pristine
+	var well_mat: StandardMaterial3D = null
+	var backing_mat: StandardMaterial3D = null
 	var show_backing: bool = true
-	var laser_transparent_label: bool = false
+	var show_pca_notches: bool = false
+	var show_vgs_sleeve: bool = false
+	var label_mode: int = 0
+	var brushed_strength: float = 0.0
+	var holo_intensity: float = 1.0
+	var metal_intensity: float = 1.0
+	var base_roughness: float = 0.52
 
 	match code:
 		"VGS":
-			if card_inst.is_black_label:
-				shell_mat = _get_style_mat("vgs_bl_shell", Color(0.14, 0.14, 0.18, 0.18), 0.03, 0.12, true, 3)
-				rail_mat = _get_style_mat("vgs_bl_rail", Color(0.08, 0.08, 0.11, 0.56), 0.12, 0.25, true, 3)
+			show_vgs_sleeve = true
+			label_mode = 1
+			brushed_strength = 0.92 if (not is_black_label and card_inst.grade_score >= 8.49) else (0.55 if is_black_label else 0.18)
+			holo_intensity = 0.45
+			metal_intensity = 1.15 if is_black_label else (0.98 if card_inst.grade_score >= 9.49 else 0.85)
+			base_roughness = 0.68 if is_black_label else 0.32
+			if is_black_label:
+				well_mat = _get_rail_style_mat("vgs_bl_well", Color(0.20, 0.22, 0.26, 0.30), 0.14, 0.08, 2, false)
+				backing_mat = _get_opaque_style_mat("vgs_bl_back", Color("#08080A"), 0.65)
 			else:
-				shell_mat = _get_style_mat("vgs_shell", Color(0.95, 0.94, 0.90, 0.16), 0.04, 0.08, true, 3)
-				rail_mat = _get_style_mat("vgs_rail", Color(0.84, 0.80, 0.72, 0.40), 0.16, 0.15, true, 3)
-			back_mat = _get_opaque_style_mat("vgs_back", Color("#09090B"), 0.38)
+				well_mat = _get_rail_style_mat("vgs_well", Color(0.46, 0.50, 0.56, 0.20), 0.14, 0.04, 2, false)
+				backing_mat = _get_opaque_style_mat("vgs_back", Color("#1C1D22"), 0.42)
 		"CGA":
-			# Acrílico óptico ultra cristalino
-			shell_mat = _get_style_mat("cga_shell", Color(0.96, 0.99, 1.0, 0.10), 0.02, 0.04, true, 3)
-			rail_mat = _get_style_mat("cga_rail", Color(0.84, 0.96, 1.0, 0.20), 0.08, 0.04, true, 3)
-			back_mat = _get_opaque_style_mat("cga_back", Color("#0C4A6E"), 0.36)
+			label_mode = 2
+			brushed_strength = 0.45 if is_pristine else 0.35
+			holo_intensity = 1.05
+			metal_intensity = 1.15 if is_pristine else 0.90
+			base_roughness = 0.56 if is_pristine else 0.42
+			well_mat = _get_rail_style_mat("cga_well", Color(0.64, 0.74, 0.84, 0.09), 0.06, 0.02, 2, false)
+			backing_mat = _get_opaque_style_mat("cga_back", Color("#0A0B0F"), 0.45)
 		"LGA":
-			# Acrílico transparente de precisión láser sin placa opaca de papel
-			shell_mat = _get_style_mat("lga_shell", Color(0.92, 0.97, 1.0, 0.12), 0.025, 0.05, true, 3)
-			rail_mat = _get_style_mat("lga_rail", Color(0.75, 0.88, 0.96, 0.24), 0.10, 0.08, true, 3)
 			show_backing = false
-			laser_transparent_label = true
+			label_mode = 3
+			brushed_strength = 0.0
+			holo_intensity = 0.0
+			metal_intensity = 0.0
+			base_roughness = 0.32
+			well_mat = _get_rail_style_mat("lga_well", Color(0.58, 0.70, 0.80, 0.11), 0.05, 0.02, 2, false)
 		_:
-			# PCA estándar clásico
-			shell_mat = _get_style_mat("pca_shell", Color(0.94, 0.98, 1.0, 0.16), 0.04, 0.06, true, 3)
-			rail_mat = _get_style_mat("pca_rail", Color(0.85, 0.92, 0.98, 0.36), 0.18, 0.0, true, 3)
-			back_mat = _get_opaque_style_mat("pca_back", Color("#132246"), 0.45)
+			# PCA (estilo PSA)
+			show_pca_notches = true
+			label_mode = 0
+			brushed_strength = 0.0
+			holo_intensity = 1.20
+			metal_intensity = 0.80
+			base_roughness = 0.56
+			well_mat = _get_rail_style_mat("pca_well", Color(0.56, 0.62, 0.70, 0.24), 0.30, 0.0, 2, false)
+			backing_mat = _get_opaque_style_mat("pca_back", Color("#F5F2EB"), 0.55)
 
-	if shell_node != null and shell_mat != null:
-		shell_node.set_surface_override_material(0, shell_mat)
-	for r_name: String in rail_names:
-		var r_node: MeshInstance3D = slab_node.get_node_or_null(r_name) as MeshInstance3D
-		if r_node != null and rail_mat != null:
-			r_node.set_surface_override_material(0, rail_mat)
+	if shell_node != null:
+		shell_node.mesh = SlabMeshBuilder.get_shell_mesh(code)
+		shell_node.set_surface_override_material(0, _get_acrylic_material(code, is_black_label))
+
+	if well_node != null:
+		well_node.mesh = SlabMeshBuilder.get_inner_well_mesh(code)
+		if well_mat != null:
+			well_node.set_surface_override_material(0, well_mat)
+
+	if notches_node != null:
+		notches_node.visible = show_pca_notches
+
+	if vgs_sleeve != null:
+		vgs_sleeve.visible = show_vgs_sleeve
+
 	if back_node != null:
 		back_node.visible = show_backing
-		if show_backing and back_mat != null:
-			back_node.set_surface_override_material(0, back_mat)
+		if show_backing and backing_mat != null:
+			back_node.set_surface_override_material(0, backing_mat)
+
+	var label_z: float = float(spec.get("label_z_offset", 0.0007))
 	if front_node != null:
-		var label_mat: StandardMaterial3D = front_node.get_surface_override_material(0) as StandardMaterial3D
-		if label_mat != null:
-			if laser_transparent_label:
-				label_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				label_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-				label_mat.render_priority = 4
-				label_mat.roughness = 0.08
-				label_mat.emission_enabled = true
-				label_mat.emission = Color("#BAE6FD")
-				label_mat.emission_energy_multiplier = 0.32
+		front_node.position = Vector3(0.0, 0.0, label_z)
+		var f_mat: ShaderMaterial = front_node.get_surface_override_material(0) as ShaderMaterial
+		_configure_label_shader_mat(f_mat, label_mode, brushed_strength, holo_intensity, metal_intensity, base_roughness)
+
+	if back_label_node != null:
+		back_label_node.position = Vector3(0.0, 0.0, -label_z)
+		var b_mat: ShaderMaterial = back_label_node.get_surface_override_material(0) as ShaderMaterial
+		_configure_label_shader_mat(b_mat, label_mode, brushed_strength, holo_intensity, metal_intensity, base_roughness)
+
+
+static func _configure_label_shader_mat(
+	mat: ShaderMaterial,
+	label_mode: int,
+	brushed_strength: float,
+	holo_intensity: float,
+	metal_intensity: float,
+	base_roughness: float
+) -> void:
+	if mat == null:
+		return
+	mat.set_shader_parameter("label_mode", label_mode)
+	mat.set_shader_parameter("brushed_strength", brushed_strength)
+	mat.set_shader_parameter("holo_intensity", holo_intensity)
+	mat.set_shader_parameter("metal_intensity", metal_intensity)
+	mat.set_shader_parameter("base_roughness", base_roughness)
+	mat.set_shader_parameter("laser_parallax", 0.0085 if label_mode == 3 else 0.0)
+	mat.render_priority = 3
+
+
+static func _create_label_shader_material() -> ShaderMaterial:
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = _get_label_shader()
+	mat.render_priority = 3
+	mat.set_shader_parameter("label_mode", 0)
+	mat.set_shader_parameter("brushed_strength", 0.0)
+	mat.set_shader_parameter("holo_intensity", 1.0)
+	mat.set_shader_parameter("metal_intensity", 1.0)
+	mat.set_shader_parameter("base_roughness", 0.52)
+	mat.set_shader_parameter("laser_parallax", 0.0)
+	return mat
+
+
+static func _get_acrylic_material(company_code: String, is_black_label: bool) -> ShaderMaterial:
+	var code: String = company_code.to_upper()
+	var key: String = "%s_%s" % [code, "bl" if (code == "VGS" and is_black_label) else "std"]
+	if _slab_acrylic_mats.has(key):
+		var cached: Variant = _slab_acrylic_mats[key]
+		if cached is ShaderMaterial:
+			return cached
+
+	var spec: Dictionary = SlabMeshBuilder.get_company_spec(code)
+	var half_size: Vector2 = Vector2(float(spec["width"]) * 0.5, float(spec["height"]) * 0.5)
+
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = _get_acrylic_shader()
+	mat.render_priority = 5
+	mat.set_shader_parameter("slab_half_size", half_size)
+
+	match code:
+		"VGS":
+			# Acrílico grueso estilo Beckett con cantos marcados y brillo óptico pronunciado
+			if is_black_label:
+				mat.set_shader_parameter("acrylic_tint", Color(0.90, 0.92, 0.96))
+				mat.set_shader_parameter("edge_tint", Color(0.62, 0.68, 0.78))
 			else:
-				label_mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-				label_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
-				label_mat.render_priority = 0
-				label_mat.roughness = 0.32
-				label_mat.emission_enabled = false
+				mat.set_shader_parameter("acrylic_tint", Color(0.96, 0.97, 0.99))
+				mat.set_shader_parameter("edge_tint", Color(0.72, 0.79, 0.88))
+			mat.set_shader_parameter("base_alpha", 0.020)
+			mat.set_shader_parameter("fresnel_alpha", 0.44)
+			mat.set_shader_parameter("fresnel_power", 2.5)
+			mat.set_shader_parameter("edge_alpha", 0.42)
+			mat.set_shader_parameter("roughness_val", 0.028)
+			mat.set_shader_parameter("specular_strength", 0.92)
+			mat.set_shader_parameter("weld_seam_strength", 0.78)
+			mat.set_shader_parameter("weld_seam_width", 0.075)
+			mat.set_shader_parameter("rim_band_width", 0.0068)
+			mat.set_shader_parameter("frost_rim", 0.08)
+		"CGA":
+			# Acrílico ultra-cristalino (mínimo tinte, máxima transparencia y cantos pulidos)
+			mat.set_shader_parameter("acrylic_tint", Color(0.99, 0.995, 1.0))
+			mat.set_shader_parameter("edge_tint", Color(0.80, 0.90, 0.98))
+			mat.set_shader_parameter("base_alpha", 0.012)
+			mat.set_shader_parameter("fresnel_alpha", 0.34)
+			mat.set_shader_parameter("fresnel_power", 3.1)
+			mat.set_shader_parameter("edge_alpha", 0.28)
+			mat.set_shader_parameter("roughness_val", 0.018)
+			mat.set_shader_parameter("specular_strength", 0.88)
+			mat.set_shader_parameter("weld_seam_strength", 0.52)
+			mat.set_shader_parameter("weld_seam_width", 0.060)
+			mat.set_shader_parameter("rim_band_width", 0.0046)
+			mat.set_shader_parameter("frost_rim", 0.0)
+		"LGA":
+			# Bloque monolítico de cristal óptico pulido estilo TAG
+			mat.set_shader_parameter("acrylic_tint", Color(0.97, 0.99, 1.0))
+			mat.set_shader_parameter("edge_tint", Color(0.74, 0.86, 0.96))
+			mat.set_shader_parameter("base_alpha", 0.014)
+			mat.set_shader_parameter("fresnel_alpha", 0.38)
+			mat.set_shader_parameter("fresnel_power", 3.0)
+			mat.set_shader_parameter("edge_alpha", 0.34)
+			mat.set_shader_parameter("roughness_val", 0.016)
+			mat.set_shader_parameter("specular_strength", 0.92)
+			mat.set_shader_parameter("weld_seam_strength", 0.42)
+			mat.set_shader_parameter("weld_seam_width", 0.048)
+			mat.set_shader_parameter("rim_band_width", 0.0040)
+			mat.set_shader_parameter("frost_rim", 0.0)
+		_:
+			# PCA (estilo PSA): cápsula delgada clásica con bisel sutil y leve esmerilado perimetral
+			mat.set_shader_parameter("acrylic_tint", Color(0.96, 0.985, 1.0))
+			mat.set_shader_parameter("edge_tint", Color(0.76, 0.84, 0.92))
+			mat.set_shader_parameter("base_alpha", 0.018)
+			mat.set_shader_parameter("fresnel_alpha", 0.40)
+			mat.set_shader_parameter("fresnel_power", 2.7)
+			mat.set_shader_parameter("edge_alpha", 0.34)
+			mat.set_shader_parameter("roughness_val", 0.030)
+			mat.set_shader_parameter("specular_strength", 0.85)
+			mat.set_shader_parameter("weld_seam_strength", 0.74)
+			mat.set_shader_parameter("weld_seam_width", 0.085)
+			mat.set_shader_parameter("rim_band_width", 0.0056)
+			mat.set_shader_parameter("frost_rim", 0.28)
+
+	_slab_acrylic_mats[key] = mat
+	return mat
 
 
-static func _get_style_mat(
+static func _get_acrylic_shader() -> Shader:
+	if _acrylic_shader == null:
+		_acrylic_shader = load(SLAB_ACRYLIC_SHADER_PATH) as Shader
+	return _acrylic_shader
+
+
+static func _get_label_shader() -> Shader:
+	if _label_shader == null:
+		_label_shader = load(SLAB_LABEL_SHADER_PATH) as Shader
+	return _label_shader
+
+
+static func _get_vgs_inner_sleeve_mat() -> ShaderMaterial:
+	if _slab_acrylic_mats.has("vgs_inner_sleeve"):
+		var found: Variant = _slab_acrylic_mats["vgs_inner_sleeve"]
+		if found is ShaderMaterial:
+			return found
+	# Funda interior transparente de polipropileno: cantos y borde claramente visibles sin velar la carta
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = _get_acrylic_shader()
+	mat.render_priority = 2
+	mat.set_shader_parameter("slab_half_size", Vector2(0.0413, 0.0573))
+	mat.set_shader_parameter("acrylic_tint", Color(0.96, 0.98, 1.0))
+	mat.set_shader_parameter("edge_tint", Color(0.76, 0.85, 0.96))
+	mat.set_shader_parameter("base_alpha", 0.008)
+	mat.set_shader_parameter("fresnel_alpha", 0.24)
+	mat.set_shader_parameter("fresnel_power", 3.2)
+	mat.set_shader_parameter("edge_alpha", 0.50)
+	mat.set_shader_parameter("roughness_val", 0.035)
+	mat.set_shader_parameter("specular_strength", 0.35)
+	mat.set_shader_parameter("weld_seam_strength", 0.0)
+	mat.set_shader_parameter("rim_band_width", 0.0022)
+	mat.set_shader_parameter("frost_rim", 0.12)
+	_slab_acrylic_mats["vgs_inner_sleeve"] = mat
+	return mat
+
+
+static func _get_rail_style_mat(
 	key: String,
 	col: Color,
 	rough: float,
 	metal: float,
-	use_clearcoat: bool,
-	prio: int
+	prio: int,
+	use_clearcoat: bool = false
 ) -> StandardMaterial3D:
 	if _slab_style_mats.has(key):
 		var found: Variant = _slab_style_mats[key]
@@ -315,7 +443,7 @@ static func _get_style_mat(
 	m.roughness = rough
 	m.metallic = metal
 	m.clearcoat_enabled = use_clearcoat
-	m.clearcoat_roughness = 0.05
+	m.clearcoat_roughness = 0.08
 	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	m.render_priority = prio
 	_slab_style_mats[key] = m
