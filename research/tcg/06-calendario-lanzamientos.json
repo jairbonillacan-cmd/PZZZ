@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.0.0",
+  "phase": 6,
+  "domain": "release_calendar_reference_and_dekimon_roadmap",
+  "reference_cadence_en": {
+    "main_expansions_per_year": { "min": 3, "max": 5 },
+    "special_sets_per_year": { "min": 1, "max": 3 },
+    "total_releases_per_year_typical": { "min": 5, "max": 7 },
+    "era_length_years": { "min": 3, "max": 3.5 },
+    "total_en_sets_history": "130+ (27 años)",
+    "sv_era_total_en_sets": 21,
+    "months_pattern": { "main": ["mar", "may-jun", "ago", "nov"], "special": ["ene", "sep", "jul(dual)"] }
+  },
+  "reference_calendar_2023_2026": [
+    { "year": 2023, "releases": [
+      { "name": "Crown Zenith", "date": "2023-01-20", "type": "special", "note": "cierra la era SWSH" },
+      { "name": "Scarlet & Violet", "date": "2023-03-31", "type": "main", "note": "abre era SV" },
+      { "name": "Paldea Evolved", "date": "2023-06-09", "type": "main" },
+      { "name": "Obsidian Flames", "date": "2023-08-11", "type": "main" },
+      { "name": "151", "date": "2023-09-22", "type": "special" },
+      { "name": "Paradox Rift", "date": "2023-11-03", "type": "main" }
+    ]},
+    { "year": 2024, "releases": [
+      { "name": "Paldean Fates", "date": "2024-01-26", "type": "special" },
+      { "name": "Temporal Forces", "date": "2024-03-22", "type": "main" },
+      { "name": "Twilight Masquerade", "date": "2024-05-24", "type": "main" },
+      { "name": "Shrouded Fable", "date": "2024-08", "type": "mini" },
+      { "name": "Stellar Crown", "date": "2024-09", "type": "main" },
+      { "name": "Surging Sparks", "date": "2024-11", "type": "main" }
+    ]},
+    { "year": 2025, "releases": [
+      { "name": "Prismatic Evolutions", "date": "2025-01", "type": "special" },
+      { "name": "Journey Together", "date": "2025-03", "type": "main" },
+      { "name": "Destined Rivals", "date": "2025-05", "type": "main" },
+      { "name": "Black Bolt & White Flare", "date": "2025-07", "type": "dual_special" },
+      { "name": "Mega Evolution", "date": "2025-09-26", "type": "main", "note": "abre la era Mega Evolution" },
+      { "name": "Phantasmal Flames", "date": "2025-11-14", "type": "main" }
+    ]},
+    { "year": 2026, "releases": [
+      { "name": "Ascended Heroes", "date": "2026-01-30", "type": "special" },
+      { "name": "Perfect Order", "date": "2026-03-27", "type": "main" },
+      { "name": "Delta Reign", "date": "2026-otoño (prerelease 24-oct)", "type": "main" }
+    ]}
+  ],
+  "dekimon_release_rules": {
+    "era_length_months": 36,
+    "regulation_marks": ["A", "B", "C", "D", "..."],
+    "standard_rotation_rule": "legal las últimas 3 marcas; rotación cada ~12 meses",
+    "promo_series_prefix": "DKP",
+    "prerelease_window_days": 14,
+    "special_set_cards_per_pack": 5,
+    "main_set_cards_per_pack": 10
+  },
+  "dekimon_year1_roadmap": [
+    { "month": 0, "slug": "demo-starter-lab", "type": "demo_set", "cards": 45, "regulation_mark": null, "products": ["starter_pack_gratis", "sobre_demo"], "purpose": "Onboarding: trío inicial, mascota, fauna base" },
+    { "month": 3, "slug": "set01", "type": "main_base_generation", "cards": 150, "regulation_mark": "A", "products": ["sobre", "booster_bundle", "booster_box", "etb", "blister3", "upc"], "purpose": "Nace la colección; defines el estándar" },
+    { "month": 6, "slug": "especial01", "type": "special_set", "cards": 80, "regulation_mark": null, "products": ["sobre_5", "booster_box_5", "tin", "coleccion_premium"], "purpose": "Densidad de hits; evento de mitad de año" },
+    { "month": 9, "slug": "set02", "type": "main", "cards": 150, "regulation_mark": "B", "products": ["sobre", "booster_bundle", "booster_box", "etb"], "purpose": "Segunda ola; nuevas mecánicas del arquetipo" },
+    { "month": 12, "slug": "especial02-dual", "type": "dual_special", "cards": 80, "regulation_mark": null, "products": ["dos_tins", "etb_dual", "blister3"], "purpose": "Aniversario año 1: set dual (2 mitades temáticas)" }
+  ],
+  "dekimon_year2_pattern": [
+    { "month": 3, "type": "main", "cards": 150, "regulation_mark": "C" },
+    { "month": 5, "type": "main", "cards": 150, "regulation_mark": "C", "note": "cadencia real del TCG: hasta 4 mains/año si el contenido lo permite" },
+    { "month": 9, "type": "main", "cards": 150, "regulation_mark": "D" },
+    { "month": 1, "type": "special", "cards": 90, "note": "set de enero (patrón TCG)" },
+    { "month": 7, "type": "special_mini", "cards": 70 },
+    { "month": 12, "type": "anniversary_or_upc", "note": "producto ultra-premium anual" }
+  ],
+  "in_game_product_mapping": [
+    { "id": "sobre", "cards_per_pack": 10, "guaranteed": "1 reverse holo + 1 rare", "analog_msrp_usd": { "min": 4.49, "max": 5.99 } },
+    { "id": "sobre_especial", "cards_per_pack": 5, "guaranteed": "1 hit (rara+)", "analog_msrp_usd": { "min": 3.99, "max": 4.99 } },
+    { "id": "booster_bundle", "packs": 6, "analog_msrp_usd": { "min": 26.94, "max": 29.99 } },
+    { "id": "booster_box", "packs": 36, "expected_full_hits": { "min": 4, "max": 6 } },
+    { "id": "etb", "packs": 9, "extras": ["sleeves", "dado", "promo"], "analog_msrp_usd": { "min": 49.99, "max": 59.99 } },
+    { "id": "tin", "packs": { "min": 4, "max": 6 }, "analog_msrp_usd": { "min": 24.99, "max": 34.99 } },
+    { "id": "upc", "packs": { "min": 16, "max": 18 }, "analog_msrp_usd": { "min": 99.99, "max": 129.99 } },
+    { "id": "build_and_battle", "packs": 4, "timing": "2 semanas antes del set (evento prerelease)" }
+  ],
+  "in_game_pull_rates": {
+    "note": "Curva verificada en Fase 2; reproducir la forma, no los valores exactos",
+    "sir_pct_per_pack": { "min": 2.0, "max": 4.0 },
+    "hr_pct_per_pack": { "min": 1.5, "max": 2.5 },
+    "max_foil_pattern_pct_per_pack": 4.9,
+    "specific_chase_one_in": { "min": 100, "max": 300 }
+  },
+  "digital_notes": [
+    "En digital no hay tiradas físicas: la escasez se SIMULA con odds por cuenta y límites de eventos",
+    "Mantener la ilusión de 'caja' (36 sobres con curva de hits) porque es la unidad de emoción del coleccionista",
+    "El prerelease digital (2 semanas antes, mazo Build&Battle) genera hype y reciclado de moneda",
+    "Cada cambio de marca de regulación (rotación anual) revaloriza sets antiguos: motor del mercado interno"
+  ],
+  "sources": [
+    "https://www.ign.com/articles/pokemon-tcg-full-release-schedule-calendar-2026",
+    "https://pokecottage.com/pokemon-set-release-calendar",
+    "https://www.tcgplayer.com/content/article/Every-Pok%C3%A9mon-TCG-Set-in-Order-Newest-to-Oldest/02f9330b-d44a-48d3-9162-f4ce1909f0f6/",
+    "https://www.serebii.net/card/english.shtml",
+    "https://en.wikipedia.org/wiki/List_of_Pok%C3%A9mon_Trading_Card_Game_sets"
+  ]
+}
