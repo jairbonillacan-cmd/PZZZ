@@ -1,0 +1,304 @@
+{
+  "schema_version": "1.0.0",
+  "phase": 2,
+  "domain": "tcg_rarities_finishes_and_pull_rates",
+  "rarity_system": {
+    "printed_location": "bottom-right footer, next to collector number",
+    "note": "Printed symbols below verified for the modern Scarlet & Violet era (2023-2026). Catalogues (TCGplayer/Pokellector) use their own text codes, mapped per rarity.",
+    "rarities": [
+      {
+        "id": "common",
+        "code": "C",
+        "catalog_code": "Common",
+        "printed_symbol": "solid black circle",
+        "label_es": "Común",
+        "era_status": "active_since_1999",
+        "typical_cards_per_set": { "min": 45, "max": 60 },
+        "collector_tier": 1,
+        "notes": "Filler of the set; eligible for reverse holo slot"
+      },
+      {
+        "id": "uncommon",
+        "code": "U",
+        "catalog_code": "Uncommon",
+        "printed_symbol": "solid black diamond",
+        "label_es": "Poco común",
+        "era_status": "active_since_1999",
+        "typical_cards_per_set": { "min": 30, "max": 55 },
+        "collector_tier": 1,
+        "notes": "Eligible for reverse holo slot"
+      },
+      {
+        "id": "rare",
+        "code": "R",
+        "catalog_code": "Rare / Rare Holo",
+        "printed_symbol": "one solid black star",
+        "label_es": "Rara (casi siempre holo en era moderna)",
+        "era_status": "active_since_1999",
+        "typical_cards_per_set": { "min": 15, "max": 25 },
+        "collector_tier": 2,
+        "notes": "The guaranteed 'rare slot' of a booster pack"
+      },
+      {
+        "id": "double_rare",
+        "code": "RR",
+        "catalog_code": "Rare Holo ex",
+        "printed_symbol": "two solid black stars",
+        "label_es": "Doble Rara",
+        "era_status": "sv_era_2023_plus",
+        "typical_cards_per_set": { "min": 20, "max": 35 },
+        "collector_tier": 2,
+        "notes": "Introduced with Scarlet & Violet; standard-bordered Pokemon ex cards"
+      },
+      {
+        "id": "ultra_rare",
+        "code": "UR",
+        "catalog_code": "Rare Ultra",
+        "printed_symbol": "one silver star",
+        "label_es": "Ultra Rara (Full Art texturizada)",
+        "era_status": "sv_era_2023_plus",
+        "typical_cards_per_set": { "min": 15, "max": 25 },
+        "collector_tier": 3,
+        "notes": "Full-art etched/textured foils of ex Pokemon and Trainers"
+      },
+      {
+        "id": "illustration_rare",
+        "code": "IR",
+        "catalog_code": "Illustration Rare",
+        "printed_symbol": "one gold star",
+        "label_es": "Rara Ilustrada",
+        "era_status": "sv_era_2023_plus",
+        "typical_cards_per_set": { "min": 6, "max": 12 },
+        "collector_tier": 4,
+        "notes": "Narrative full-bleed artwork, textured foil; main chase tier of modern boxes"
+      },
+      {
+        "id": "special_illustration_rare",
+        "code": "SAR",
+        "catalog_code": "Special Illustration Rare",
+        "printed_symbol": "two gold stars",
+        "label_es": "Rara Ilustrada Especial",
+        "era_status": "sv_era_2023_plus",
+        "typical_cards_per_set": { "min": 4, "max": 10 },
+        "collector_tier": 5,
+        "notes": "Top chase tier; highest market value of a standard SV set"
+      },
+      {
+        "id": "hyper_rare",
+        "code": "HR",
+        "catalog_code": "Rare Secret / Hyper Rare",
+        "printed_symbol": "gold hyper symbol",
+        "label_es": "Hiper Rara (dorado grabado)",
+        "era_status": "sv_era_2023_plus",
+        "typical_cards_per_set": { "min": 3, "max": 8 },
+        "collector_tier": 4,
+        "notes": "Full gold-etched foil; numbered above the base set count (secret)"
+      },
+      {
+        "id": "ace_spec",
+        "code": "ACE",
+        "catalog_code": "Rare ACE",
+        "printed_symbol": "distinct hyper-colored (magenta) name/card treatment",
+        "label_es": "ACE SPEC",
+        "era_status": "active_bw_and_sv_2024_plus",
+        "typical_cards_per_set": { "min": 0, "max": 7 },
+        "collector_tier": 3,
+        "notes": "Unique Item/Tool/Stadium/Special Energy, max 1 per deck"
+      },
+      {
+        "id": "shiny_rare",
+        "code": "SH",
+        "catalog_code": "Shiny Rare / Shiny Ultra Rare",
+        "printed_symbol": "varies by special set",
+        "label_es": "Rara Variocolor (Shiny)",
+        "era_status": "special_sets_only",
+        "typical_cards_per_set": { "min": 0, "max": 40, "notes": "Only in special sets (e.g. Paldean Fates); 0 in regular expansions" },
+        "collector_tier": 4,
+        "notes": "Shiny-colored Pokemon, gold-outlined art style"
+      },
+      {
+        "id": "promo",
+        "code": "PR",
+        "catalog_code": "Promo",
+        "printed_symbol": "'PROMO' text instead of symbol",
+        "label_es": "Promocional",
+        "era_status": "active",
+        "typical_cards_per_set": { "min": 0, "max": 0, "notes": "Outside set numbering; numbered sequences like SVP/MEP" },
+        "collector_tier": 2,
+        "notes": "Given in tins, blisters, events, tournaments"
+      }
+    ],
+    "historical_symbol_systems": [
+      { "era": "WotC (1999-2003)", "system": "circle/diamond/star + 1st Edition and shadowless print variants", "notes": "No regulation mark; set symbols printed" },
+      { "era": "e-Card / EX / DP / Platinum (2003-2009)", "system": "circle/diamond/star; ex and Lv.X listed as Ultra Rare", "notes": "Gold Star cards carry star suffix" },
+      { "era": "HGSS / BW / XY / SM / SWSH (2010-2022)", "system": "circle/diamond/star with multiple-star variants for Ultra/Secret; set symbols printed", "notes": "Catalogue codes: Rare Holo, Rare Ultra, Rare Secret, etc." },
+      { "era": "Scarlet & Violet (2023-2026)", "system": "letters/stars described above; set symbol REMOVED, replaced by 3-letter set code box", "notes": "Regulation mark retained bottom-left" }
+    ]
+  },
+  "finishes": [
+    {
+      "id": "non_holo",
+      "label_es": "Normal (sin foil)",
+      "description": "Matte cardboard, no foil layer",
+      "collector_tier": 1
+    },
+    {
+      "id": "regular_holo",
+      "label_es": "Holo normal (solo ventana de arte)",
+      "description": "Foil only inside the art window; pattern varies by era: classic cosmos (WotC), wave/liquid patterns (EX-DP), modern sheens",
+      "collector_tier": 2
+    },
+    {
+      "id": "reverse_holo",
+      "label_es": "Reverse Holo (todo foil menos el arte)",
+      "description": "Card body is foil, art window matte. Modern patterns: standard sheen, Poke Ball pattern, Master Ball pattern. Prismatic Evolutions (2025) shipped three reverse holo patterns simultaneously",
+      "collector_tier": 2,
+      "patterns": ["standard", "poke_ball", "master_ball"]
+    },
+    {
+      "id": "master_ball_pattern",
+      "label_es": "Patron Master Ball",
+      "description": "Reverse holo with Master Ball silhouettes in the foil. Debuted with Japanese Pokemon 151 (2023); mass English debut in Prismatic Evolutions (2025). About 5% of non-Trainer Pokemon cards; ~1 in 20 packs",
+      "collector_tier": 5
+    },
+    {
+      "id": "etched_textured_foil",
+      "label_es": "Foil grabado / texturizado",
+      "description": "Tactile etched texture over full-art (UR, IR, SAR)",
+      "collector_tier": 4
+    },
+    {
+      "id": "gold_foil_etched",
+      "label_es": "Foil dorado grabado",
+      "description": "Full-card gold etch (Hyper Rare)",
+      "collector_tier": 4
+    }
+  ],
+  "print_errors": [
+    {
+      "id": "off_center_miscut",
+      "label_es": "Off-center / Miscut",
+      "description": "Cut shifted; slight (<2 mm) barely affects value, severe cuts (missing edge or neighbor card visible) command high premiums if gradeable",
+      "value_impact": "high_if_severe"
+    },
+    {
+      "id": "crimped",
+      "label_es": "Crimped",
+      "description": "Edge crushed by the pack sealing crimpers; happens when a card is caught in the pack seal",
+      "value_impact": "medium"
+    },
+    {
+      "id": "holo_bleed",
+      "label_es": "Holo Bleed",
+      "description": "Holographic ink bleeding outside the art window; documented factory defect on several Scarlet & Violet era print runs",
+      "value_impact": "usually_negative_rare_error_collectors_pay_premium"
+    },
+    {
+      "id": "printer_lines",
+      "label_es": "Lineas de imprenta / holo streak",
+      "description": "Printer line or holo streak crossing the artwork",
+      "value_impact": "medium"
+    },
+    {
+      "id": "faded_missing_ink",
+      "label_es": "Tinta desvanecida / capa faltante",
+      "description": "Missing ink pass or faded color layer from the printing press",
+      "value_impact": "medium"
+    },
+    {
+      "id": "no_rarity_symbol",
+      "label_es": "Sin simbolo de rareza",
+      "description": "Classic Base Set era error: card printed without its rarity symbol",
+      "value_impact": "high_if_authentic"
+    }
+  ],
+  "pack_formats": [
+    {
+      "id": "booster_en_standard",
+      "region": "EN",
+      "cards_per_pack": 10,
+      "extras": "1 basic energy card + 1 TCG Live code card",
+      "packs_per_box": 36,
+      "guaranteed_slot": "1 reverse holo (main sets) + 1 rare slot",
+      "notes": "Sleeved boosters are identical to box-pack"
+    },
+    {
+      "id": "booster_en_special_set",
+      "region": "EN",
+      "cards_per_pack": 5,
+      "packs_per_box": 36,
+      "notes": "Special/high-class sets (e.g. Crown Zenith) use 5-card packs"
+    },
+    {
+      "id": "booster_jp_standard",
+      "region": "JP",
+      "cards_per_pack": 5,
+      "packs_per_box": 30,
+      "notes": "150 cards per box, similar total to EN box"
+    },
+    {
+      "id": "booster_jp_high_class",
+      "region": "JP",
+      "cards_per_pack": 10,
+      "packs_per_box": 10,
+      "guaranteed_slot": "guaranteed hit (ex or better) per pack",
+      "notes": "Premium Japanese sets"
+    }
+  ],
+  "pull_rates": {
+    "data_quality_note": "The Pokemon Company does not publish official odds for physical packs (only the digital TCG Live does). All rates below come from large community openings and vary per set and print run.",
+    "rates": [
+      {
+        "metric": "SIR (any in set)",
+        "per_pack_pct": { "min": 2.0, "max": 4.0 },
+        "per_box_36_expected": { "min": 0.7, "max": 1.5 },
+        "source": "CardShopLive aggregated 1,728 packs: 3.01%",
+        "source_url": "https://cardshoplive.com/pages/hit-rates-for-pokemon-tcg-scarlet-and-violet"
+      },
+      {
+        "metric": "Hyper Rare gold (any)",
+        "per_pack_pct": { "min": 1.5, "max": 2.5 },
+        "per_box_36_expected": { "min": 0.5, "max": 0.9 },
+        "source": "CardShopLive aggregated 1,728 packs: 1.85%",
+        "source_url": "https://cardshoplive.com/pages/hit-rates-for-pokemon-tcg-scarlet-and-violet"
+      },
+      {
+        "metric": "Specific top chase SIR",
+        "per_pack_pct": { "min": 0.3, "max": 1.0 },
+        "source": "TCGplayer 151 study: SIR Charizard ex 0.44% (~1 in 227 packs)",
+        "source_url": "https://www.tcgplayer.com/content/article/Pok%C3%A9mon-TCG-Scarlet-Violet%E2%80%94151-Pull-Rates/"
+      },
+      {
+        "metric": "One specific alt-art card",
+        "per_pack_pct": null,
+        "per_pack_one_in": 303,
+        "source": "r/PokemonTCG community study of 5,184 packs (Gardevoir ex alt art)",
+        "source_url": "https://www.reddit.com/r/PokemonTCG/comments/1270h5a/"
+      },
+      {
+        "metric": "Master Ball reverse holo (any card)",
+        "per_pack_pct": 4.92,
+        "per_pack_one_in": 20,
+        "source": "DripShop community data, Prismatic Evolutions; ~5% of non-Trainer Pokemon cards carry the pattern (67 cards)",
+        "source_url": "https://pregradecards.com/wiki/master-ball-holo"
+      },
+      {
+        "metric": "Total 'full hits' (UR+IR+SAR+HR) per booster box",
+        "per_box_36_expected": { "min": 4, "max": 6 },
+        "source": "CardTracker (Surging Sparks); SV boxes yield roughly double the hits of SWSH boxes",
+        "source_url": "https://cardtracker.au/insights/guides/pokemon-card-pull-rates"
+      }
+    ]
+  },
+  "sources": [
+    "https://www.tcgplayer.com/content/article/How-Pok%C3%A9mon-Card-Rarities-Are-Changing-in-Scarlet-Violet/d3d9fbf9-5501-4c34-bdfd-4e47c9900312/",
+    "https://www.cgcgrading.com/news/articles/pokemon-rarity-symbols-5eVJ014Vl6Zs4GDNfoG3YB",
+    "https://cardshoplive.com/pages/hit-rates-for-pokemon-tcg-scarlet-and-violet",
+    "https://www.tcgplayer.com/content/article/Pok%C3%A9mon-TCG-Scarlet-Violet%E2%80%94151-Pull-Rates/",
+    "https://www.reddit.com/r/PokemonTCG/comments/1270h5a/",
+    "https://cardtracker.au/insights/guides/pokemon-card-pull-rates",
+    "https://www.pokebeach.com/forums/threads/prismatic-evolutions-to-feature-three-sets-of-reverse-holos.155548",
+    "https://www.pokefolio.eu/en/blog/pokemon-holo-patterns-guide-masterball-cosmos",
+    "https://pregradecards.com/wiki/master-ball-holo"
+  ]
+}
