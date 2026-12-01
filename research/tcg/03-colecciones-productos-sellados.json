@@ -1,0 +1,272 @@
+{
+  "schema_version": "1.0.0",
+  "phase": 3,
+  "domain": "tcg_set_structures_and_sealed_products",
+  "set_categories": [
+    {
+      "id": "base_generation_set",
+      "label_es": "Set Base de Generación",
+      "label_en": "Generation Base Set",
+      "cadence": "1 por era (1996/1999, 2003, 2007, 2011, 2014, 2016, 2020, 2023, 2025)",
+      "purpose": "Redefine el sistema de juego; introduce las mecánicas de la era",
+      "card_count": { "numbered": { "min": 78, "max": 202 }, "with_secret": { "min": 78, "max": 260 } },
+      "examples": "Base Set (102 EN), EX Ruby & Sapphire (109), Sword & Shield (202), Scarlet & Violet (198 numeradas)"
+    },
+    {
+      "id": "main_expansion",
+      "label_es": "Expansión Principal",
+      "label_en": "Main Expansion",
+      "cadence": "3–4 por año (feb–mar, may–jun, ago–sep, nov)",
+      "purpose": "Columna vertebral del año: nuevas criaturas y mecánicas del videojuego",
+      "card_count": {
+        "numbered": { "min": 130, "max": 215 },
+        "with_secret": { "min": 160, "max": 280 },
+        "note": "Las Secret Rares se numeran por encima del total base (ej. 215/198)"
+      }
+    },
+    {
+      "id": "special_set",
+      "label_es": "Set Especial / Holiday",
+      "label_en": "Special / Holiday Set",
+      "cadence": "1–2 por año (común en ene y ago–sep)",
+      "purpose": "Cartas 'chase' concentradas, sin rotation-new archetypes; packs más pequeños (5 cartas EN)",
+      "card_count": { "numbered": { "min": 68, "max": 170 }, "with_secret": { "min": 100, "max": 240 } },
+      "examples": "Hidden Fates, Champion's Path, Shining Fates, Crown Zenith, 151, Paldean Fates, Shrouded Fable, Prismatic Evolutions"
+    },
+    {
+      "id": "anniversary_set",
+      "label_es": "Set de Aniversario",
+      "label_en": "Anniversary Set",
+      "cadence": "Excepcional (cada múltiplo de 5–10 años de la franquicia)",
+      "purpose": "Celebración con reimpresiones clásicas + mecánica conmemorativa",
+      "card_count": { "numbered": { "min": 25, "max": 50 }, "with_secret": { "min": 25, "max": 100 } },
+      "examples": "Celebrations (2021, 25.º aniversario): 25 clásicos reimpresos + 25 nuevas, más 'Classic Collection' en packs de 4"
+    },
+    {
+      "id": "mini_set",
+      "label_es": "Mini Set",
+      "label_en": "Mini Set",
+      "cadence": "Ocasional dentro del año",
+      "purpose": "Puente entre expansiones; roster pequeño con hits altos",
+      "card_count": { "numbered": { "min": 90, "max": 110 }, "with_secret": { "min": 120, "max": 160 } },
+      "examples": "Shrouded Fable (2024)"
+    },
+    {
+      "id": "promo_series",
+      "label_es": "Serie Promocional",
+      "label_en": "Promo Series",
+      "cadence": "Continua",
+      "purpose": "Cartas fuera de sets: latas, blisters, torneos, cines, eventos",
+      "card_count": { "note": "Secuencias continuas por prefijo: SVP (SV era), MEP (Mega era); sin numeración de set" }
+    }
+  ],
+  "eras": [
+    {
+      "id": "wotc",
+      "label": "Era clásica WotC",
+      "years": "1996–2003 (EN: 1999–2003)",
+      "sets": "Base, Jungle, Fossil, Team Rocket, Gym, Neo 1–4, Legendary Collection, Expedition",
+      "iconic_collection_mechanics": ["1st Edition / Shadowless printings", "Holo cosmos clásico", "Nace el grading vintage"],
+      "collector_significance": "Sagrado del coleccionismo; 1st Ed. Base Charizard como referencia de valor"
+    },
+    {
+      "id": "ecard",
+      "label": "Era e-Card (fin de WotC)",
+      "years": "2002–2003",
+      "sets": "Expedition, Aquapolis, Skyridge",
+      "iconic_collection_mechanics": ["Cartas e-Reader con barra de datos escaneable", "Crystal Type cards (variantes de tipo)"],
+      "collector_significance": "Skyridge es una de las cajas selladas más caras de la historia"
+    },
+    {
+      "id": "ex_era",
+      "label": "Era EX",
+      "years": "2003–2007",
+      "sets": "EX Ruby & Sapphire → Power Keepers",
+      "iconic_collection_mechanics": ["Pokémon-ex clásicos (2 premios)", "Gold Star ★ variocolor", "Doble tipo puntual (Team Magma vs Aqua)", "Pokémon Tools"],
+      "collector_significance": "Gold Stars como primer 'chase ultra' de era intermedia"
+    },
+    {
+      "id": "dp_platinum",
+      "label": "Era Diamond & Pearl / Platinum",
+      "years": "2007–2009",
+      "sets": "Diamond & Pearl → Platinum → Arceus",
+      "iconic_collection_mechanics": ["LV.X", "Energías básicas de Oscuridad y Metálico (2007)", "Era temática de videojuegos (sin Dex)"],
+      "collector_significance": "Artículos promocionales de cine; prime de la era 'nicho'"
+    },
+    {
+      "id": "hgss",
+      "label": "Era HeartGold SoulSilver",
+      "years": "2010–2011",
+      "sets": "HGSS → Call of Legends",
+      "iconic_collection_mechanics": ["LEGEND de 2 piezas", "Pokémon Prime", "Reintroducción de Tools"],
+      "collector_significance": "Cartas LEGEND como puzles de colección"
+    },
+    {
+      "id": "bw",
+      "label": "Era Black & White",
+      "years": "2011–2013",
+      "sets": "Black & White → Legendary Treasures",
+      "iconic_collection_mechanics": ["Pokémon-EX moderno siempre Básico", "Primeros Full Arts", "ACE SPEC debut (2012)", "Team Plasma"],
+      "collector_significance": "Nace el formato Full Art como rareza visual estándar"
+    },
+    {
+      "id": "xy",
+      "label": "Era XY",
+      "years": "2013–2016",
+      "sets": "XY → Evolutions",
+      "iconic_collection_mechanics": ["Mega Evolution (2014)", "Primal", "BREAK (2015)", "Ancient Traits", "Debut del tipo Hada (2014)"],
+      "collector_significance": "Evolutions (2016) reimpresiones clásicas: caja sellada más buscada de la era"
+    },
+    {
+      "id": "sm",
+      "label": "Era Sun & Moon",
+      "years": "2016–2019",
+      "sets": "Sun & Moon → Cosmic Eclipse",
+      "iconic_collection_mechanics": ["GX con Ataque GX", "Prism Stars", "TAG TEAM GX (2018)", "Rainbow Secret / Gold", "Shiny Vault (Hidden Fates 2019)"],
+      "collector_significance": "Hidden Fates como modelo de 'set especial de shiny'"
+    },
+    {
+      "id": "swsh",
+      "label": "Era Sword & Shield",
+      "years": "2020–2023",
+      "sets": "Sword & Shield → Crown Zenith",
+      "iconic_collection_mechanics": ["V / VMAX (2020)", "V-UNION y Celebrations 25.º (2021)", "VSTAR y Radiant (2022)", "Regreso ACE SPEC y Galarian Gallery (2023)", "Retiro del tipo Hada (2020)", "Marcas de regulación D–F"],
+      "collector_significance": "Boom de coleccionismo 2020–2021; Alt Arts como incentivo principal"
+    },
+    {
+      "id": "sv",
+      "label": "Era Scarlet & Violet",
+      "years": "2023–2025",
+      "sets": "Scarlet & Violet → White Flare",
+      "iconic_collection_mechanics": ["ex moderno + Tera (mar. 2023)", "Nuevo sistema de rarezas IR/SAR/HR", "Borde plateado y código de set en caja", "151 (2023) y Stellar Tera (2024)", "Patrones Master Ball (2025)", "Marcas G–I"],
+      "collector_significance": "La IR/SAR desplaza a la Full Art como chase; cajas de mayor valor histórico del juego"
+    },
+    {
+      "id": "mega_era",
+      "label": "Era Mega Evolution (actual)",
+      "years": "2025–",
+      "sets": "Mega Evolution (sep. 2025) y sucesores",
+      "iconic_collection_mechanics": ["MEGA ex de 3 premios y HP récord (~340–380)", "Marcas I en adelante"],
+      "collector_significance": "Relanzamiento de branding; nostalgia XY moderna"
+    }
+  ],
+  "sealed_products": [
+    {
+      "id": "sleeved_booster",
+      "label_es": "Sobre individual (Sleeved Booster)",
+      "packs": 1,
+      "extras": [],
+      "msrp_usd": { "historical": { "min": 3.99, "max": 4.49 }, "era_2025_2026": { "min": 4.99, "max": 5.99, "note": "Subida de precios 2025" } }
+    },
+    {
+      "id": "booster_bundle",
+      "label_es": "Booster Bundle",
+      "packs": 6,
+      "extras": [],
+      "msrp_usd": { "historical": { "min": 23.94, "max": 26.99 }, "era_2025_2026": { "min": 26.94, "max": 29.99 } }
+    },
+    {
+      "id": "booster_box",
+      "label_es": "Booster Box (display de tienda)",
+      "packs": 36,
+      "extras": [],
+      "msrp_usd": { "era_2025_2026": { "min": 145, "max": 180, "note": "TPCi publica poco el MSRP de cajas; derivado de sobres (~$161.64 a $4.49). Precio de calle suele superar el MSRP en demanda alta" } }
+    },
+    {
+      "id": "blister_2",
+      "label_es": "Blister de 2 sobres",
+      "packs": 2,
+      "extras": ["1 promo o carta foil"],
+      "msrp_usd": { "approx": { "min": 9.99, "max": 12.99 } }
+    },
+    {
+      "id": "blister_3",
+      "label_es": "Blister de 3 sobres",
+      "packs": 3,
+      "extras": ["1 promo"],
+      "msrp_usd": { "approx": { "min": 14.99, "max": 16.99 } }
+    },
+    {
+      "id": "tin",
+      "label_es": "Tin (lata)",
+      "packs": { "min": 4, "max": 6 },
+      "extras": ["1–2 promos (a menudo con marco o ex)"],
+      "msrp_usd": { "approx": { "min": 24.99, "max": 34.99 } }
+    },
+    {
+      "id": "collection_box",
+      "label_es": "Collection Box / Special Collection",
+      "packs": { "min": 4, "max": 6 },
+      "extras": ["2–3 promos", "a veces moneda/pin"],
+      "msrp_usd": { "approx": { "min": 26.99, "max": 39.99 } }
+    },
+    {
+      "id": "elite_trainer_box",
+      "label_es": "Elite Trainer Box (ETB)",
+      "packs": { "standard_sws": 8, "special_sws": 10, "standard_sv": 9, "pokemon_center_sv": 11 },
+      "extras": ["65 sleeves", "45 cartas de energía", "6 dados de daño", "moneda/dado flip", "guía de set", "deck box", "1 promo"],
+      "msrp_usd": { "historical": { "min": 39.99, "max": 49.99 }, "era_2025_2026": { "standard": 49.99, "pokemon_center": 59.99 } }
+    },
+    {
+      "id": "premium_collection",
+      "label_es": "Premium Collection",
+      "packs": { "min": 6, "max": 10 },
+      "extras": ["figurita o accesorio premium", "varias promos"],
+      "msrp_usd": { "approx": { "min": 39.99, "max": 59.99 } }
+    },
+    {
+      "id": "ultra_premium_collection",
+      "label_es": "Ultra-Premium Collection (UPC)",
+      "packs": { "min": 16, "max": 18 },
+      "extras": ["múltiples promos exclusivas", "accesorios premium (dados, marcadores, playmat a veces)"],
+      "msrp_usd": { "approx": { "min": 99.99, "max": 129.99 } }
+    },
+    {
+      "id": "build_and_battle",
+      "label_es": "Build & Battle Box (pre-release)",
+      "packs": 4,
+      "extras": ["kit de mazo de 40 cartas", "1 promo de pre-release"],
+      "msrp_usd": { "approx": { "min": 29.99, "max": 34.99 }, "note": "Producto de torneo, disponible antes del lanzamiento" }
+    },
+    {
+      "id": "trainers_toolkit",
+      "label_es": "Trainer's Toolkit",
+      "packs": { "min": 4, "max": 5 },
+      "extras": ["cartas jugables de soporte", "guías de mazo"],
+      "msrp_usd": { "approx": { "min": 24.99, "max": 29.99 } }
+    },
+    {
+      "id": "league_battle_deck",
+      "label_es": "League Battle Deck",
+      "packs": { "min": 0, "max": 4 },
+      "extras": ["mazo competitivo completo de 60 cartas"],
+      "msrp_usd": { "approx": { "min": 24.99, "max": 39.99 } }
+    },
+    {
+      "id": "poster_binder_collections",
+      "label_es": "Poster / Binder Collections",
+      "packs": { "min": 4, "max": 6 },
+      "extras": ["póster o carpeta coleccionable", "promos"],
+      "msrp_usd": { "approx": { "min": 24.99, "max": 39.99 } }
+    }
+  ],
+  "jp_products_brief": [
+    { "id": "jp_standard_box", "label": "Booster Box JP estándar", "packs": 30, "cards_per_pack": 5, "note": "~150 cartas por caja; MSRP ~¥5,400–6,600" },
+    { "id": "jp_high_class_box", "label": "High-Class Box JP", "packs": 10, "cards_per_pack": 10, "note": "Hit garantizado por sobre; ~¥6,600–7,200" },
+    { "id": "jp_sets_per_year", "label": "Cadencia JP", "note": "Sets principales + sets 'Enhanced' + 1 High-Class al año; los sets EN combinan 2–3 sets JP" }
+  ],
+  "market_notes": [
+    "Los precios de calle en demanda alta superan con mucho el MSRP (ETBs vendiéndose a $85–200 en picos 2025–2026).",
+    "La subida de precios de 2025 afectó a sobres, bundles y ETBs de forma simultánea; las cajas EN pasaron a ~9 sobres/ETB estándar.",
+    "Para el simulador: modelar precio de calle como MSRP × multiplicador de demanda (típicamente 1.5×–3.5× en picos).",
+    "Los sets especiales (5 cartas/sobre) tienen densidad de hits mayor por sobre; equivalen a los High-Class japoneses."
+  ],
+  "sources": [
+    "https://pittpokeresearch.com",
+    "https://popstop.co.nz/blogs/news/how-many-packs-come-in-a-pokemon-elite-trainer-box",
+    "https://samuraiswordtokyo.com/blogs/news/how-many-packs-in-a-pokemon-elite-trainer-box-etb-vs-pc-etb",
+    "https://press.pokemon.com/en/MEDIA-ALERT-New-Pokemon-Trading-Card-Game-Scarlet-Violet-Brings-Back-P",
+    "https://bulbapedia.bulbagarden.net/wiki/Pok%C3%A9mon_ex_(TCG)",
+    "https://tcg.pokemon.com/en-us/expansions/obsidian-flames"
+  ]
+}
