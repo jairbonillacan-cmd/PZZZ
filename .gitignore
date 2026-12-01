@@ -1,0 +1,10 @@
+# Godot 4 generated cache and temporary files
+.godot/
+builds/
+export_presets.cfg
+
+# OS and temporary files
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini

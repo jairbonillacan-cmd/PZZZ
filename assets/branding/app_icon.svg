@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B132B"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="50%" stop-color="#E5B84B"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+    <linearGradient id="prismGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="50%" stop-color="#A855F7"/>
+      <stop offset="100%" stop-color="#FBBF24"/>
+    </linearGradient>
+  </defs>
+  <!-- Escudo exterior azul noche con marco dorado -->
+  <rect x="12" y="12" width="232" height="232" rx="42" fill="url(#bgGrad)" stroke="url(#goldGrad)" stroke-width="10"/>
+  <rect x="28" y="28" width="200" height="200" rx="30" fill="none" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="3"/>
+  <!-- Silueta de carta coleccionable estilizada -->
+  <rect x="64" y="42" width="128" height="172" rx="14" fill="#132246" stroke="url(#goldGrad)" stroke-width="7"/>
+  <rect x="76" y="54" width="104" height="148" rx="8" fill="#0F172A" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="2.5"/>
+  <!-- Estrella prismática Aetherkin de 8 puntas -->
+  <polygon points="128,72 139,108 174,100 148,128 174,156 139,148 128,184 117,148 82,156 108,128 82,100 117,108" fill="url(#prismGrad)"/>
+  <circle cx="128" cy="128" r="17" fill="#FEF3C7" stroke="#0B132B" stroke-width="4"/>
+  <circle cx="128" cy="128" r="7" fill="#38BDF8"/>
+</svg>

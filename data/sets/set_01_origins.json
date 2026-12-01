@@ -1,0 +1,326 @@
+{
+  "set_id": "set_01_origins",
+  "name": "Génesis Prismática",
+  "code": "GPR",
+  "release_order": 1,
+  "total_base_cards": 10,
+  "pack_config": {
+    "cards_per_pack": 5,
+    "pack_msrp_usd": 4.99,
+    "hit_slot_weights": {
+      "holo_rare": 52,
+      "double_rare_ex": 26,
+      "illustration_rare": 15,
+      "hyper_rare_gold": 7
+    }
+  },
+  "cards": [
+    {
+      "id": "gpr_001",
+      "collector_number": "001/010",
+      "name": "Pyrokit",
+      "title": "Chispa Errante",
+      "element": "fire",
+      "stage": "Basic",
+      "hp": 60,
+      "rarity": "common",
+      "art_layout": "standard_frame",
+      "palette_primary": "#E05A2B",
+      "palette_secondary": "#FFBE5C",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Ascua Viva",
+          "energy_cost": ["fire"],
+          "damage": 20,
+          "effect_tag": "burn_chance_10",
+          "description": "Lanza una pequeña llama de carbón ardiente."
+        }
+      ],
+      "weakness": "water",
+      "retreat_cost": 1,
+      "illustrator": "K. Morimoto",
+      "flavor_text": "Sus orejas crepitan como fósforos cuando detecta un sobre recién abierto cerca.",
+      "market_prices_usd": {
+        "standard": 0.35,
+        "reverse_holo": 1.15
+      }
+    },
+    {
+      "id": "gpr_002",
+      "collector_number": "002/010",
+      "name": "Aquafin",
+      "title": "Aleta Cristalina",
+      "element": "water",
+      "stage": "Basic",
+      "hp": 70,
+      "rarity": "common",
+      "art_layout": "standard_frame",
+      "palette_primary": "#2684D9",
+      "palette_secondary": "#7EE8FA",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Pulso de Marea",
+          "energy_cost": ["water", "colorless"],
+          "damage": 30,
+          "effect_tag": "none",
+          "description": "Golpea al oponente con un anillo de agua presurizada."
+        }
+      ],
+      "weakness": "electric",
+      "retreat_cost": 1,
+      "illustrator": "S. Takahashi",
+      "flavor_text": "Nada en círculos perfectos bajo lagos subterráneos para pulir sus escamas.",
+      "market_prices_usd": {
+        "standard": 0.30,
+        "reverse_holo": 1.05
+      }
+    },
+    {
+      "id": "gpr_003",
+      "collector_number": "003/010",
+      "name": "Sylvaling",
+      "title": "Brote Antiguo",
+      "element": "grass",
+      "stage": "Basic",
+      "hp": 60,
+      "rarity": "common",
+      "art_layout": "standard_frame",
+      "palette_primary": "#2E9E5B",
+      "palette_secondary": "#B4EC73",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Látigo Musgo",
+          "energy_cost": ["grass"],
+          "damage": 20,
+          "effect_tag": "heal_10",
+          "description": "Absorbe luz ambiental y recupera 10 PS."
+        }
+      ],
+      "weakness": "fire",
+      "retreat_cost": 1,
+      "illustrator": "M. Aoki",
+      "flavor_text": "El capullo sobre su lomo florece únicamente en bosques libres de humedad.",
+      "market_prices_usd": {
+        "standard": 0.28,
+        "reverse_holo": 0.95
+      }
+    },
+    {
+      "id": "gpr_004",
+      "collector_number": "004/010",
+      "name": "Voltrix",
+      "title": "Chispa Estática",
+      "element": "electric",
+      "stage": "Basic",
+      "hp": 60,
+      "rarity": "common",
+      "art_layout": "standard_frame",
+      "palette_primary": "#EAB308",
+      "palette_secondary": "#FEF08A",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Arco Rápido",
+          "energy_cost": ["electric"],
+          "damage": 25,
+          "effect_tag": "quick_strike",
+          "description": "Descarga estática acumulada al correr sobre alfombras."
+        }
+      ],
+      "weakness": "fighting",
+      "retreat_cost": 1,
+      "illustrator": "R. Kurosawa",
+      "flavor_text": "Adora deslizarse entre fundas plásticas para cargar sus mejillas con electricidad.",
+      "market_prices_usd": {
+        "standard": 0.45,
+        "reverse_holo": 1.40
+      }
+    },
+    {
+      "id": "gpr_005",
+      "collector_number": "005/010",
+      "name": "Nebulynx",
+      "title": "Mirada Astral",
+      "element": "psychic",
+      "stage": "Stage 1",
+      "hp": 100,
+      "rarity": "uncommon",
+      "art_layout": "standard_frame",
+      "palette_primary": "#8B5CF6",
+      "palette_secondary": "#F0ABFC",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Eco Prismático",
+          "energy_cost": ["psychic", "colorless"],
+          "damage": 50,
+          "effect_tag": "peek_top_card",
+          "description": "Distorsiona la luz alrededor de la mesa de juego."
+        }
+      ],
+      "weakness": "darkness",
+      "retreat_cost": 1,
+      "illustrator": "Y. Himeno",
+      "flavor_text": "Sus pupilas refractan siete colores distintos cuando se inclina bajo una lámpara.",
+      "market_prices_usd": {
+        "standard": 0.85,
+        "reverse_holo": 2.40
+      }
+    },
+    {
+      "id": "gpr_006",
+      "collector_number": "006/010",
+      "name": "Ferroguard",
+      "title": "Bastión Cromado",
+      "element": "metal",
+      "stage": "Stage 1",
+      "hp": 120,
+      "rarity": "uncommon",
+      "art_layout": "standard_frame",
+      "palette_primary": "#64748B",
+      "palette_secondary": "#E2E8F0",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Impacto Blindado",
+          "energy_cost": ["metal", "metal", "colorless"],
+          "damage": 80,
+          "effect_tag": "reduce_damage_20",
+          "description": "Golpea con su coraza y reduce el daño recibido el siguiente turno."
+        }
+      ],
+      "weakness": "fire",
+      "retreat_cost": 3,
+      "illustrator": "T. Shibata",
+      "flavor_text": "Su caparazón resiste arañazos mejor que el acrílico de grado museo.",
+      "market_prices_usd": {
+        "standard": 0.75,
+        "reverse_holo": 2.10
+      }
+    },
+    {
+      "id": "gpr_007",
+      "collector_number": "007/010",
+      "name": "Drakovyr",
+      "title": "Soberano del Vórtice",
+      "element": "dragon",
+      "stage": "Stage 2",
+      "hp": 160,
+      "rarity": "holo_rare",
+      "art_layout": "holo_frame",
+      "palette_primary": "#B45309",
+      "palette_secondary": "#38BDF8",
+      "supported_finishes": ["holo_foil", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Aliento Celesfuego",
+          "energy_cost": ["fire", "water", "colorless"],
+          "damage": 130,
+          "effect_tag": "discard_energy_1",
+          "description": "Desata un torbellino bicromático sobre la arena."
+        }
+      ],
+      "weakness": "none",
+      "retreat_cost": 2,
+      "illustrator": "N. Saitou",
+      "flavor_text": "Solo los coleccionistas más pacientes presencian el brillo completo de sus alas.",
+      "market_prices_usd": {
+        "holo_foil": 8.50,
+        "reverse_holo": 4.75
+      }
+    },
+    {
+      "id": "gpr_008",
+      "collector_number": "008/010",
+      "name": "Ignivex EX",
+      "title": "Fénix de Tungsteno",
+      "element": "fire",
+      "stage": "Basic EX",
+      "hp": 220,
+      "rarity": "double_rare_ex",
+      "art_layout": "ex_dynamic_frame",
+      "palette_primary": "#DC2626",
+      "palette_secondary": "#FDE047",
+      "supported_finishes": ["holo_foil"],
+      "attacks": [
+        {
+          "name": "Llamarada Corona",
+          "energy_cost": ["fire", "fire", "colorless"],
+          "damage": 190,
+          "effect_tag": "ex_burst",
+          "description": "Incandesce todo el borde de la carta con energía solar."
+        }
+      ],
+      "weakness": "water",
+      "retreat_cost": 2,
+      "illustrator": "5ban Aether",
+      "flavor_text": "Su plumaje metálico irradia calor incluso sellado dentro de una cápsula.",
+      "market_prices_usd": {
+        "holo_foil": 18.00
+      }
+    },
+    {
+      "id": "gpr_009",
+      "collector_number": "009/010",
+      "name": "Lumivern",
+      "title": "Vigía del Crepúsculo",
+      "element": "psychic",
+      "stage": "Stage 1",
+      "hp": 110,
+      "rarity": "illustration_rare",
+      "art_layout": "full_art",
+      "palette_primary": "#312E81",
+      "palette_secondary": "#2DD4BF",
+      "supported_finishes": ["full_art_holo"],
+      "attacks": [
+        {
+          "name": "Constelación Silente",
+          "energy_cost": ["psychic", "colorless"],
+          "damage": 70,
+          "effect_tag": "draw_1",
+          "description": "Ilumina el tablero nocturno revelando una carta adicional."
+        }
+      ],
+      "weakness": "darkness",
+      "retreat_cost": 1,
+      "illustrator": "A. Komiyama",
+      "flavor_text": "Ilustración de arte completo que captura su descenso sobre la azotea de neón.",
+      "market_prices_usd": {
+        "full_art_holo": 54.00
+      }
+    },
+    {
+      "id": "gpr_010",
+      "collector_number": "010/010",
+      "name": "Aetherion Prime",
+      "title": "El Santo Grial Prismático",
+      "element": "dragon",
+      "stage": "Apex",
+      "hp": 280,
+      "rarity": "hyper_rare_gold",
+      "art_layout": "full_art_gold",
+      "palette_primary": "#D97706",
+      "palette_secondary": "#FEF3C7",
+      "supported_finishes": ["gold_etched"],
+      "attacks": [
+        {
+          "name": "Juicio de la Corona",
+          "energy_cost": ["fire", "electric", "psychic", "colorless"],
+          "damage": 260,
+          "effect_tag": "apex_finisher",
+          "description": "Concentra la refracción prismática pura en un golpe definitivo."
+        }
+      ],
+      "weakness": "none",
+      "retreat_cost": 0,
+      "illustrator": "H. Egawa",
+      "flavor_text": "La pieza central de Génesis Prismática; en condición GEM MT 10 financia toda una convención.",
+      "market_prices_usd": {
+        "gold_etched": 220.00
+      }
+    }
+  ]
+}

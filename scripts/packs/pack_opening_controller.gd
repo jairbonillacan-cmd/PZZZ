@@ -1,0 +1,546 @@
+class_name PackOpeningController
+extends Node3D
+## Controla el ritual 3D de abrir sobres: rasgado superior por arrastre y Slow-Roll suavizado del stack.
+
+enum State {
+	IDLE,
+	PACK_READY,
+	TEARING,
+	REVEALING_STACK,
+}
+
+const INSPECT_POS: Vector3 = Vector3(0.0, 0.93, -0.68)
+const INSPECT_EULER: Vector3 = Vector3(-0.915, 0.0, 0.0)
+const DISPENSER_SPAWN_POS: Vector3 = Vector3(0.62, 0.90, -0.84)
+const CARD_STACK_Z_STEP: float = 0.0014
+const MAX_SLOW_ROLL_PULL: float = 0.105
+
+static var _shared_spark_mesh: BoxMesh = null
+static var _shared_spark_mat: StandardMaterial3D = null
+
+@export var card_showcase_path: NodePath = ^"../CardShowcase"
+
+var current_state: State = State.IDLE
+var current_reveal_index: int = 0
+var active_pack: BoosterPack3D = null
+
+var _card_showcase: DeskCardShowcase = null
+var _stack_root: Node3D = null
+var _stack_cards: Array[Card3D] = []
+var _pack_tween: Tween = null
+var _stack_tween: Tween = null
+var _pull_return_tween: Tween = null
+var _pack_counter: int = 1
+
+var _is_dragging_tear: bool = false
+var _tear_drag_start_x: float = 0.0
+var _tear_drag_span_px: float = 170.0
+var _tear_base_progress: float = 0.0
+
+var _is_dragging_pull: bool = false
+var _pull_drag_start_y: float = 0.0
+var _pull_drag_moved: bool = false
+var _current_pull_ratio: float = 0.0
+var _target_front_rot: Vector3 = Vector3.ZERO
+
+
+static func clear_caches() -> void:
+	_shared_spark_mesh = null
+	_shared_spark_mat = null
+
+
+func _ready() -> void:
+	_card_showcase = get_node_or_null(card_showcase_path) as DeskCardShowcase
+	_ensure_stack_root()
+	set_process(false)
+
+
+func _process(delta: float) -> void:
+	if current_state != State.REVEALING_STACK:
+		set_process(false)
+		return
+	var front_card: Card3D = get_current_front_card()
+	if front_card == null or not is_instance_valid(front_card):
+		return
+	var target: Vector3 = Vector3.ZERO if _is_dragging_pull else _target_front_rot
+	var w: float = clampf(delta * 12.0, 0.0, 1.0)
+	front_card.rotation = front_card.rotation.lerp(target, w)
+
+
+func is_active() -> bool:
+	return current_state != State.IDLE
+
+
+func get_current_front_card() -> Card3D:
+	if current_reveal_index >= 0 and current_reveal_index < _stack_cards.size():
+		return _stack_cards[current_reveal_index]
+	return null
+
+
+func get_stack_cards() -> Array[Card3D]:
+	return _stack_cards.duplicate()
+
+
+func start_pack_opening(custom_seed: int = -1, instant: bool = false) -> void:
+	if _card_showcase == null:
+		_card_showcase = get_node_or_null(card_showcase_path) as DeskCardShowcase
+	_ensure_stack_root()
+
+	if is_active():
+		finish_remaining_to_mat_instant()
+
+	if _card_showcase != null:
+		_card_showcase.clear_cards()
+
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db == null:
+		return
+
+	var raw_cards: Variant = card_db.call("get_all_set_cards", "set_01_origins")
+	var set_cards: Array[CardDefinition] = []
+	if raw_cards is Array:
+		var arr: Array = raw_cards
+		for item: Variant in arr:
+			if item is CardDefinition:
+				set_cards.append(item)
+
+	var pack_cfg: Dictionary = card_db.call("get_set_pack_config", "set_01_origins")
+	var used_seed: int = custom_seed
+	if used_seed < 0:
+		_pack_counter += 1
+		used_seed = int(Time.get_ticks_usec() & 0x7FFFFFFF) + _pack_counter * 131
+
+	var pack_instances: Array[CardInstance] = PackGenerator.open_pack(set_cards, used_seed, pack_cfg)
+	_stack_root.position = INSPECT_POS
+	_stack_root.rotation = INSPECT_EULER
+
+	_clear_stack_cards_only()
+	for i: int in range(pack_instances.size()):
+		var inst: CardInstance = pack_instances[i]
+		var card_def: CardDefinition = card_db.call("get_card_def", inst.definition_id) as CardDefinition
+		if card_def == null:
+			continue
+		var card_node: Card3D = Card3D.new()
+		card_node.name = "PackCard_%d" % i
+		card_node.setup(card_def, inst)
+		card_node.visible = false
+		_stack_root.add_child(card_node)
+		card_node.position = Vector3(0.0, 0.0, -float(i) * CARD_STACK_Z_STEP)
+		card_node.rotation = Vector3.ZERO
+		_stack_cards.append(card_node)
+
+	active_pack = BoosterPack3D.new()
+	active_pack.name = "ActiveBoosterPack"
+	add_child(active_pack)
+	active_pack.ensure_built()
+
+	current_reveal_index = 0
+	_current_pull_ratio = 0.0
+	_is_dragging_tear = false
+	_is_dragging_pull = false
+	_target_front_rot = Vector3.ZERO
+	current_state = State.PACK_READY
+	set_process(false)
+
+	_kill_all_tweens()
+	if instant or DisplayServer.get_name() == "headless":
+		active_pack.position = INSPECT_POS
+		active_pack.rotation = INSPECT_EULER
+		active_pack.scale = Vector3.ONE
+	else:
+		active_pack.position = DISPENSER_SPAWN_POS
+		active_pack.rotation = Vector3(-0.35, -0.45, 0.0)
+		active_pack.scale = Vector3(0.75, 0.75, 0.75)
+		var target_tf: Transform3D = Transform3D(Basis.from_euler(INSPECT_EULER), INSPECT_POS)
+		_pack_tween = TransformAnimator.tween_local_transform(self, active_pack, target_tf, 0.28)
+
+	_emit_summary("Arrastra el mouse por la tira dorada superior para rasgar el sobre (o pulsa Espacio)")
+
+
+func set_tear_progress(progress: float, instant: bool = false) -> void:
+	if current_state != State.PACK_READY and current_state != State.TEARING:
+		return
+
+	var prev_p: float = active_pack.tear_progress if active_pack != null else 0.0
+	var clamped: float = clampf(maxf(prev_p, progress), 0.0, 1.0)
+	current_state = State.TEARING
+
+	if active_pack != null:
+		active_pack.set_tear_progress(clamped)
+
+	if clamped >= 0.98:
+		complete_pack_tear(instant)
+
+
+func complete_pack_tear(instant: bool = false) -> void:
+	if current_state != State.PACK_READY and current_state != State.TEARING:
+		return
+
+	_is_dragging_tear = false
+	_kill_all_tweens()
+
+	if active_pack != null:
+		var old_pack: BoosterPack3D = active_pack
+		active_pack = null
+		if instant or DisplayServer.get_name() == "headless":
+			if old_pack.get_parent() != null:
+				old_pack.get_parent().remove_child(old_pack)
+			old_pack.free()
+		else:
+			old_pack.play_discard_animation(false)
+
+	_stack_root.rotation = INSPECT_EULER
+	for i: int in range(_stack_cards.size()):
+		var c: Card3D = _stack_cards[i]
+		if is_instance_valid(c):
+			c.visible = true
+			c.position = Vector3(0.0, 0.0, -float(i) * CARD_STACK_Z_STEP)
+			c.rotation = Vector3.ZERO
+
+	if instant or DisplayServer.get_name() == "headless":
+		_stack_root.position = INSPECT_POS
+	else:
+		# Inicia ligeramente detrás para evitar z-fighting mientras cae el envoltorio
+		var stack_back: Vector3 = Basis.from_euler(INSPECT_EULER).z * 0.012
+		_stack_root.position = INSPECT_POS - stack_back
+		_stack_tween = create_tween()
+		_stack_tween.set_trans(Tween.TRANS_CUBIC)
+		_stack_tween.set_ease(Tween.EASE_OUT)
+		_stack_tween.tween_property(_stack_root, "position", INSPECT_POS, 0.18)
+
+	current_reveal_index = 0
+	_current_pull_ratio = 0.0
+	_target_front_rot = Vector3.ZERO
+	current_state = State.REVEALING_STACK
+	set_process(DisplayServer.get_name() != "headless")
+
+	if not instant and DisplayServer.get_name() != "headless":
+		_spawn_spark_burst(INSPECT_POS + Vector3(0.0, 0.05, 0.02), Color("#FEF08A"), 18)
+		var audio: Node = get_node_or_null("/root/DeskAudio")
+		if audio != null:
+			audio.call("play_pack_pop")
+		var events: Node = get_node_or_null("/root/GameEvents")
+		if events != null:
+			events.emit_signal("camera_shake_requested", 0.0045, 0.16)
+
+	_emit_summary("Sobre abierto (1/%d) — Arrastra hacia abajo (Slow-Roll) o haz clic para revelar" % _stack_cards.size())
+
+
+func set_slow_roll_pull(pull_ratio: float) -> void:
+	if current_state != State.REVEALING_STACK:
+		return
+	if current_reveal_index < 0 or current_reveal_index >= _stack_cards.size():
+		return
+
+	_current_pull_ratio = clampf(pull_ratio, 0.0, 1.0)
+	var front_card: Card3D = _stack_cards[current_reveal_index]
+	if is_instance_valid(front_card):
+		var base_z: float = -float(current_reveal_index) * CARD_STACK_Z_STEP
+		front_card.position = Vector3(0.0, -_current_pull_ratio * MAX_SLOW_ROLL_PULL, base_z)
+
+
+func reveal_next_card(instant: bool = false) -> Card3D:
+	if current_state != State.REVEALING_STACK:
+		return null
+	if current_reveal_index < 0 or current_reveal_index >= _stack_cards.size():
+		return null
+
+	_kill_pull_return_tween()
+	var card: Card3D = _stack_cards[current_reveal_index]
+	var slot_idx: int = current_reveal_index
+	current_reveal_index += 1
+	_current_pull_ratio = 0.0
+	_is_dragging_pull = false
+	_target_front_rot = Vector3.ZERO
+
+	if is_instance_valid(card):
+		card.rotation = Vector3.ZERO
+		if _is_big_hit(card.card_def) and not instant and DisplayServer.get_name() != "headless":
+			_spawn_spark_burst(INSPECT_POS, Color("#FBBF24"), 26)
+			var audio: Node = get_node_or_null("/root/DeskAudio")
+			if audio != null:
+				audio.call("play_clip", "gem_mint_chime", 1.1, -3.0)
+			var events: Node = get_node_or_null("/root/GameEvents")
+			if events != null:
+				events.emit_signal("camera_shake_requested", 0.005, 0.22)
+
+		if _card_showcase != null:
+			_card_showcase.accept_revealed_card(card, slot_idx, instant)
+
+	if current_reveal_index >= _stack_cards.size():
+		var hit_text: String = _describe_hit_summary(card)
+		_stack_cards.clear()
+		current_state = State.IDLE
+		set_process(false)
+		_emit_summary("¡Sobre completado! %s | Clic en carta para voltear o [P] otro sobre" % hit_text)
+	else:
+		if not instant and DisplayServer.get_name() != "headless":
+			var step_fwd: Vector3 = Basis.from_euler(INSPECT_EULER).z * (float(current_reveal_index) * CARD_STACK_Z_STEP)
+			_kill_stack_tween()
+			_stack_tween = create_tween()
+			_stack_tween.set_trans(Tween.TRANS_CUBIC)
+			_stack_tween.set_ease(Tween.EASE_OUT)
+			_stack_tween.tween_property(_stack_root, "position", INSPECT_POS + step_fwd, 0.14)
+		_emit_summary("Carta %d/%d — Arrastra hacia abajo (Slow-Roll) o haz clic para revelar" % [
+			current_reveal_index + 1,
+			_stack_cards.size(),
+		])
+
+	return card
+
+
+func finish_remaining_to_mat_instant() -> void:
+	_is_dragging_tear = false
+	_is_dragging_pull = false
+	_target_front_rot = Vector3.ZERO
+	_kill_all_tweens()
+	set_process(false)
+
+	if active_pack != null:
+		var old_pack: BoosterPack3D = active_pack
+		active_pack = null
+		if old_pack.get_parent() != null:
+			old_pack.get_parent().remove_child(old_pack)
+		if DisplayServer.get_name() == "headless":
+			old_pack.free()
+		else:
+			old_pack.queue_free()
+
+	if current_state != State.IDLE:
+		for i: int in range(current_reveal_index, _stack_cards.size()):
+			var card: Card3D = _stack_cards[i]
+			if is_instance_valid(card) and _card_showcase != null:
+				card.rotation = Vector3.ZERO
+				_card_showcase.accept_revealed_card(card, i, true)
+
+	_stack_cards.clear()
+	current_reveal_index = 0
+	_current_pull_ratio = 0.0
+	current_state = State.IDLE
+
+
+func handle_station_input(event: InputEvent, camera: Camera3D) -> bool:
+	if current_state == State.IDLE:
+		return false
+
+	if current_state == State.PACK_READY or current_state == State.TEARING:
+		return _handle_pack_tear_input(event, camera)
+
+	if current_state == State.REVEALING_STACK:
+		return _handle_stack_reveal_input(event, camera)
+
+	return false
+
+
+func _handle_pack_tear_input(event: InputEvent, camera: Camera3D) -> bool:
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_snap_pack_if_spawning()
+				if mb.double_click:
+					complete_pack_tear()
+					return true
+				_is_dragging_tear = true
+				_tear_drag_start_x = mb.position.x
+				_tear_base_progress = active_pack.tear_progress if active_pack != null else 0.0
+				_tear_drag_span_px = _compute_strip_span_px(camera)
+			else:
+				_is_dragging_tear = false
+			return true
+
+	if event is InputEventMouseMotion and _is_dragging_tear:
+		var motion: InputEventMouseMotion = event
+		var audio: Node = get_node_or_null("/root/DeskAudio")
+		if audio != null:
+			audio.call("play_foil_tear_step", absf(motion.relative.x))
+		var dx: float = absf(motion.position.x - _tear_drag_start_x)
+		var next_p: float = _tear_base_progress + (dx / maxf(_tear_drag_span_px, 60.0))
+		set_tear_progress(next_p)
+		return true
+
+	return false
+
+
+func _handle_stack_reveal_input(event: InputEvent, camera: Camera3D) -> bool:
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_kill_pull_return_tween()
+				_is_dragging_pull = true
+				_pull_drag_start_y = mb.position.y
+				_pull_drag_moved = false
+			else:
+				if _is_dragging_pull:
+					_is_dragging_pull = false
+					if not _pull_drag_moved or _current_pull_ratio >= 0.45:
+						reveal_next_card()
+					else:
+						_tween_slow_roll_return()
+			return true
+
+	if event is InputEventMouseMotion:
+		var motion: InputEventMouseMotion = event
+		if _is_dragging_pull:
+			var dy: float = maxf(0.0, motion.position.y - _pull_drag_start_y)
+			if dy > 8.0:
+				if not _pull_drag_moved:
+					var audio: Node = get_node_or_null("/root/DeskAudio")
+					if audio != null:
+						audio.call("play_card_slide", 0.85)
+				_pull_drag_moved = true
+			set_slow_roll_pull(dy / 160.0)
+			if dy >= 135.0:
+				reveal_next_card()
+			return true
+
+		if camera != null:
+			var vp_size: Vector2 = camera.get_viewport().get_visible_rect().size
+			var rel_x: float = clampf((motion.position.x / maxf(vp_size.x, 1.0) - 0.5) * 2.0, -1.0, 1.0)
+			var rel_y: float = clampf((motion.position.y / maxf(vp_size.y, 1.0) - 0.5) * 2.0, -1.0, 1.0)
+			_target_front_rot = Vector3(-rel_y * deg_to_rad(8.0), rel_x * deg_to_rad(10.0), 0.0)
+		return true
+
+	return false
+
+
+func _snap_pack_if_spawning() -> void:
+	if _pack_tween != null and _pack_tween.is_valid():
+		_pack_tween.kill()
+		_pack_tween = null
+		if active_pack != null and is_instance_valid(active_pack):
+			active_pack.position = INSPECT_POS
+			active_pack.rotation = INSPECT_EULER
+			active_pack.scale = Vector3.ONE
+
+
+func _tween_slow_roll_return() -> void:
+	_kill_pull_return_tween()
+	if DisplayServer.get_name() == "headless" or not is_inside_tree():
+		set_slow_roll_pull(0.0)
+		return
+	var start_pull: float = _current_pull_ratio
+	_pull_return_tween = create_tween()
+	_pull_return_tween.set_trans(Tween.TRANS_CUBIC)
+	_pull_return_tween.set_ease(Tween.EASE_OUT)
+	_pull_return_tween.tween_method(set_slow_roll_pull, start_pull, 0.0, 0.14)
+
+
+func _compute_strip_span_px(camera: Camera3D) -> float:
+	if active_pack == null or camera == null:
+		return 170.0
+	var endpoints: Dictionary = active_pack.get_strip_world_endpoints()
+	var left_v: Variant = endpoints.get("left", Vector3.ZERO)
+	var right_v: Variant = endpoints.get("right", Vector3.ZERO)
+	if left_v is Vector3 and right_v is Vector3:
+		var p_left: Vector2 = camera.unproject_position(left_v)
+		var p_right: Vector2 = camera.unproject_position(right_v)
+		return clampf(absf(p_right.x - p_left.x) * 0.9, 90.0, 380.0)
+	return 170.0
+
+
+func _ensure_stack_root() -> void:
+	if _stack_root != null and is_instance_valid(_stack_root):
+		return
+	_stack_root = Node3D.new()
+	_stack_root.name = "StackRoot"
+	add_child(_stack_root)
+
+
+func _clear_stack_cards_only() -> void:
+	var is_headless: bool = DisplayServer.get_name() == "headless"
+	for c: Card3D in _stack_cards:
+		if is_instance_valid(c):
+			if c.get_parent() != null:
+				c.get_parent().remove_child(c)
+			if is_headless:
+				c.free()
+			else:
+				c.queue_free()
+	_stack_cards.clear()
+
+
+func _kill_all_tweens() -> void:
+	_kill_pack_tween()
+	_kill_stack_tween()
+	_kill_pull_return_tween()
+
+
+func _kill_pack_tween() -> void:
+	if _pack_tween != null and _pack_tween.is_valid():
+		_pack_tween.kill()
+	_pack_tween = null
+
+
+func _kill_stack_tween() -> void:
+	if _stack_tween != null and _stack_tween.is_valid():
+		_stack_tween.kill()
+	_stack_tween = null
+
+
+func _kill_pull_return_tween() -> void:
+	if _pull_return_tween != null and _pull_return_tween.is_valid():
+		_pull_return_tween.kill()
+	_pull_return_tween = null
+
+
+func _is_big_hit(card_def: CardDefinition) -> bool:
+	if card_def == null:
+		return false
+	return card_def.rarity == "double_rare_ex" or card_def.rarity == "illustration_rare" or card_def.rarity == "hyper_rare_gold"
+
+
+func _describe_hit_summary(card: Card3D) -> String:
+	if card == null or card.card_def == null:
+		return "5 cartas reveladas"
+	var tag: String = "HIT" if _is_big_hit(card.card_def) else "Rara"
+	return "%s: %s (%s)" % [tag, card.card_def.name, card.card_inst.finish.to_upper().replace("_", " ")]
+
+
+func _spawn_spark_burst(world_pos: Vector3, spark_color: Color, base_amount: int) -> void:
+	var scale_mult: float = 1.0
+	var app_settings: Node = get_node_or_null("/root/AppSettings")
+	if app_settings != null and app_settings.has_method("get_particle_scale"):
+		scale_mult = float(app_settings.call("get_particle_scale"))
+
+	var amount: int = maxi(4, int(round(float(base_amount) * scale_mult)))
+	if _shared_spark_mesh == null:
+		_shared_spark_mesh = BoxMesh.new()
+		_shared_spark_mesh.size = Vector3.ONE
+		_shared_spark_mat = StandardMaterial3D.new()
+		_shared_spark_mat.albedo_color = Color("#FBBF24")
+		_shared_spark_mat.emission_enabled = true
+		_shared_spark_mat.emission = Color("#FDE047")
+		_shared_spark_mat.emission_energy_multiplier = 2.6
+		_shared_spark_mesh.material = _shared_spark_mat
+
+	_shared_spark_mat.albedo_color = spark_color
+	_shared_spark_mat.emission = spark_color
+
+	var particles: CPUParticles3D = CPUParticles3D.new()
+	particles.one_shot = true
+	particles.explosiveness = 1.0
+	particles.amount = amount
+	particles.lifetime = 0.55
+	particles.emitting = true
+	particles.direction = Vector3(0.0, 1.0, 0.2)
+	particles.spread = 85.0
+	particles.initial_velocity_min = 0.25
+	particles.initial_velocity_max = 0.65
+	particles.gravity = Vector3(0.0, -1.2, 0.0)
+	particles.scale_amount_min = 0.004
+	particles.scale_amount_max = 0.009
+	particles.mesh = _shared_spark_mesh
+
+	add_child(particles)
+	particles.global_position = world_pos
+
+	var timer: SceneTreeTimer = get_tree().create_timer(0.85)
+	timer.timeout.connect(particles.queue_free)
+
+
+func _emit_summary(text: String) -> void:
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null:
+		events.emit_signal("card_summary_changed", text)

@@ -1,0 +1,174 @@
+{
+  "default_company": "PCA",
+  "company_order": ["PCA", "VGS", "CGA", "LGA"],
+  "companies": {
+    "PCA": {
+      "company_code": "PCA",
+      "company_name": "Premier Card Authenticators",
+      "tagline": "Estándar del mercado • Venta rápida",
+      "liquidity_tier": "Alta — Venta rápida a precio de mercado",
+      "submission_fee_usd": 15.0,
+      "turnaround_days": 5,
+      "scale_type": "integer_10",
+      "grade_labels": {
+        "10": "GEM MT 10",
+        "9": "MINT 9",
+        "8": "NM-MT 8",
+        "7": "NM 7",
+        "6": "EX-MT 6",
+        "5": "EX 5",
+        "4": "VG-EX 4",
+        "3": "VG 3",
+        "2": "GOOD 2",
+        "1": "PR 1"
+      },
+      "grade_multipliers": {
+        "10": 5.0,
+        "9": 1.25,
+        "8": 0.90,
+        "7": 0.70,
+        "6": 0.55,
+        "5": 0.40,
+        "4": 0.30,
+        "3": 0.22,
+        "2": 0.15,
+        "1": 0.12
+      },
+      "centering_thresholds": {
+        "grade_10_max_centering": 0.55,
+        "grade_9_max_centering": 0.60,
+        "grade_8_max_centering": 0.65,
+        "grade_7_max_centering": 0.70,
+        "grade_6_max_centering": 0.78
+      },
+      "subgrade_weights": {
+        "surface": 0.35,
+        "corners": 0.25,
+        "edges": 0.20,
+        "centering": 0.20
+      },
+      "gem_mint_10_requirements": {
+        "min_subgrade": 9.5,
+        "max_scratch_severity": 0.20,
+        "max_centering": 0.55
+      }
+    },
+    "VGS": {
+      "company_code": "VGS",
+      "company_name": "Vanguard Grading Services",
+      "tagline": "4 Sub-notas estrictas • Obsidian Black Label 10",
+      "liquidity_tier": "VIP — Alto riesgo / Premio gordo en Black Label",
+      "submission_fee_usd": 28.0,
+      "turnaround_days": 8,
+      "scale_type": "bgs_subgrades",
+      "black_label_multiplier": 12.0,
+      "pristine_10_multiplier": 6.5,
+      "gem_9_5_multiplier": 3.2,
+      "grade_multipliers": {
+        "10": 6.5,
+        "9.5": 3.2,
+        "9": 1.15,
+        "8.5": 0.95,
+        "8": 0.85,
+        "7.5": 0.72,
+        "7": 0.65,
+        "6": 0.50,
+        "5": 0.38,
+        "4": 0.28,
+        "3": 0.20,
+        "2": 0.14,
+        "1": 0.10
+      },
+      "centering_thresholds": {
+        "black_label_max_centering": 0.512,
+        "grade_10_max_centering": 0.525,
+        "grade_9_5_max_centering": 0.55,
+        "grade_9_max_centering": 0.58,
+        "grade_8_max_centering": 0.63,
+        "grade_7_max_centering": 0.68,
+        "grade_6_max_centering": 0.75
+      },
+      "subgrade_weights": {
+        "surface": 0.35,
+        "corners": 0.25,
+        "edges": 0.20,
+        "centering": 0.20
+      }
+    },
+    "CGA": {
+      "company_code": "CGA",
+      "company_name": "Crystal Grading Authority",
+      "tagline": "Económica y cristalina • Certifica Misprints",
+      "liquidity_tier": "Volumen rápido + Especialista en Misprints",
+      "submission_fee_usd": 10.0,
+      "turnaround_days": 3,
+      "scale_type": "cgc_crystal",
+      "certifies_misprints": true,
+      "pristine_10_multiplier": 5.8,
+      "error_bonus_multiplier": 3.1,
+      "grade_multipliers": {
+        "10": 4.0,
+        "9.5": 1.55,
+        "9": 1.15,
+        "8.5": 0.92,
+        "8": 0.85,
+        "7": 0.68,
+        "6": 0.52,
+        "5": 0.38,
+        "4": 0.28,
+        "3": 0.20,
+        "2": 0.14,
+        "1": 0.10
+      },
+      "centering_thresholds": {
+        "pristine_10_max_centering": 0.52,
+        "grade_10_max_centering": 0.55,
+        "grade_9_max_centering": 0.60,
+        "grade_8_max_centering": 0.65,
+        "grade_7_max_centering": 0.70,
+        "grade_6_max_centering": 0.78
+      },
+      "subgrade_weights": {
+        "surface": 0.35,
+        "corners": 0.25,
+        "edges": 0.20,
+        "centering": 0.20
+      }
+    },
+    "LGA": {
+      "company_code": "LGA",
+      "company_name": "Laser Grading Authority",
+      "tagline": "Acrílico grabado láser • Escala forense 1000 pts",
+      "liquidity_tier": "Nicho Perfeccionista — Ranking 1000 pts y mapa forense",
+      "submission_fee_usd": 20.0,
+      "turnaround_days": 4,
+      "scale_type": "tag_1000",
+      "pristine_990_multiplier": 7.5,
+      "grade_multipliers": {
+        "10": 4.8,
+        "9": 1.30,
+        "8": 0.92,
+        "7": 0.70,
+        "6": 0.55,
+        "5": 0.40,
+        "4": 0.30,
+        "3": 0.22,
+        "2": 0.15,
+        "1": 0.12
+      },
+      "centering_thresholds": {
+        "grade_10_max_centering": 0.55,
+        "grade_9_max_centering": 0.60,
+        "grade_8_max_centering": 0.65,
+        "grade_7_max_centering": 0.70,
+        "grade_6_max_centering": 0.78
+      },
+      "subgrade_weights": {
+        "surface": 0.35,
+        "corners": 0.25,
+        "edges": 0.20,
+        "centering": 0.20
+      }
+    }
+  }
+}
