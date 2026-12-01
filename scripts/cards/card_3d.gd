@@ -446,7 +446,7 @@ func _ensure_shared_shapes() -> void:
 		_shared_shape_raw.size = Vector3(CardMeshBuilder.CARD_WIDTH, CardMeshBuilder.CARD_HEIGHT, 0.005)
 	if _shared_shape_slab == null:
 		_shared_shape_slab = BoxShape3D.new()
-		_shared_shape_slab.size = Vector3(0.094, 0.148, 0.007)
+		_shared_shape_slab.size = Vector3(0.098, 0.160, 0.0072)
 
 
 func _get_shared_edge_material() -> StandardMaterial3D:
@@ -483,7 +483,7 @@ func _sync_protection_visibility() -> void:
 		_ensure_shared_shapes()
 		if is_slabbed:
 			_collision_shape.shape = _shared_shape_slab
-			_collision_shape.position = Vector3(0.0, 0.014, 0.0)
+			_collision_shape.position = Vector3(0.0, SlabMeshBuilder.SLAB_CENTER_Y, 0.0)
 		else:
 			_collision_shape.shape = _shared_shape_raw
 			_collision_shape.position = Vector3.ZERO

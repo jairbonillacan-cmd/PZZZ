@@ -2,7 +2,7 @@ class_name SlabLabelRenderer
 extends RefCounted
 ## Renderizador de etiquetas de alta resolución (1280×384, frente y reverso) y mapas de máscara
 ## metálica/holográfica (R=holo lighthouse, G=metal cepillado/oro, B=obsidiana mate) para
-## PCA, VGS, CGA y LGA.
+## PCA, VGS, CGA y LGA — marca Dekimon TCG.
 
 const TEX_W: int = 1280
 const TEX_H: int = 384
@@ -106,19 +106,18 @@ static func _build_cpu_label_bundle(card_inst: CardInstance) -> Dictionary:
 		"VGS":
 			if card_inst.is_black_label:
 				front_img.fill(Color("#0A0A0D"))
-				front_img.fill_rect(Rect2i(4, 4, w - 8, h - 8), Color("#0A0A0D"))
 				back_img.fill(Color("#0A0A0D"))
 				front_mask_img.fill(Color(0.0, 0.0, 0.96, 1.0))
 				back_mask_img.fill(Color(0.0, 0.0, 0.96, 1.0))
 			elif card_inst.grade_score >= 9.49:
-				front_img.fill(Color("#D6AE48"))
+				front_img.fill(Color("#C89B32"))
 				back_img.fill(Color("#1F222A"))
-				front_mask_img.fill(Color(0.0, 0.92, 0.0, 1.0))
+				front_mask_img.fill(Color(0.0, 0.90, 0.0, 1.0))
 				back_mask_img.fill(Color(0.0, 0.45, 0.0, 1.0))
 			elif card_inst.grade_score >= 8.49:
-				front_img.fill(Color("#CFD5DE"))
+				front_img.fill(Color("#BFC6D1"))
 				back_img.fill(Color("#23262E"))
-				front_mask_img.fill(Color(0.0, 0.86, 0.0, 1.0))
+				front_mask_img.fill(Color(0.0, 0.85, 0.0, 1.0))
 			else:
 				front_img.fill(Color("#ECEEF2"))
 				back_img.fill(Color("#2B2F38"))
@@ -135,15 +134,15 @@ static func _build_cpu_label_bundle(card_inst: CardInstance) -> Dictionary:
 				back_mask_img.fill(Color(0.0, 0.0, 0.72, 1.0))
 		"LGA":
 			front_img.fill(Color(0.0, 0.0, 0.0, 0.0))
-			front_img.fill_rect(Rect2i(6, 6, w - 12, 3), Color(0.96, 0.985, 1.0, 0.95))
+			front_img.fill_rect(Rect2i(6, 6, w - 12, 3), Color(0.98, 0.995, 1.0, 0.98))
 			back_img.fill(Color(0.0, 0.0, 0.0, 0.0))
-			back_img.fill_rect(Rect2i(6, 6, w - 12, 3), Color(0.96, 0.985, 1.0, 0.95))
+			back_img.fill_rect(Rect2i(6, 6, w - 12, 3), Color(0.98, 0.995, 1.0, 0.98))
 		_:
 			front_img.fill(Color("#C8161D"))
 			front_img.fill_rect(Rect2i(6, 6, w - 12, h - 12), Color("#FAF9F6"))
 			back_img.fill(Color("#C8161D"))
 			back_img.fill_rect(Rect2i(5, 5, w - 10, h - 10), Color("#FAF9F6"))
-			front_mask_img.fill_rect(Rect2i(110, 64, 36, 10), Color(1.0, 0.0, 0.0, 1.0))
+			front_mask_img.fill_rect(Rect2i(118, 64, 20, 10), Color(1.0, 0.0, 0.0, 1.0))
 
 	return {
 		"front_albedo": ImageTexture.create_from_image(front_img),
@@ -172,7 +171,6 @@ static func _bake_via_subviewports(
 		vp_fm = _spawn_label_vp(owner_node, card_def, card_inst, value_usd, SIDE_FRONT, MODE_MASK, false)
 		vp_bm = _spawn_label_vp(owner_node, card_def, card_inst, value_usd, SIDE_BACK, MODE_MASK, false)
 
-	# Vista previa instantánea con las texturas vivas mientras se completan las lecturas a memoria
 	if front_mat != null and is_instance_valid(front_mat):
 		front_mat.set_shader_parameter("albedo_tex", vp_fa.get_texture())
 		if vp_fm != null:
@@ -310,7 +308,7 @@ class SlabLabelCanvas extends Control:
 					_draw_pca_back()
 
 	# =========================================================================
-	# 1. PCA (inspirado 1:1 en PSA moderno)
+	# 1. PCA (inspirado 1:1 en PSA moderno — equilibrio limpio sin huecos muertos)
 	# =========================================================================
 
 	func _draw_pca_front() -> void:
@@ -319,13 +317,13 @@ class SlabLabelCanvas extends Control:
 		var w: float = float(TEX_W)
 		var h: float = float(TEX_H)
 
+		var seal_rect: Rect2 = Rect2(590.0, 332.0, 100.0, 44.0)
+
 		if is_mask:
 			draw_rect(Rect2(0.0, 0.0, w, h), Color(0.0, 0.0, 0.0, 1.0), true)
-			# Sello holográfico de seguridad (lighthouse foil) en el centro del borde inferior
-			var seal_rect: Rect2 = Rect2(552.0, 336.0, 176.0, 42.0)
-			_draw_chamfered_rect(seal_rect, 10.0, Color(1.0, 0.0, 0.0, 1.0), true)
-			# Mantener nítido el micro-texto oscuro dentro del emblema holográfico
-			_draw_bold_text(font, Vector2(seal_rect.position.x, seal_rect.position.y + 8.0), "PCA • AUTH", 21, Color(0.0, 0.0, 0.0, 1.0), HORIZONTAL_ALIGNMENT_CENTER, seal_rect.size.x, 1)
+			# Escudo compacto holográfico (lighthouse foil) en el centro inferior del marco rojo
+			_draw_chamfered_rect(seal_rect, 8.0, Color(1.0, 0.0, 0.0, 1.0), true)
+			_draw_bold_text(font, Vector2(seal_rect.position.x, seal_rect.position.y + 8.0), "PCA", 22, Color(0.0, 0.0, 0.0, 1.0), HORIZONTAL_ALIGNMENT_CENTER, seal_rect.size.x, 2)
 			return
 
 		var crimson: Color = Color("#C8161D")
@@ -334,68 +332,65 @@ class SlabLabelCanvas extends Control:
 		var ink_black: Color = Color("#0D1117")
 		var ink_sub: Color = Color("#2B3442")
 
-		# Borde exterior grueso rojo carmesí + fondo papel blanco mate
+		# Borde exterior rojo carmesí + fondo papel blanco mate
 		draw_rect(Rect2(0.0, 0.0, w, h), crimson, true)
-		var outer_paper: Rect2 = Rect2(20.0, 20.0, w - 40.0, h - 40.0)
-		_draw_chamfered_rect(outer_paper, 10.0, paper, true)
+		_draw_chamfered_rect(Rect2(18.0, 18.0, w - 36.0, h - 36.0), 10.0, paper, true)
 
-		# Micro-trama de seguridad tipo guilloché muy tenue en el papel
+		# Micro-trama de seguridad tipo guilloché muy tenue
 		for ly: int in range(36, int(h) - 36, 12):
-			draw_line(Vector2(34.0, float(ly)), Vector2(w - 34.0, float(ly)), Color(0.86, 0.84, 0.80, 0.28), 1.0)
+			draw_line(Vector2(34.0, float(ly)), Vector2(w - 34.0, float(ly)), Color(0.86, 0.84, 0.80, 0.26), 1.0)
 
-		# Doble borde rojo interior fino con esquinas cortadas/biseladas
-		var inner_frame: Rect2 = Rect2(30.0, 30.0, w - 60.0, h - 60.0)
-		_draw_chamfered_rect(inner_frame, 14.0, crimson, false, 3.5)
+		# Doble borde rojo fino interior con esquinas biseladas
+		_draw_chamfered_rect(Rect2(28.0, 28.0, w - 56.0, h - 56.0), 14.0, crimson, false, 3.5)
 
-		# Sello de seguridad holográfico (lighthouse foil) centrado en el borde inferior
-		var seal_rect: Rect2 = Rect2(552.0, 336.0, 176.0, 42.0)
-		_draw_chamfered_rect(seal_rect, 10.0, Color("#8898AC"), true)
-		_draw_chamfered_rect(seal_rect, 10.0, Color("#475569"), false, 2.5)
-		# Rayos finos tipo faro (lighthouse) dentro del sello plateado
+		# Pestaña oficial PCA integrada en el centro superior del marco rojo
+		var top_tab: Rect2 = Rect2(566.0, 8.0, 148.0, 42.0)
+		_draw_chamfered_rect(top_tab, 7.0, crimson, true)
+		_draw_chamfered_rect(Rect2(top_tab.position + Vector2(3.5, 3.5), top_tab.size - Vector2(7.0, 7.0)), 5.0, paper, false, 2.0)
+		_draw_bold_text(font, Vector2(top_tab.position.x, top_tab.position.y + 6.0), "PCA", 26, Color("#FFFFFF"), HORIZONTAL_ALIGNMENT_CENTER, top_tab.size.x, 2)
+
+		# Escudo holográfico compacto (lighthouse foil) centrado en el borde inferior
+		_draw_chamfered_rect(seal_rect, 8.0, Color("#8898AC"), true)
+		_draw_chamfered_rect(seal_rect, 8.0, Color("#475569"), false, 2.2)
 		var scx: float = seal_rect.position.x + seal_rect.size.x * 0.5
-		for ray_i: int in range(-4, 5):
-			var rx: float = scx + float(ray_i) * 18.0
-			draw_line(Vector2(rx - 8.0, seal_rect.position.y + 4.0), Vector2(rx + 8.0, seal_rect.end.y - 4.0), Color("#CBD5E1"), 1.6)
-		_draw_bold_text(font, Vector2(seal_rect.position.x, seal_rect.position.y + 8.0), "PCA • AUTH", 21, Color("#0F172A"), HORIZONTAL_ALIGNMENT_CENTER, seal_rect.size.x, 1)
+		for ray_i: int in range(-2, 3):
+			var rx_ray: float = scx + float(ray_i) * 16.0
+			draw_line(Vector2(rx_ray - 7.0, seal_rect.position.y + 4.0), Vector2(rx_ray + 7.0, seal_rect.end.y - 4.0), Color("#CBD5E1"), 1.5)
+		_draw_bold_text(font, Vector2(seal_rect.position.x, seal_rect.position.y + 8.0), "PCA", 22, Color("#0F172A"), HORIZONTAL_ALIGNMENT_CENTER, seal_rect.size.x, 2)
 
-		# Bloque izquierdo superior: Año + Set, Nombre en negrita, Variante/Acabado + #
+		# Bloque izquierdo equilibrado (x = 56..816): datos carta + código de barras ancho
 		var lx: float = 56.0
-		var left_max_w: float = 770.0
-		_draw_bold_text(font, Vector2(lx, 48.0), "2026 AETHERKIN GPR", 30, ink_sub, HORIZONTAL_ALIGNMENT_LEFT, left_max_w, 1)
+		var left_max_w: float = 758.0
+		_draw_bold_text(font, Vector2(lx, 54.0), "2026 DEKIMON TCG  •  GPR", 30, ink_sub, HORIZONTAL_ALIGNMENT_LEFT, left_max_w, 1)
 
 		var card_title: String = _def.name.to_upper()
-		var name_sz: int = _fit_font_size(font, card_title, left_max_w, 46, 26)
-		_draw_bold_text(font, Vector2(lx, 90.0), card_title, name_sz, ink_black, HORIZONTAL_ALIGNMENT_LEFT, left_max_w, 3)
+		var name_sz: int = _fit_font_size(font, card_title, left_max_w, 50, 28)
+		_draw_bold_text(font, Vector2(lx, 98.0), card_title, name_sz, ink_black, HORIZONTAL_ALIGNMENT_LEFT, left_max_w, 3)
 
 		var finish_pretty: String = _format_finish_label(_def, _inst)
 		var sub_line: String = "%s   #%s" % [finish_pretty, _def.collector_number]
-		var sub_sz: int = _fit_font_size(font, sub_line, left_max_w, 28, 18)
-		_draw_bold_text(font, Vector2(lx, 148.0), sub_line, sub_sz, ink_sub, HORIZONTAL_ALIGNMENT_LEFT, left_max_w, 1)
+		var sub_sz: int = _fit_font_size(font, sub_line, left_max_w, 29, 18)
+		_draw_bold_text(font, Vector2(lx, 160.0), sub_line, sub_sz, ink_sub, HORIZONTAL_ALIGNMENT_LEFT, left_max_w, 1)
 
-		# Bloque izquierdo inferior: Código de barras Code-128 nítido + número de certificado 8 dígitos debajo
-		var bar_rect: Rect2 = Rect2(lx, 200.0, 444.0, 76.0)
+		# Código de barras Code-128 ancho y nítido alineado con el cert de la derecha
+		var bar_rect: Rect2 = Rect2(lx, 222.0, 540.0, 82.0)
 		_draw_code128_barcode(bar_rect, _inst.cert_number + "PCA", ink_black)
-		_draw_bold_text(font, Vector2(bar_rect.position.x, 284.0), _inst.cert_number, 30, ink_black, HORIZONTAL_ALIGNMENT_CENTER, bar_rect.size.x, 2)
 
-		# Bloque derecho: Logo compacto PCA arriba, descriptor de grado y número gigante en negrita
-		var rx: float = 860.0
-		var rw: float = 362.0
+		# Separador vertical sutil entre información y bloque de grado
+		draw_line(Vector2(836.0, 54.0), Vector2(836.0, 322.0), Color(0.84, 0.81, 0.77, 0.85), 2.0)
 
-		# Emblema compacto PCA
-		var badge_w: float = 152.0
-		var badge_rect: Rect2 = Rect2(rx + (rw - badge_w) * 0.5, 44.0, badge_w, 44.0)
-		draw_rect(badge_rect, crimson, true)
-		draw_rect(Rect2(badge_rect.position + Vector2(3.0, 3.0), badge_rect.size - Vector2(6.0, 6.0)), Color("#FAF9F6"), false, 2.0)
-		_draw_bold_text(font, Vector2(badge_rect.position.x, badge_rect.position.y + 7.0), "PCA", 28, Color("#FFFFFF"), HORIZONTAL_ALIGNMENT_CENTER, badge_rect.size.x, 2)
-
-		# Descriptor de grado (GEM MT, MINT, NM-MT)
+		# Bloque derecho (x = 852..1224): descriptor de grado, nota gigante y cert de 8 dígitos debajo
+		var rx: float = 852.0
+		var rw: float = 372.0
 		var grade_title: String = _extract_pca_descriptor()
-		var gt_sz: int = _fit_font_size(font, grade_title, rw - 16.0, 40, 24)
-		_draw_bold_text(font, Vector2(rx, 102.0), grade_title, gt_sz, crimson_dark if _inst.psa_grade >= 10 else ink_black, HORIZONTAL_ALIGNMENT_CENTER, rw, 2)
+		var gt_sz: int = _fit_font_size(font, grade_title, rw - 12.0, 42, 24)
+		_draw_bold_text(font, Vector2(rx, 48.0), grade_title, gt_sz, crimson_dark if _inst.psa_grade >= 10 else ink_black, HORIZONTAL_ALIGNMENT_CENTER, rw, 2)
 
-		# Número gigante de nota
 		var grade_num: String = str(_inst.psa_grade)
-		_draw_bold_text(font, Vector2(rx, 146.0), grade_num, 158, ink_black, HORIZONTAL_ALIGNMENT_CENTER, rw, 6)
+		_draw_bold_text(font, Vector2(rx, 96.0), grade_num, 148, ink_black, HORIZONTAL_ALIGNMENT_CENTER, rw, 6)
+
+		# Número de certificado de 8 dígitos centrado bajo el grado (estilo PSA moderno)
+		_draw_bold_text(font, Vector2(rx, 268.0), _inst.cert_number, 32, ink_black, HORIZONTAL_ALIGNMENT_CENTER, rw, 2)
 
 	func _draw_pca_back() -> void:
 		var is_mask: bool = (_draw_mode == MODE_MASK)
@@ -403,10 +398,14 @@ class SlabLabelCanvas extends Control:
 		var w: float = float(TEX_W)
 		var h: float = float(TEX_H)
 
+		var left_seal: Rect2 = Rect2(64.0, 82.0, 148.0, 220.0)
+
 		if is_mask:
 			draw_rect(Rect2(0.0, 0.0, w, h), Color(0.0, 0.0, 0.0, 1.0), true)
-			# Banda holográfica de seguridad trasera PCA
-			draw_rect(Rect2(60.0, 198.0, 740.0, 22.0), Color(0.92, 0.0, 0.0, 1.0), true)
+			# Sello holográfico vertical de seguridad en el lateral izquierdo
+			_draw_chamfered_rect(left_seal, 10.0, Color(1.0, 0.0, 0.0, 1.0), true)
+			_draw_bold_text(font, Vector2(left_seal.position.x, left_seal.position.y + 82.0), "PCA", 36, Color(0.0, 0.0, 0.0, 1.0), HORIZONTAL_ALIGNMENT_CENTER, left_seal.size.x, 2)
+			_draw_bold_text(font, Vector2(left_seal.position.x, left_seal.position.y + 132.0), "SECURITY", 16, Color(0.0, 0.0, 0.0, 1.0), HORIZONTAL_ALIGNMENT_CENTER, left_seal.size.x, 1)
 			return
 
 		var crimson: Color = Color("#C8161D")
@@ -419,44 +418,46 @@ class SlabLabelCanvas extends Control:
 		_draw_chamfered_rect(Rect2(24.0, 24.0, w - 48.0, h - 48.0), 12.0, crimson, false, 3.0)
 
 		# Marca de agua diagonal repetida muy tenue
-		var wm_col: Color = Color(0.80, 0.65, 0.65, 0.24)
+		var wm_col: Color = Color(0.80, 0.65, 0.65, 0.22)
 		draw_set_transform(Vector2(640.0, 192.0), deg_to_rad(-18.0), Vector2.ONE)
 		for wy: int in range(-220, 240, 58):
 			_draw_bold_text(font, Vector2(-680.0, float(wy)), "PCA   PCA   PCA   PCA   PCA   PCA   PCA   PCA", 22, wm_col, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 1)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-		# Logo PCA centrado en la columna izquierda/central
-		var center_w: float = 780.0
-		var center_x: float = 52.0
-		var logo_rect: Rect2 = Rect2(center_x + (center_w - 230.0) * 0.5, 48.0, 230.0, 74.0)
+		# Columna izquierda: Sello vertical holográfico lighthouse
+		_draw_chamfered_rect(left_seal, 10.0, Color("#8898AC"), true)
+		_draw_chamfered_rect(left_seal, 10.0, Color("#475569"), false, 2.5)
+		var lcx: float = left_seal.position.x + left_seal.size.x * 0.5
+		for ray_i: int in range(-3, 4):
+			var rx_r: float = lcx + float(ray_i) * 18.0
+			draw_line(Vector2(rx_r - 12.0, left_seal.position.y + 12.0), Vector2(rx_r + 12.0, left_seal.end.y - 12.0), Color("#CBD5E1"), 1.6)
+		_draw_bold_text(font, Vector2(left_seal.position.x, left_seal.position.y + 82.0), "PCA", 36, Color("#0F172A"), HORIZONTAL_ALIGNMENT_CENTER, left_seal.size.x, 2)
+		_draw_bold_text(font, Vector2(left_seal.position.x, left_seal.position.y + 132.0), "SECURITY", 16, Color("#0F172A"), HORIZONTAL_ALIGNMENT_CENTER, left_seal.size.x, 1)
+
+		# Columna central (x = 248..912): Escudo PCA, título, código de barras limpio y cert
+		var cx: float = 248.0
+		var cw: float = 664.0
+		var logo_rect: Rect2 = Rect2(cx + (cw - 210.0) * 0.5, 48.0, 210.0, 64.0)
 		draw_rect(logo_rect, crimson, true)
-		draw_rect(Rect2(logo_rect.position + Vector2(5.0, 5.0), logo_rect.size - Vector2(10.0, 10.0)), paper, false, 2.5)
-		_draw_bold_text(font, Vector2(logo_rect.position.x, logo_rect.position.y + 12.0), "PCA", 48, Color("#FFFFFF"), HORIZONTAL_ALIGNMENT_CENTER, logo_rect.size.x, 3)
+		draw_rect(Rect2(logo_rect.position + Vector2(4.0, 4.0), logo_rect.size - Vector2(8.0, 8.0)), paper, false, 2.5)
+		_draw_bold_text(font, Vector2(logo_rect.position.x, logo_rect.position.y + 10.0), "PCA", 42, Color("#FFFFFF"), HORIZONTAL_ALIGNMENT_CENTER, logo_rect.size.x, 3)
 
-		_draw_bold_text(font, Vector2(center_x, 138.0), "PREMIER CARD AUTHENTICATORS", 24, ink_black, HORIZONTAL_ALIGNMENT_CENTER, center_w, 2)
-		_draw_bold_text(font, Vector2(center_x, 168.0), "SONIC-SEALED ARCHIVAL CERTIFICATION", 17, ink_sub, HORIZONTAL_ALIGNMENT_CENTER, center_w, 1)
+		_draw_bold_text(font, Vector2(cx, 126.0), "PREMIER CARD AUTHENTICATORS", 25, ink_black, HORIZONTAL_ALIGNMENT_CENTER, cw, 2)
 
-		# Franja plateada holográfica de seguridad
-		var holo_bar: Rect2 = Rect2(60.0, 198.0, 740.0, 22.0)
-		draw_rect(holo_bar, Color("#D6DCE4"), true)
-		draw_rect(holo_bar, Color("#94A3B8"), false, 1.5)
-		_draw_bold_text(font, Vector2(holo_bar.position.x, holo_bar.position.y + 2.0), "AUTHENTICATED  •  PCA SECURITY FOIL  •  AUTHENTICATED", 15, Color("#334155"), HORIZONTAL_ALIGNMENT_CENTER, holo_bar.size.x, 1)
-
-		# Código de barras horizontal inferior + cert
-		var back_bar: Rect2 = Rect2(140.0, 236.0, 580.0, 66.0)
+		var back_bar: Rect2 = Rect2(cx + 46.0, 174.0, cw - 92.0, 80.0)
 		_draw_code128_barcode(back_bar, _inst.cert_number + "PCAB", ink_black)
-		_draw_bold_text(font, Vector2(back_bar.position.x, 310.0), "CERT # %s" % _inst.cert_number, 24, ink_black, HORIZONTAL_ALIGNMENT_CENTER, back_bar.size.x, 1)
+		_draw_bold_text(font, Vector2(cx, 272.0), "CERT # %s   •   PCA.VERIFY" % _inst.cert_number, 24, ink_black, HORIZONTAL_ALIGNMENT_CENTER, cw, 1)
 
-		# QR nítido a la derecha
-		var qr_rect: Rect2 = Rect2(948.0, 54.0, 226.0, 226.0)
+		# Columna derecha: QR 21×21 enmarcado
+		var qr_rect: Rect2 = Rect2(962.0, 56.0, 216.0, 216.0)
 		draw_rect(Rect2(qr_rect.position - Vector2(8.0, 8.0), qr_rect.size + Vector2(16.0, 16.0)), Color("#FFFFFF"), true)
 		draw_rect(Rect2(qr_rect.position - Vector2(8.0, 8.0), qr_rect.size + Vector2(16.0, 16.0)), crimson, false, 2.5)
 		_draw_qr_21x21(qr_rect, "PCA:" + _inst.cert_number, ink_black, Color("#FFFFFF"), true)
-		_draw_bold_text(font, Vector2(qr_rect.position.x - 16.0, 298.0), "SCAN TO VERIFY", 20, ink_black, HORIZONTAL_ALIGNMENT_CENTER, qr_rect.size.x + 32.0, 1)
-		_draw_bold_text(font, Vector2(qr_rect.position.x - 16.0, 324.0), "PCA.CERT/%s" % _inst.cert_number, 17, ink_sub, HORIZONTAL_ALIGNMENT_CENTER, qr_rect.size.x + 32.0, 1)
+		_draw_bold_text(font, Vector2(qr_rect.position.x - 16.0, 290.0), "SCAN TO VERIFY", 20, ink_black, HORIZONTAL_ALIGNMENT_CENTER, qr_rect.size.x + 32.0, 1)
+		_draw_bold_text(font, Vector2(qr_rect.position.x - 16.0, 318.0), "PCA.CERT/%s" % _inst.cert_number, 17, ink_sub, HORIZONTAL_ALIGNMENT_CENTER, qr_rect.size.x + 32.0, 1)
 
 	# =========================================================================
-	# 2. VGS (inspirado 1:1 en BGS / Beckett — 4 niveles metálicos + 4 sub-notas)
+	# 2. VGS (inspirado 1:1 en BGS / Beckett — celdas 2×2 encuadradas, cero huecos)
 	# =========================================================================
 
 	func _draw_vgs_front() -> void:
@@ -476,11 +477,13 @@ class SlabLabelCanvas extends Control:
 		var text_primary: Color = Color("#F0CB63")
 		var text_secondary: Color = Color("#D8B552")
 		var box_fill: Color = Color("#050507")
-		var line_col: Color = Color(0.91, 0.75, 0.33, 0.72)
+		var cell_fill: Color = Color("#0E1015")
+		var line_col: Color = Color(0.91, 0.75, 0.33, 0.78)
 
 		var mask_bg: Color = Color(0.0, 0.0, 0.96, 1.0)
 		var mask_fg: Color = Color(0.0, 1.0, 0.0, 1.0)
 		var mask_box: Color = Color(0.0, 0.0, 0.98, 1.0)
+		var mask_cell: Color = Color(0.0, 0.0, 0.97, 1.0)
 
 		if is_gold:
 			bg_top = Color("#C89B32")
@@ -489,10 +492,12 @@ class SlabLabelCanvas extends Control:
 			text_primary = Color("#08090C")
 			text_secondary = Color("#161920")
 			box_fill = Color("#D4A940")
-			line_col = Color(0.06, 0.07, 0.09, 0.62)
+			cell_fill = Color("#BD9028")
+			line_col = Color(0.06, 0.07, 0.09, 0.65)
 			mask_bg = Color(0.0, 0.90, 0.0, 1.0)
 			mask_fg = Color(0.0, 0.0, 0.0, 1.0)
 			mask_box = Color(0.0, 0.95, 0.0, 1.0)
+			mask_cell = Color(0.0, 0.88, 0.0, 1.0)
 		elif is_silver:
 			bg_top = Color("#BFC6D1")
 			bg_bot = Color("#99A3B2")
@@ -500,29 +505,32 @@ class SlabLabelCanvas extends Control:
 			text_primary = Color("#080A0E")
 			text_secondary = Color("#1B212C")
 			box_fill = Color("#CBD2DC")
-			line_col = Color(0.07, 0.09, 0.12, 0.56)
+			cell_fill = Color("#B2BAC7")
+			line_col = Color(0.07, 0.09, 0.12, 0.60)
 			mask_bg = Color(0.0, 0.85, 0.0, 1.0)
 			mask_fg = Color(0.0, 0.0, 0.0, 1.0)
 			mask_box = Color(0.0, 0.90, 0.0, 1.0)
+			mask_cell = Color(0.0, 0.82, 0.0, 1.0)
 		elif not is_black:
-			# Nota < 8.5: etiqueta blanca/gris sobria
 			bg_top = Color("#F1F3F6")
 			bg_bot = Color("#E2E6EC")
 			border_col = Color("#1E2430")
 			text_primary = Color("#11151C")
 			text_secondary = Color("#334155")
 			box_fill = Color("#FFFFFF")
-			line_col = Color(0.18, 0.22, 0.28, 0.42)
+			cell_fill = Color("#F8FAFC")
+			line_col = Color(0.18, 0.22, 0.28, 0.45)
 			mask_bg = Color(0.0, 0.14, 0.0, 1.0)
 			mask_fg = Color(0.0, 0.0, 0.0, 1.0)
 			mask_box = Color(0.0, 0.10, 0.0, 1.0)
+			mask_cell = Color(0.0, 0.10, 0.0, 1.0)
 
 		var c_border: Color = mask_fg if is_mask else border_col
 		var c_primary: Color = mask_fg if is_mask else text_primary
 		var c_secondary: Color = mask_fg if is_mask else text_secondary
 		var c_line: Color = mask_fg if is_mask else line_col
+		var c_cell: Color = mask_cell if is_mask else cell_fill
 
-		# Fondo metálico con leve gradiente vertical para realzar volumen bajo lámpara
 		if is_mask:
 			draw_rect(Rect2(0.0, 0.0, w, h), mask_bg, true)
 		else:
@@ -532,72 +540,76 @@ class SlabLabelCanvas extends Control:
 		draw_rect(Rect2(10.0, 10.0, w - 20.0, h - 20.0), c_border, false, 6.0)
 		draw_rect(Rect2(22.0, 22.0, w - 44.0, h - 44.0), c_border, false, 2.0)
 
-		# Bloque izquierdo: Año/Set, Nombre de criatura, Acabado + Cert, y 4 Sub-notas en 2 columnas
+		# Panel izquierdo (x = 48..874): cabecera de carta arriba + registro y rejilla 2×2 abajo
 		var lx: float = 48.0
-		var lw: float = 812.0
+		var lw: float = 826.0
 
-		_draw_bold_text(font, Vector2(lx, 38.0), "2026 AETHERKIN TCG  •  GPR", 25, c_secondary, HORIZONTAL_ALIGNMENT_LEFT, 540.0, 1)
-		_draw_bold_text(font, Vector2(lx, 38.0), "#%s" % _def.collector_number, 26, c_primary, HORIZONTAL_ALIGNMENT_RIGHT, lw, 2)
+		_draw_bold_text(font, Vector2(lx, 36.0), "2026 DEKIMON TCG  •  GPR", 25, c_secondary, HORIZONTAL_ALIGNMENT_LEFT, 540.0, 1)
+		_draw_bold_text(font, Vector2(lx, 36.0), "SET #%s" % _def.collector_number, 25, c_primary, HORIZONTAL_ALIGNMENT_RIGHT, lw, 2)
 
 		var cname: String = _def.name.to_upper()
-		var name_sz: int = _fit_font_size(font, cname, lw, 46, 26)
-		_draw_bold_text(font, Vector2(lx, 74.0), cname, name_sz, c_primary, HORIZONTAL_ALIGNMENT_LEFT, lw, 3)
+		var name_sz: int = _fit_font_size(font, cname, lw, 48, 28)
+		_draw_bold_text(font, Vector2(lx, 72.0), cname, name_sz, c_primary, HORIZONTAL_ALIGNMENT_LEFT, lw, 3)
 
 		var finish_str: String = _format_finish_label(_def, _inst)
 		var f_sz: int = _fit_font_size(font, finish_str, 520.0, 24, 17)
 		_draw_bold_text(font, Vector2(lx, 130.0), finish_str, f_sz, c_secondary, HORIZONTAL_ALIGNMENT_LEFT, 520.0, 1)
-		_draw_bold_text(font, Vector2(lx, 130.0), "CERT # %s" % _inst.cert_number, 23, c_secondary, HORIZONTAL_ALIGNMENT_RIGHT, lw, 1)
+		_draw_bold_text(font, Vector2(lx, 130.0), "CERT # %s" % _inst.cert_number, 24, c_secondary, HORIZONTAL_ALIGNMENT_RIGHT, lw, 1)
 
-		# Regla divisoria horizontal sobre las 4 sub-notas
 		draw_line(Vector2(lx, 168.0), Vector2(lx + lw, 168.0), c_line, 2.5)
 
-		# 4 sub-notas reales en 2 columnas estructuradas (CENTERING, CORNERS, EDGES, SURFACE)
+		# Zona inferior izquierda: celda compacta de registro con código de barras VGS
+		var reg_rect: Rect2 = Rect2(lx, 186.0, 224.0, 142.0)
+		draw_rect(reg_rect, c_cell, true)
+		draw_rect(reg_rect, c_line, false, 2.0)
+		_draw_code128_barcode(Rect2(reg_rect.position.x + 14.0, reg_rect.position.y + 18.0, reg_rect.size.x - 28.0, 74.0), _inst.cert_number + "VGS", c_primary)
+		_draw_bold_text(font, Vector2(reg_rect.position.x, reg_rect.position.y + 104.0), "VGS REGISTRY", 19, c_secondary, HORIZONTAL_ALIGNMENT_CENTER, reg_rect.size.x, 1)
+
+		# Zona inferior derecha: rejilla 2×2 de celdas encuadradas con las 4 sub-notas reales
 		var subs: Dictionary = _inst.subgrade_report
 		var v_ctr: String = _fmt_sub(float(subs.get("centering", 10.0)))
 		var v_crn: String = _fmt_sub(float(subs.get("corners", 10.0)))
 		var v_edg: String = _fmt_sub(float(subs.get("edges", 10.0)))
 		var v_srf: String = _fmt_sub(float(subs.get("surface", 10.0)))
 
-		var col1_x: float = lx
-		var col_w: float = 384.0
-		var col2_x: float = lx + col_w + 44.0
-		draw_line(Vector2(lx + col_w + 22.0, 184.0), Vector2(lx + col_w + 22.0, 336.0), c_line, 2.0)
+		_draw_vgs_sub_cell(font, Rect2(290.0, 186.0, 284.0, 65.0), "CENTERING", v_ctr, c_cell, c_line, c_secondary, c_primary)
+		_draw_vgs_sub_cell(font, Rect2(590.0, 186.0, 284.0, 65.0), "CORNERS", v_crn, c_cell, c_line, c_secondary, c_primary)
+		_draw_vgs_sub_cell(font, Rect2(290.0, 263.0, 284.0, 65.0), "EDGES", v_edg, c_cell, c_line, c_secondary, c_primary)
+		_draw_vgs_sub_cell(font, Rect2(590.0, 263.0, 284.0, 65.0), "SURFACE", v_srf, c_cell, c_line, c_secondary, c_primary)
 
-		_draw_vgs_sub_row(font, col1_x, 192.0, col_w, "CENTERING", v_ctr, c_secondary, c_primary)
-		_draw_vgs_sub_row(font, col1_x, 268.0, col_w, "EDGES", v_edg, c_secondary, c_primary)
-		_draw_vgs_sub_row(font, col2_x, 192.0, col_w, "CORNERS", v_crn, c_secondary, c_primary)
-		_draw_vgs_sub_row(font, col2_x, 268.0, col_w, "SURFACE", v_srf, c_secondary, c_primary)
-
-		# Caja cuadrada derecha destacada: logo VGS + tier + nota gigante
-		var g_box: Rect2 = Rect2(898.0, 38.0, 338.0, 308.0)
+		# Caja cuadrada derecha destacada: logo VGS + tier + nota gigante centrada ópticamente
+		var g_box: Rect2 = Rect2(898.0, 36.0, 342.0, 312.0)
 		draw_rect(g_box, mask_box if is_mask else box_fill, true)
 		draw_rect(g_box, c_border, false, 5.0)
 		draw_rect(Rect2(g_box.position + Vector2(8.0, 8.0), g_box.size - Vector2(16.0, 16.0)), c_border, false, 1.8)
 
-		_draw_bold_text(font, Vector2(g_box.position.x, g_box.position.y + 18.0), "VGS", 38, c_primary, HORIZONTAL_ALIGNMENT_CENTER, g_box.size.x, 3)
-		draw_line(Vector2(g_box.position.x + 28.0, g_box.position.y + 66.0), Vector2(g_box.end.x - 28.0, g_box.position.y + 66.0), c_line, 2.0)
+		_draw_bold_text(font, Vector2(g_box.position.x, g_box.position.y + 16.0), "VGS", 40, c_primary, HORIZONTAL_ALIGNMENT_CENTER, g_box.size.x, 3)
+		draw_line(Vector2(g_box.position.x + 28.0, g_box.position.y + 64.0), Vector2(g_box.end.x - 28.0, g_box.position.y + 64.0), c_line, 2.0)
 
 		var tier_txt: String = "BLACK LABEL" if is_black else ("PRISTINE" if _inst.is_pristine else ("GEM MINT" if score >= 9.49 else _extract_vgs_descriptor(score)))
-		var t_sz: int = _fit_font_size(font, tier_txt, g_box.size.x - 32.0, 29, 18)
-		_draw_bold_text(font, Vector2(g_box.position.x, g_box.position.y + 78.0), tier_txt, t_sz, c_primary, HORIZONTAL_ALIGNMENT_CENTER, g_box.size.x, 2)
+		var t_sz: int = _fit_font_size(font, tier_txt, g_box.size.x - 32.0, 28, 18)
+		_draw_bold_text(font, Vector2(g_box.position.x, g_box.position.y + 76.0), tier_txt, t_sz, c_primary, HORIZONTAL_ALIGNMENT_CENTER, g_box.size.x, 2)
 
 		var num_str: String = _fmt_sub(score)
-		var num_sz: int = 152 if num_str.length() <= 2 else 122
-		var num_y: float = g_box.position.y + (120.0 if num_str.length() <= 2 else 138.0)
+		var num_sz: int = 148 if num_str.length() <= 2 else 120
+		var num_y: float = g_box.position.y + (116.0 if num_str.length() <= 2 else 132.0)
 		_draw_bold_text(font, Vector2(g_box.position.x, num_y), num_str, num_sz, c_primary, HORIZONTAL_ALIGNMENT_CENTER, g_box.size.x, 6)
 
-	func _draw_vgs_sub_row(
+	func _draw_vgs_sub_cell(
 		font: Font,
-		x: float,
-		y: float,
-		w: float,
+		rect: Rect2,
 		label_txt: String,
 		val_txt: String,
+		fill_col: Color,
+		stroke_col: Color,
 		lbl_col: Color,
 		val_col: Color
 	) -> void:
-		_draw_bold_text(font, Vector2(x, y + 8.0), label_txt, 28, lbl_col, HORIZONTAL_ALIGNMENT_LEFT, w - 108.0, 2)
-		_draw_bold_text(font, Vector2(x, y), val_txt, 42, val_col, HORIZONTAL_ALIGNMENT_RIGHT, w, 3)
+		draw_rect(rect, fill_col, true)
+		draw_rect(rect, stroke_col, false, 2.0)
+		var pad_x: float = 16.0
+		_draw_bold_text(font, Vector2(rect.position.x + pad_x, rect.position.y + 18.0), label_txt, 24, lbl_col, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 100.0, 2)
+		_draw_bold_text(font, Vector2(rect.position.x, rect.position.y + 9.0), val_txt, 38, val_col, HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x - pad_x, 3)
 
 	func _draw_vgs_back() -> void:
 		var is_mask: bool = (_draw_mode == MODE_MASK)
@@ -617,7 +629,6 @@ class SlabLabelCanvas extends Control:
 			draw_rect(Rect2(0.0, 0.0, w, h), m_bg, true)
 			draw_rect(Rect2(12.0, 12.0, w - 24.0, h - 24.0), m_metal, false, 6.0)
 			draw_rect(Rect2(24.0, 24.0, w - 48.0, h - 48.0), m_metal, false, 2.0)
-			# Solo los aros y tipografía del sello VGS son oro/plata metálicos; el interior queda oscuro mate
 			draw_arc(m_seal_c, 102.0, 0.0, TAU, 48, m_metal, 5.0, true)
 			draw_arc(m_seal_c, 86.0, 0.0, TAU, 48, m_metal, 2.2, true)
 			_draw_bold_text(font, Vector2(m_seal_c.x - 90.0, m_seal_c.y - 44.0), "VGS", 46, m_metal, HORIZONTAL_ALIGNMENT_CENTER, 180.0, 3)
@@ -657,7 +668,7 @@ class SlabLabelCanvas extends Control:
 		_draw_bold_text(font, Vector2(qr_plate.position.x - 10.0, 304.0), "VERIFY RECORD", 19, trim_col, HORIZONTAL_ALIGNMENT_CENTER, qr_plate.size.x + 20.0, 1)
 
 	# =========================================================================
-	# 3. CGA (inspirado 1:1 en CGC moderno — Bicolor Negro/Blanco + Pristine 10 Oro)
+	# 3. CGA (inspirado 1:1 en CGC moderno — sin hueco negro muerto y 10 arriba + tier abajo)
 	# =========================================================================
 
 	func _draw_cga_front() -> void:
@@ -681,11 +692,10 @@ class SlabLabelCanvas extends Control:
 		if is_mask:
 			draw_rect(left_rect, Color(0.0, 0.0, 0.78, 1.0), true)
 			draw_rect(right_rect, Color(0.0, 0.0, 0.0, 1.0), true)
-			# Borde plateado metálico fino y emblema CGA
 			draw_rect(Rect2(12.0, 12.0, left_rect.size.x - 20.0, h - 24.0), Color(0.0, 0.88, 0.0, 1.0), false, 5.0)
-			draw_rect(Rect2(44.0, 38.0, 114.0, 44.0), Color(0.0, 0.90, 0.0, 1.0), false, 3.0)
+			draw_rect(Rect2(44.0, 36.0, 118.0, 44.0), Color(0.0, 0.90, 0.0, 1.0), false, 3.0)
 			if is_err:
-				draw_rect(Rect2(44.0, 232.0, 420.0, 56.0), Color(0.0, 0.85, 0.0, 1.0), false, 4.0)
+				draw_rect(Rect2(44.0, 230.0, 440.0, 58.0), Color(0.0, 0.85, 0.0, 1.0), false, 4.0)
 			return
 
 		var deep_black: Color = Color("#0B0D12")
@@ -696,53 +706,59 @@ class SlabLabelCanvas extends Control:
 		draw_rect(left_rect, deep_black, true)
 		draw_rect(Rect2(12.0, 12.0, left_rect.size.x - 20.0, h - 24.0), silver, false, 4.0)
 
-		# Logo CGA compacto en borde plateado + Año/Set
-		var badge: Rect2 = Rect2(44.0, 38.0, 114.0, 44.0)
+		# Fila superior anclada a ambos extremos: logo CGA + 2026 DEKIMON TCG | GPR #009/010
+		var badge: Rect2 = Rect2(44.0, 36.0, 118.0, 44.0)
 		draw_rect(badge, Color("#141923"), true)
 		draw_rect(badge, silver, false, 2.5)
 		_draw_bold_text(font, Vector2(badge.position.x, badge.position.y + 6.0), "CGA", 28, white, HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, 2)
 
-		_draw_bold_text(font, Vector2(178.0, 46.0), "2026 AETHERKIN TCG  •  GPR", 26, text_muted, HORIZONTAL_ALIGNMENT_LEFT, 680.0, 1)
+		_draw_bold_text(font, Vector2(180.0, 44.0), "2026 DEKIMON TCG", 26, text_muted, HORIZONTAL_ALIGNMENT_LEFT, 420.0, 1)
+		_draw_bold_text(font, Vector2(560.0, 44.0), "GPR  #%s" % _def.collector_number, 26, silver, HORIZONTAL_ALIGNMENT_RIGHT, 296.0, 2)
 
 		var cname: String = _def.name.to_upper()
-		var name_sz: int = _fit_font_size(font, cname, 810.0, 48, 28)
-		_draw_bold_text(font, Vector2(44.0, 102.0), cname, name_sz, white, HORIZONTAL_ALIGNMENT_LEFT, 810.0, 3)
+		var name_sz: int = _fit_font_size(font, cname, 812.0, 50, 28)
+		_draw_bold_text(font, Vector2(44.0, 96.0), cname, name_sz, white, HORIZONTAL_ALIGNMENT_LEFT, 812.0, 3)
 
-		var fin_str: String = "%s   •   #%s" % [_format_finish_label(_def, _inst), _def.collector_number]
-		var fin_sz: int = _fit_font_size(font, fin_str, 810.0, 27, 18)
-		_draw_bold_text(font, Vector2(44.0, 166.0), fin_str, fin_sz, text_muted, HORIZONTAL_ALIGNMENT_LEFT, 810.0, 1)
+		var fin_str: String = _format_finish_label(_def, _inst)
+		var fin_sz: int = _fit_font_size(font, fin_str, 812.0, 27, 18)
+		_draw_bold_text(font, Vector2(44.0, 158.0), fin_str, fin_sz, text_muted, HORIZONTAL_ALIGNMENT_LEFT, 812.0, 1)
+
+		draw_line(Vector2(44.0, 208.0), Vector2(856.0, 208.0), Color(0.82, 0.86, 0.90, 0.40), 2.0)
 
 		if is_err:
-			var err_badge: Rect2 = Rect2(44.0, 232.0, 430.0, 56.0)
+			var err_badge: Rect2 = Rect2(44.0, 230.0, 440.0, 58.0)
 			draw_rect(err_badge, Color("#065F46"), true)
 			draw_rect(err_badge, Color("#F2C44E"), false, 3.0)
 			var err_txt: String = "ERROR  •  %s" % (_inst.misprint_tag if not _inst.misprint_tag.is_empty() else "MISPRINT")
 			var err_sz: int = _fit_font_size(font, err_txt, err_badge.size.x - 24.0, 24, 16)
-			_draw_bold_text(font, Vector2(err_badge.position.x + 12.0, err_badge.position.y + 13.0), err_txt, err_sz, Color("#ECFDF5"), HORIZONTAL_ALIGNMENT_CENTER, err_badge.size.x - 24.0, 2)
-			_draw_bold_text(font, Vector2(494.0, 244.0), "CERT # %s" % _inst.cert_number, 25, white, HORIZONTAL_ALIGNMENT_LEFT, 360.0, 1)
-			_draw_bold_text(font, Vector2(44.0, 306.0), "CERTIFIED FACTORY ERROR  •  CRYSTAL GRADING AUTHORITY", 18, Color("#94A3B8"), HORIZONTAL_ALIGNMENT_LEFT, 810.0, 1)
+			_draw_bold_text(font, Vector2(err_badge.position.x + 12.0, err_badge.position.y + 14.0), err_txt, err_sz, Color("#ECFDF5"), HORIZONTAL_ALIGNMENT_CENTER, err_badge.size.x - 24.0, 2)
+			_draw_bold_text(font, Vector2(500.0, 244.0), "CERT # %s" % _inst.cert_number, 26, white, HORIZONTAL_ALIGNMENT_RIGHT, 356.0, 2)
+			_draw_bold_text(font, Vector2(44.0, 306.0), "CERTIFIED FACTORY ERROR  •  CRYSTAL GRADING AUTHORITY", 18, Color("#94A3B8"), HORIZONTAL_ALIGNMENT_LEFT, 812.0, 1)
 		else:
-			draw_line(Vector2(44.0, 224.0), Vector2(852.0, 224.0), Color(0.82, 0.86, 0.90, 0.35), 2.0)
-			_draw_bold_text(font, Vector2(44.0, 244.0), "CERT # %s" % _inst.cert_number, 28, white, HORIZONTAL_ALIGNMENT_LEFT, 520.0, 2)
-			_draw_bold_text(font, Vector2(44.0, 294.0), "CRYSTAL GRADING AUTHORITY  •  OPTICAL CERTIFIED", 19, Color("#94A3B8"), HORIZONTAL_ALIGNMENT_LEFT, 810.0, 1)
+			_draw_bold_text(font, Vector2(44.0, 232.0), "CERT # %s" % _inst.cert_number, 30, white, HORIZONTAL_ALIGNMENT_LEFT, 480.0, 2)
+			_draw_bold_text(font, Vector2(44.0, 282.0), "CRYSTAL GRADING AUTHORITY", 20, Color("#94A3B8"), HORIZONTAL_ALIGNMENT_LEFT, 480.0, 1)
+			# Placa de código de barras compacta a la derecha para balancear el panel
+			var c_bar: Rect2 = Rect2(560.0, 228.0, 296.0, 74.0)
+			draw_rect(c_bar, Color("#F8FAFC"), true)
+			draw_rect(c_bar, silver, false, 2.0)
+			_draw_code128_barcode(Rect2(c_bar.position + Vector2(12.0, 10.0), c_bar.size - Vector2(24.0, 20.0)), _inst.cert_number + "CGA", Color("#0B0D12"))
 
-		# Lado derecho: bloque blanco limpio con borde fino negro y nota gigante en negro
+		# Lado derecho (estilo CGC moderno): NOTA GIGANTE ARRIBA + línea + DESCRIPTOR ABAJO
 		draw_rect(right_rect, Color("#FAFAFA"), true)
 		var r_frame: Rect2 = Rect2(right_rect.position.x + 12.0, 12.0, right_rect.size.x - 24.0, h - 24.0)
 		draw_rect(r_frame, Color("#0F172A"), false, 4.0)
 
-		var desc: String = "ERROR" if is_err else ("GEM MINT" if score >= 9.99 else ("MINT+" if score >= 9.49 else _extract_vgs_descriptor(score)))
-		var desc_col: Color = Color("#047857") if is_err else Color("#0B0D12")
-		var d_sz: int = _fit_font_size(font, desc, r_frame.size.x - 24.0, 34, 20)
-		_draw_bold_text(font, Vector2(r_frame.position.x, 38.0), desc, d_sz, desc_col, HORIZONTAL_ALIGNMENT_CENTER, r_frame.size.x, 3)
-		draw_line(Vector2(r_frame.position.x + 26.0, 88.0), Vector2(r_frame.end.x - 26.0, 88.0), Color("#0F172A"), 2.5)
-
 		var g_num: String = _fmt_sub(score)
-		var g_sz: int = 172 if g_num.length() <= 2 else 134
-		var g_y: float = 104.0 if g_num.length() <= 2 else 128.0
+		var g_sz: int = 166 if g_num.length() <= 2 else 134
+		var g_y: float = 42.0 if g_num.length() <= 2 else 62.0
 		_draw_bold_text(font, Vector2(r_frame.position.x, g_y), g_num, g_sz, Color("#090A0D"), HORIZONTAL_ALIGNMENT_CENTER, r_frame.size.x, 6)
 
-		_draw_bold_text(font, Vector2(r_frame.position.x, 310.0), "CGA CERTIFIED", 20, Color("#334155"), HORIZONTAL_ALIGNMENT_CENTER, r_frame.size.x, 1)
+		draw_line(Vector2(r_frame.position.x + 28.0, 244.0), Vector2(r_frame.end.x - 28.0, 244.0), Color("#0F172A"), 3.0)
+
+		var desc: String = "ERROR" if is_err else ("GEM MINT" if score >= 9.99 else ("MINT+" if score >= 9.49 else _extract_vgs_descriptor(score)))
+		var desc_col: Color = Color("#047857") if is_err else Color("#0B0D12")
+		var d_sz: int = _fit_font_size(font, desc, r_frame.size.x - 24.0, 36, 22)
+		_draw_bold_text(font, Vector2(r_frame.position.x, 266.0), desc, d_sz, desc_col, HORIZONTAL_ALIGNMENT_CENTER, r_frame.size.x, 3)
 
 	func _draw_cga_pristine_front(font: Font, w: float, h: float, is_mask: bool) -> void:
 		var bg: Color = Color(0.0, 0.0, 0.94, 1.0) if is_mask else Color("#08090C")
@@ -751,44 +767,46 @@ class SlabLabelCanvas extends Control:
 		var text_ivory: Color = Color(0.0, 0.25, 0.0, 1.0) if is_mask else Color("#FFFDF4")
 
 		draw_rect(Rect2(0.0, 0.0, w, h), bg, true)
-		# Borde doble dorado metálico de lujo
 		draw_rect(Rect2(10.0, 10.0, w - 20.0, h - 20.0), gold, false, 6.0)
 		draw_rect(Rect2(22.0, 22.0, w - 44.0, h - 44.0), gold_soft, false, 2.5)
 
-		# Columna izquierda
-		var badge: Rect2 = Rect2(48.0, 44.0, 120.0, 46.0)
+		# Panel izquierdo equilibrado de extremo a extremo
+		var badge: Rect2 = Rect2(46.0, 42.0, 120.0, 44.0)
 		draw_rect(badge, Color(0.0, 0.0, 0.98, 1.0) if is_mask else Color("#121318"), true)
 		draw_rect(badge, gold, false, 3.0)
-		_draw_bold_text(font, Vector2(badge.position.x, badge.position.y + 7.0), "CGA", 29, gold, HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, 2)
+		_draw_bold_text(font, Vector2(badge.position.x, badge.position.y + 6.0), "CGA", 28, gold, HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, 2)
 
-		_draw_bold_text(font, Vector2(186.0, 52.0), "2026 AETHERKIN TCG  •  GPR", 26, gold_soft, HORIZONTAL_ALIGNMENT_LEFT, 680.0, 1)
+		_draw_bold_text(font, Vector2(184.0, 48.0), "2026 DEKIMON TCG", 26, gold_soft, HORIZONTAL_ALIGNMENT_LEFT, 420.0, 1)
+		_draw_bold_text(font, Vector2(560.0, 48.0), "GPR  #%s" % _def.collector_number, 26, gold, HORIZONTAL_ALIGNMENT_RIGHT, 296.0, 2)
 
 		var cname: String = _def.name.to_upper()
-		var name_sz: int = _fit_font_size(font, cname, 800.0, 48, 28)
-		_draw_bold_text(font, Vector2(48.0, 108.0), cname, name_sz, text_ivory, HORIZONTAL_ALIGNMENT_LEFT, 800.0, 3)
+		var name_sz: int = _fit_font_size(font, cname, 810.0, 50, 28)
+		_draw_bold_text(font, Vector2(46.0, 102.0), cname, name_sz, text_ivory, HORIZONTAL_ALIGNMENT_LEFT, 810.0, 3)
 
-		var fin_str: String = "%s   •   #%s" % [_format_finish_label(_def, _inst), _def.collector_number]
-		var fin_sz: int = _fit_font_size(font, fin_str, 800.0, 27, 18)
-		_draw_bold_text(font, Vector2(48.0, 172.0), fin_str, fin_sz, gold, HORIZONTAL_ALIGNMENT_LEFT, 800.0, 1)
+		var fin_str: String = _format_finish_label(_def, _inst)
+		var fin_sz: int = _fit_font_size(font, fin_str, 810.0, 27, 18)
+		_draw_bold_text(font, Vector2(46.0, 164.0), fin_str, fin_sz, gold, HORIZONTAL_ALIGNMENT_LEFT, 810.0, 1)
 
-		draw_line(Vector2(48.0, 224.0), Vector2(856.0, 224.0), gold_soft, 2.2)
-		_draw_bold_text(font, Vector2(48.0, 242.0), "CERT # %s" % _inst.cert_number, 28, text_ivory, HORIZONTAL_ALIGNMENT_LEFT, 430.0, 2)
-		_draw_bold_text(font, Vector2(48.0, 294.0), "GOLD LABEL  •  CRYSTAL GRADING AUTHORITY", 21, gold_soft, HORIZONTAL_ALIGNMENT_LEFT, 800.0, 1)
+		draw_line(Vector2(46.0, 212.0), Vector2(856.0, 212.0), gold_soft, 2.2)
 
-		# Panel derecho dorado metálico sobre negro obsidiana
-		var p_box: Rect2 = Rect2(896.0, 34.0, 348.0, 316.0)
+		_draw_bold_text(font, Vector2(46.0, 234.0), "CERT # %s" % _inst.cert_number, 30, text_ivory, HORIZONTAL_ALIGNMENT_LEFT, 480.0, 2)
+		_draw_bold_text(font, Vector2(46.0, 284.0), "GOLD LABEL  •  CRYSTAL GRADING", 21, gold_soft, HORIZONTAL_ALIGNMENT_LEFT, 480.0, 1)
+
+		# Código de barras dorado metálico compacto a la derecha para balancear el negro obsidiana
+		var p_bar: Rect2 = Rect2(560.0, 232.0, 296.0, 74.0)
+		draw_rect(p_bar, Color(0.0, 0.0, 0.98, 1.0) if is_mask else Color("#0D0F14"), true)
+		draw_rect(p_bar, gold_soft, false, 2.0)
+		_draw_code128_barcode(Rect2(p_bar.position + Vector2(14.0, 12.0), p_bar.size - Vector2(28.0, 24.0)), _inst.cert_number + "CGAP", gold)
+
+		# Panel derecho dorado metálico (estilo CGC Pristine moderno: 10 gigante arriba + PRISTINE abajo)
+		var p_box: Rect2 = Rect2(898.0, 32.0, 348.0, 320.0)
 		draw_rect(p_box, Color(0.0, 0.0, 0.98, 1.0) if is_mask else Color("#050608"), true)
 		draw_rect(p_box, gold, false, 5.0)
 		draw_rect(Rect2(p_box.position + Vector2(9.0, 9.0), p_box.size - Vector2(18.0, 18.0)), gold_soft, false, 1.8)
 
-		# Banda superior PRISTINE en dorado metálico
-		_draw_bold_text(font, Vector2(p_box.position.x, p_box.position.y + 18.0), "PRISTINE", 42, gold, HORIZONTAL_ALIGNMENT_CENTER, p_box.size.x, 3)
-		draw_line(Vector2(p_box.position.x + 28.0, p_box.position.y + 74.0), Vector2(p_box.end.x - 28.0, p_box.position.y + 74.0), gold, 2.5)
-
-		# Número 10 gigante en dorado metálico reflectante con aire limpio sobre el pie
-		_draw_bold_text(font, Vector2(p_box.position.x, p_box.position.y + 88.0), "10", 154, gold, HORIZONTAL_ALIGNMENT_CENTER, p_box.size.x, 6)
-
-		_draw_bold_text(font, Vector2(p_box.position.x, p_box.position.y + 276.0), "★  CGA PRISTINE  ★", 19, gold_soft, HORIZONTAL_ALIGNMENT_CENTER, p_box.size.x, 1)
+		_draw_bold_text(font, Vector2(p_box.position.x, p_box.position.y + 18.0), "10", 168, gold, HORIZONTAL_ALIGNMENT_CENTER, p_box.size.x, 6)
+		draw_line(Vector2(p_box.position.x + 32.0, p_box.position.y + 218.0), Vector2(p_box.end.x - 32.0, p_box.position.y + 218.0), gold, 2.5)
+		_draw_bold_text(font, Vector2(p_box.position.x, p_box.position.y + 236.0), "PRISTINE", 42, gold, HORIZONTAL_ALIGNMENT_CENTER, p_box.size.x, 3)
 
 	func _draw_cga_back() -> void:
 		var is_mask: bool = (_draw_mode == MODE_MASK)
@@ -799,14 +817,13 @@ class SlabLabelCanvas extends Control:
 
 		var trim_col: Color = Color("#F0C858") if is_prist else Color("#CBD5E1")
 		var sub_col: Color = Color("#D4AD46") if is_prist else Color("#94A3B8")
+		var holo_seal: Rect2 = Rect2(104.0, 132.0, 132.0, 132.0)
 
 		if is_mask:
 			draw_rect(Rect2(0.0, 0.0, w, h), Color(0.0, 0.0, 0.80, 1.0), true)
 			draw_rect(Rect2(12.0, 12.0, w - 24.0, h - 24.0), Color(0.0, 0.92, 0.0, 1.0), false, 5.0)
-			# Sello holográfico discreto CGA en canal R, preservando nítidos el rombo y el texto CGA
-			var m_seal: Rect2 = Rect2(60.0, 182.0, 132.0, 132.0)
-			var m_sc: Vector2 = m_seal.get_center()
-			draw_rect(m_seal, Color(1.0, 0.0, 0.0, 1.0), true)
+			var m_sc: Vector2 = holo_seal.get_center()
+			draw_rect(holo_seal, Color(1.0, 0.0, 0.0, 1.0), true)
 			var m_diamond: PackedVector2Array = PackedVector2Array([
 				m_sc + Vector2(0.0, -48.0),
 				m_sc + Vector2(48.0, 0.0),
@@ -814,18 +831,15 @@ class SlabLabelCanvas extends Control:
 				m_sc + Vector2(-48.0, 0.0),
 			])
 			draw_polyline(m_diamond + PackedVector2Array([m_diamond[0]]), Color(0.0, 0.0, 0.0, 1.0), 3.0, true)
-			_draw_bold_text(font, Vector2(m_seal.position.x, m_sc.y - 12.0), "CGA", 24, Color(0.0, 0.0, 0.0, 1.0), HORIZONTAL_ALIGNMENT_CENTER, m_seal.size.x, 2)
+			_draw_bold_text(font, Vector2(holo_seal.position.x, m_sc.y - 12.0), "CGA", 24, Color(0.0, 0.0, 0.0, 1.0), HORIZONTAL_ALIGNMENT_CENTER, holo_seal.size.x, 2)
 			return
 
 		draw_rect(Rect2(0.0, 0.0, w, h), Color("#0A0C10"), true)
 		draw_rect(Rect2(12.0, 12.0, w - 24.0, h - 24.0), trim_col, false, 4.5)
 
-		# Izquierda: Logo CGA + sello holográfico discreto
-		_draw_bold_text(font, Vector2(56.0, 44.0), "CGA", 56, trim_col, HORIZONTAL_ALIGNMENT_LEFT, 240.0, 3)
-		_draw_bold_text(font, Vector2(56.0, 114.0), "CRYSTAL GRADING", 20, sub_col, HORIZONTAL_ALIGNMENT_LEFT, 260.0, 1)
-		_draw_bold_text(font, Vector2(56.0, 140.0), "AUTHORITY", 20, sub_col, HORIZONTAL_ALIGNMENT_LEFT, 260.0, 1)
+		# Columna izquierda centrada (x = 44..296): CGA + sello holográfico cristalino
+		_draw_bold_text(font, Vector2(44.0, 42.0), "CGA", 56, trim_col, HORIZONTAL_ALIGNMENT_CENTER, 252.0, 3)
 
-		var holo_seal: Rect2 = Rect2(60.0, 182.0, 132.0, 132.0)
 		draw_rect(holo_seal, Color("#7F8EA2"), true)
 		draw_rect(holo_seal, trim_col, false, 2.5)
 		var sc: Vector2 = holo_seal.get_center()
@@ -837,96 +851,91 @@ class SlabLabelCanvas extends Control:
 		])
 		draw_polyline(diamond + PackedVector2Array([diamond[0]]), Color("#0F172A"), 3.0, true)
 		_draw_bold_text(font, Vector2(holo_seal.position.x, sc.y - 12.0), "CGA", 24, Color("#0F172A"), HORIZONTAL_ALIGNMENT_CENTER, holo_seal.size.x, 2)
+		_draw_bold_text(font, Vector2(44.0, 282.0), "AUTHENTICATED", 19, sub_col, HORIZONTAL_ALIGNMENT_CENTER, 252.0, 1)
 
-		# Centro: Código de barras sobre placa blanca nítida + número cert
-		_draw_bold_text(font, Vector2(316.0, 50.0), "OPTICAL AUTHENTICATION", 26, trim_col, HORIZONTAL_ALIGNMENT_CENTER, 608.0, 2)
-		var bar_plate: Rect2 = Rect2(332.0, 108.0, 576.0, 114.0)
+		# Columna central (x = 324..924): Título + código de barras + cert
+		_draw_bold_text(font, Vector2(324.0, 48.0), "CRYSTAL GRADING AUTHORITY", 26, trim_col, HORIZONTAL_ALIGNMENT_CENTER, 600.0, 2)
+		var bar_plate: Rect2 = Rect2(340.0, 106.0, 568.0, 114.0)
 		draw_rect(bar_plate, Color("#FFFFFF"), true)
 		draw_rect(bar_plate, trim_col, false, 2.0)
 		_draw_code128_barcode(Rect2(bar_plate.position + Vector2(22.0, 16.0), bar_plate.size - Vector2(44.0, 32.0)), _inst.cert_number + "CGAB", Color("#090A0D"))
 
-		_draw_bold_text(font, Vector2(316.0, 244.0), "CERT # %s" % _inst.cert_number, 32, Color("#F8FAFC"), HORIZONTAL_ALIGNMENT_CENTER, 608.0, 2)
-		_draw_bold_text(font, Vector2(316.0, 294.0), "CGA.VERIFY/%s" % _inst.cert_number, 20, sub_col, HORIZONTAL_ALIGNMENT_CENTER, 608.0, 1)
+		_draw_bold_text(font, Vector2(324.0, 242.0), "CERT # %s" % _inst.cert_number, 32, Color("#F8FAFC"), HORIZONTAL_ALIGNMENT_CENTER, 600.0, 2)
+		_draw_bold_text(font, Vector2(324.0, 290.0), "CGA.VERIFY/%s" % _inst.cert_number, 20, sub_col, HORIZONTAL_ALIGNMENT_CENTER, 600.0, 1)
 
-		# Derecha: QR
-		var qr_plate: Rect2 = Rect2(972.0, 60.0, 228.0, 228.0)
+		# Columna derecha: QR
+		var qr_plate: Rect2 = Rect2(972.0, 56.0, 224.0, 224.0)
 		draw_rect(qr_plate, Color("#FFFFFF"), true)
 		draw_rect(qr_plate, trim_col, false, 2.5)
 		_draw_qr_21x21(Rect2(qr_plate.position + Vector2(12.0, 12.0), qr_plate.size - Vector2(24.0, 24.0)), "CGA:" + _inst.cert_number, Color("#090A0D"), Color("#FFFFFF"), true)
-		_draw_bold_text(font, Vector2(qr_plate.position.x - 10.0, 304.0), "SCAN VERIFY", 20, trim_col, HORIZONTAL_ALIGNMENT_CENTER, qr_plate.size.x + 20.0, 1)
+		_draw_bold_text(font, Vector2(qr_plate.position.x - 10.0, 296.0), "SCAN TO VERIFY", 20, trim_col, HORIZONTAL_ALIGNMENT_CENTER, qr_plate.size.x + 20.0, 1)
 
 	# =========================================================================
-	# 4. LGA (inspirado 1:1 en TAG — Cero papel, grabado láser blanco esmerilado)
+	# 4. LGA (inspirado 1:1 en TAG — Cero papel, tipografía técnica grande y nítida)
 	# =========================================================================
 
 	func _draw_lga_front() -> void:
-		# Fondo 100% transparente — solo líneas, tipografía y QR grabados con láser blanco esmerilado
 		var font: Font = ThemeDB.fallback_font
 		var w: float = float(TEX_W)
 		var h: float = float(TEX_H)
 
 		var etch_bright: Color = Color(0.98, 0.995, 1.0, 0.98)
-		var etch_mid: Color = Color(0.96, 0.99, 1.0, 0.92)
-		var etch_hair: Color = Color(0.94, 0.98, 1.0, 0.78)
+		var etch_mid: Color = Color(0.96, 0.99, 1.0, 0.95)
+		var etch_hair: Color = Color(0.94, 0.98, 1.0, 0.82)
 
-		# Marco técnico de precisión con marcas de esquina láser
-		draw_rect(Rect2(16.0, 16.0, w - 32.0, h - 32.0), etch_hair, false, 2.2)
-		_draw_corner_ticks(Rect2(16.0, 16.0, w - 32.0, h - 32.0), 22.0, etch_bright, 4.5)
+		draw_rect(Rect2(16.0, 16.0, w - 32.0, h - 32.0), etch_hair, false, 2.4)
+		_draw_corner_ticks(Rect2(16.0, 16.0, w - 32.0, h - 32.0), 24.0, etch_bright, 5.0)
 
-		# Columna izquierda (retícula técnica minimalista)
+		# Columna izquierda (x = 46..650): jerarquía grande y clara sin micro-texto ilegible
 		var lx: float = 46.0
-		var lw: float = 594.0
+		var lw: float = 602.0
 
-		_draw_bold_text(font, Vector2(lx, 40.0), "AETHERKIN TCG  //  GPR", 24, etch_mid, HORIZONTAL_ALIGNMENT_LEFT, 480.0, 1)
-		var lga_tag: Rect2 = Rect2(lx + lw - 96.0, 34.0, 96.0, 36.0)
-		draw_rect(lga_tag, etch_bright, false, 2.2)
-		_draw_bold_text(font, Vector2(lga_tag.position.x, lga_tag.position.y + 4.0), "LGA", 23, etch_bright, HORIZONTAL_ALIGNMENT_CENTER, lga_tag.size.x, 2)
+		var top_meta: String = "2026 DEKIMON TCG  //  GPR #%s" % _def.collector_number
+		var tm_sz: int = _fit_font_size(font, top_meta, lw, 26, 19)
+		_draw_bold_text(font, Vector2(lx, 38.0), top_meta, tm_sz, etch_mid, HORIZONTAL_ALIGNMENT_LEFT, lw, 2)
 
-		draw_line(Vector2(lx, 84.0), Vector2(lx + lw, 84.0), etch_hair, 1.8)
+		draw_line(Vector2(lx, 82.0), Vector2(lx + lw, 82.0), etch_hair, 2.0)
 
 		var cname: String = _def.name.to_upper()
-		var name_sz: int = _fit_font_size(font, cname, lw, 46, 26)
-		_draw_bold_text(font, Vector2(lx, 102.0), cname, name_sz, etch_bright, HORIZONTAL_ALIGNMENT_LEFT, lw, 3)
+		var name_sz: int = _fit_font_size(font, cname, lw, 50, 28)
+		_draw_bold_text(font, Vector2(lx, 98.0), cname, name_sz, etch_bright, HORIZONTAL_ALIGNMENT_LEFT, lw, 4)
 
-		var fin_str: String = "%s   //   #%s" % [_format_finish_label(_def, _inst), _def.collector_number]
-		var fin_sz: int = _fit_font_size(font, fin_str, lw, 25, 17)
-		_draw_bold_text(font, Vector2(lx, 166.0), fin_str, fin_sz, etch_mid, HORIZONTAL_ALIGNMENT_LEFT, lw, 1)
+		var fin_str: String = _format_finish_label(_def, _inst)
+		var fin_sz: int = _fit_font_size(font, fin_str, lw, 27, 19)
+		_draw_bold_text(font, Vector2(lx, 166.0), fin_str, fin_sz, etch_mid, HORIZONTAL_ALIGNMENT_LEFT, lw, 2)
 
-		draw_line(Vector2(lx, 214.0), Vector2(lx + lw, 214.0), etch_hair, 1.8)
+		draw_line(Vector2(lx, 216.0), Vector2(lx + lw, 216.0), etch_hair, 2.0)
 
 		var cond: CardCondition = _inst.condition
 		var cf_p: int = roundi(cond.worst_centering_ratio() * 100.0) if cond != null else 50
 		var cb_p: int = roundi(cond.worst_back_centering_ratio() * 100.0) if cond != null else 50
-		_draw_bold_text(font, Vector2(lx, 232.0), "CERT  # %s" % _inst.cert_number, 26, etch_bright, HORIZONTAL_ALIGNMENT_LEFT, lw, 2)
-		_draw_bold_text(font, Vector2(lx, 274.0), "CTR  F %d/%d  •  B %d/%d" % [cf_p, 100 - cf_p, cb_p, 100 - cb_p], 21, etch_mid, HORIZONTAL_ALIGNMENT_LEFT, lw, 1)
-		_draw_bold_text(font, Vector2(lx, 312.0), "LASER OPTICAL IMAGING  //  RANKED", 18, etch_hair, HORIZONTAL_ALIGNMENT_LEFT, lw, 1)
+		_draw_bold_text(font, Vector2(lx, 236.0), "CERT # %s" % _inst.cert_number, 28, etch_bright, HORIZONTAL_ALIGNMENT_LEFT, lw, 2)
+		_draw_bold_text(font, Vector2(lx, 282.0), "CTR  F %d/%d  •  B %d/%d" % [cf_p, 100 - cf_p, cb_p, 100 - cb_p], 24, etch_mid, HORIZONTAL_ALIGNMENT_LEFT, lw, 2)
 
-		# Línea vertical fina + Código QR grabado al láser
-		draw_line(Vector2(664.0, 32.0), Vector2(664.0, h - 32.0), etch_hair, 2.2)
+		# Columna central (x = 668..924): Marca LGA // DIG + QR láser grande
+		draw_line(Vector2(668.0, 30.0), Vector2(668.0, h - 30.0), etch_hair, 2.4)
+		_draw_bold_text(font, Vector2(674.0, 36.0), "LGA  //  DIG", 24, etch_bright, HORIZONTAL_ALIGNMENT_CENTER, 244.0, 2)
 
-		var qr_rect: Rect2 = Rect2(688.0, 56.0, 212.0, 212.0)
-		draw_rect(Rect2(qr_rect.position - Vector2(6.0, 6.0), qr_rect.size + Vector2(12.0, 12.0)), etch_hair, false, 2.0)
+		var qr_rect: Rect2 = Rect2(685.0, 84.0, 222.0, 222.0)
+		draw_rect(Rect2(qr_rect.position - Vector2(6.0, 6.0), qr_rect.size + Vector2(12.0, 12.0)), etch_hair, false, 2.2)
 		_draw_qr_21x21(qr_rect, "LGA:" + _inst.cert_number, etch_bright, Color(0.0, 0.0, 0.0, 0.0), false)
-		_draw_bold_text(font, Vector2(674.0, 290.0), "FORENSIC REPORT", 19, etch_mid, HORIZONTAL_ALIGNMENT_CENTER, 240.0, 1)
-		_draw_bold_text(font, Vector2(674.0, 318.0), "SCAN LASER QR", 17, etch_hair, HORIZONTAL_ALIGNMENT_CENTER, 240.0, 1)
 
-		# Línea vertical fina + Bloque de puntuación principal y puntaje forense sobre 1000
-		draw_line(Vector2(924.0, 32.0), Vector2(924.0, h - 32.0), etch_hair, 2.2)
+		# Columna derecha (x = 924..1244): Grado principal + puntaje 1000 pts limpio sin texto redundante
+		draw_line(Vector2(924.0, 30.0), Vector2(924.0, h - 30.0), etch_hair, 2.4)
 
 		var rx: float = 940.0
 		var rw: float = 304.0
 		var lga_score_f: float = _inst.grade_score if _inst.grade_score > 0.0 else float(_inst.psa_grade)
 		var tier_lbl: String = "PRISTINE 10" if _inst.is_pristine else ("GEM MINT 10" if lga_score_f >= 9.99 else ("MINT 9" if lga_score_f >= 8.99 else "%s %s" % [_extract_vgs_descriptor(lga_score_f), _fmt_sub(lga_score_f)]))
 		var tier_sz: int = _fit_font_size(font, tier_lbl, rw - 8.0, 34, 22)
-		_draw_bold_text(font, Vector2(rx, 44.0), tier_lbl, tier_sz, etch_bright, HORIZONTAL_ALIGNMENT_CENTER, rw, 3)
-		draw_line(Vector2(rx + 18.0, 96.0), Vector2(rx + rw - 18.0, 96.0), etch_hair, 2.0)
+		_draw_bold_text(font, Vector2(rx, 40.0), tier_lbl, tier_sz, etch_bright, HORIZONTAL_ALIGNMENT_CENTER, rw, 3)
+		draw_line(Vector2(rx + 18.0, 92.0), Vector2(rx + rw - 18.0, 92.0), etch_hair, 2.2)
 
 		var score_val: int = _inst.score_1000 if _inst.score_1000 > 0 else (_inst.psa_grade * 100)
 		var score_str: String = str(score_val)
-		var sc_sz: int = 124 if score_str.length() <= 3 else 104
-		_draw_bold_text(font, Vector2(rx, 108.0), score_str, sc_sz, etch_bright, HORIZONTAL_ALIGNMENT_CENTER, rw, 5)
-		_draw_bold_text(font, Vector2(rx, 250.0), "/ 1000", 38, etch_mid, HORIZONTAL_ALIGNMENT_CENTER, rw, 2)
-		_draw_bold_text(font, Vector2(rx, 306.0), "SCORE %d / 1000" % score_val, 20, etch_mid, HORIZONTAL_ALIGNMENT_CENTER, rw, 1)
+		var sc_sz: int = 138 if score_str.length() <= 3 else 112
+		_draw_bold_text(font, Vector2(rx, 108.0), score_str, sc_sz, etch_bright, HORIZONTAL_ALIGNMENT_CENTER, rw, 6)
+		_draw_bold_text(font, Vector2(rx, 276.0), "/ 1000 PTS", 30, etch_mid, HORIZONTAL_ALIGNMENT_CENTER, rw, 2)
 
 	func _draw_lga_back() -> void:
 		var font: Font = ThemeDB.fallback_font
@@ -934,33 +943,31 @@ class SlabLabelCanvas extends Control:
 		var h: float = float(TEX_H)
 
 		var etch_bright: Color = Color(0.98, 0.995, 1.0, 0.98)
-		var etch_mid: Color = Color(0.96, 0.99, 1.0, 0.92)
-		var etch_hair: Color = Color(0.94, 0.98, 1.0, 0.78)
+		var etch_mid: Color = Color(0.96, 0.99, 1.0, 0.95)
+		var etch_hair: Color = Color(0.94, 0.98, 1.0, 0.82)
 
-		draw_rect(Rect2(16.0, 16.0, w - 32.0, h - 32.0), etch_hair, false, 2.2)
-		_draw_corner_ticks(Rect2(16.0, 16.0, w - 32.0, h - 32.0), 22.0, etch_bright, 4.5)
+		draw_rect(Rect2(16.0, 16.0, w - 32.0, h - 32.0), etch_hair, false, 2.4)
+		_draw_corner_ticks(Rect2(16.0, 16.0, w - 32.0, h - 32.0), 24.0, etch_bright, 5.0)
 
 		# Izquierda: Wordmark minimalista LGA grabado al láser
-		_draw_bold_text(font, Vector2(52.0, 86.0), "LGA", 96, etch_bright, HORIZONTAL_ALIGNMENT_CENTER, 326.0, 5)
-		draw_line(Vector2(76.0, 206.0), Vector2(354.0, 206.0), etch_hair, 2.0)
-		_draw_bold_text(font, Vector2(52.0, 224.0), "LASER GRADING", 22, etch_mid, HORIZONTAL_ALIGNMENT_CENTER, 326.0, 1)
-		_draw_bold_text(font, Vector2(52.0, 254.0), "AUTHORITY", 22, etch_mid, HORIZONTAL_ALIGNMENT_CENTER, 326.0, 1)
+		_draw_bold_text(font, Vector2(48.0, 86.0), "LGA", 98, etch_bright, HORIZONTAL_ALIGNMENT_CENTER, 344.0, 6)
+		draw_line(Vector2(76.0, 210.0), Vector2(364.0, 210.0), etch_hair, 2.2)
+		_draw_bold_text(font, Vector2(48.0, 232.0), "LASER GRADING", 24, etch_mid, HORIZONTAL_ALIGNMENT_CENTER, 344.0, 2)
+		_draw_bold_text(font, Vector2(48.0, 266.0), "AUTHORITY", 24, etch_mid, HORIZONTAL_ALIGNMENT_CENTER, 344.0, 2)
 
-		draw_line(Vector2(414.0, 34.0), Vector2(414.0, h - 34.0), etch_hair, 2.2)
+		draw_line(Vector2(414.0, 32.0), Vector2(414.0, h - 32.0), etch_hair, 2.4)
 
-		# Derecha: Enlace digital de reporte forense + barra de código técnica grabada
-		var rx: float = 454.0
-		var rw: float = 774.0
-		_draw_bold_text(font, Vector2(rx, 50.0), "DIGITAL FORENSIC REPORT  //  1000-PT ARCHIVE", 21, etch_mid, HORIZONTAL_ALIGNMENT_LEFT, rw, 1)
-
+		# Derecha: Enlace digital de reporte forense + barra técnica grabada
+		var rx: float = 448.0
+		var rw: float = 780.0
 		var verify_url: String = "LGA.VERIFY/%s" % _inst.cert_number
 		var url_sz: int = _fit_font_size(font, verify_url, rw, 42, 26)
-		_draw_bold_text(font, Vector2(rx, 88.0), verify_url, url_sz, etch_bright, HORIZONTAL_ALIGNMENT_LEFT, rw, 3)
+		_draw_bold_text(font, Vector2(rx, 52.0), verify_url, url_sz, etch_bright, HORIZONTAL_ALIGNMENT_LEFT, rw, 3)
 
-		var bar_rect: Rect2 = Rect2(rx, 166.0, 744.0, 96.0)
+		var bar_rect: Rect2 = Rect2(rx, 126.0, 756.0, 118.0)
 		_draw_code128_barcode(bar_rect, _inst.cert_number + "LGAB", etch_bright)
 
-		_draw_bold_text(font, Vector2(rx, 282.0), "CERT #%s   •   PATENTED LASER-ETCHED SLAB" % _inst.cert_number, 22, etch_mid, HORIZONTAL_ALIGNMENT_LEFT, rw, 1)
+		_draw_bold_text(font, Vector2(rx, 268.0), "DIGITAL FORENSIC REPORT  •  CERT #%s" % _inst.cert_number, 24, etch_mid, HORIZONTAL_ALIGNMENT_LEFT, rw, 2)
 
 	# =========================================================================
 	# Helpers gráficos de alta precisión (Code-128, QR 21×21, biseles, tipografía)

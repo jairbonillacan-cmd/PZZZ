@@ -3,10 +3,11 @@ extends Node3D
 ## Controla la inspección libre 360° en mano, zoom macro a esquinas, guía de centrado y enfundado.
 
 const DIST_DEFAULT: float = 0.24
+const DIST_SLAB_DEFAULT: float = 0.262
 const DIST_MACRO: float = 0.108
 const MAX_PITCH_RAD: float = 1.36 # ~78 grados
 const MAX_PAN_X: float = 0.038
-const MAX_PAN_Y: float = 0.052
+const MAX_PAN_Y: float = 0.080
 const ROTATE_SENSITIVITY: float = 0.009
 const PAN_SPEED: float = 0.085
 const CORNER_PRESETS: Array[String] = ["CENTER", "TL", "TR", "BR", "BL"]
@@ -420,7 +421,9 @@ func handle_inspection_input(event: InputEvent) -> bool:
 func _update_pivot_transform() -> void:
 	_ensure_hold_pivot()
 	var cam_tf: Transform3D = _mat_anchor.global_transform if _mat_anchor != null else Transform3D(Basis.IDENTITY, Vector3(0.0, 1.16, -0.50))
-	var dist: float = lerpf(DIST_DEFAULT, DIST_MACRO, zoom_ratio)
+	var is_slabbed: bool = is_active() and inspected_card.card_inst != null and (inspected_card.card_inst.is_graded or inspected_card.card_inst.protection == "slabbed")
+	var start_dist: float = DIST_SLAB_DEFAULT if is_slabbed else DIST_DEFAULT
+	var dist: float = lerpf(start_dist, DIST_MACRO, zoom_ratio)
 	var pan_scale: float = clampf(zoom_ratio / 0.4, 0.0, 1.0)
 	var cam_forward: Vector3 = -cam_tf.basis.z
 	var cam_right: Vector3 = cam_tf.basis.x

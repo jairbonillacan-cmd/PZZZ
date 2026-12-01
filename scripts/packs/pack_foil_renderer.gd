@@ -1,6 +1,6 @@
 class_name PackFoilRenderer
 extends RefCounted
-## Generador procedural de la textura metálica para los sobres de Aetherkin TCG.
+## Generador procedural de la textura metálica para los sobres de Dekimon TCG.
 
 const TEX_W: int = 256
 const TEX_H: int = 340
@@ -96,7 +96,7 @@ class PackFoilCanvas extends Control:
 		for dx: int in range(12, int(w) - 12, 14):
 			draw_line(Vector2(float(dx), 10.0), Vector2(float(dx + 7), 10.0), Color("#FEF08A"), 2.0)
 
-		# Emblema central del Vórtice Aetherkin
+		# Emblema central del Vórtice Dekimon
 		var center: Vector2 = Vector2(w * 0.5, h * 0.52)
 		draw_circle(center, 66.0, Color(0.08, 0.10, 0.25, 0.72))
 		draw_arc(center, 66.0, 0.0, TAU, 40, Color("#F59E0B"), 3.0)
@@ -115,7 +115,7 @@ class PackFoilCanvas extends Control:
 		draw_rect(title_box, Color(0.05, 0.07, 0.18, 0.85), true)
 		draw_rect(title_box, Color("#E5B84B"), false, 2.0)
 
-		_draw_centered(font, Vector2(0.0, 40.0), w, "AETHERKIN TCG", 19, Color("#FEF3C7"))
+		_draw_centered(font, Vector2(0.0, 40.0), w, "DEKIMON TCG", 19, Color("#FEF3C7"))
 		_draw_centered(font, Vector2(0.0, 64.0), w, "GÉNESIS PRISMÁTICA", 13, Color("#38BDF8"))
 
 		# Pie informativo del sobre

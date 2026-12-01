@@ -1,6 +1,6 @@
 class_name CardFaceRenderer
 extends RefCounted
-## Compositor 2D procedural de frente y reverso para cartas de Aetherkin TCG.
+## Compositor 2D procedural de frente y reverso para cartas de Dekimon TCG.
 
 const TEX_W: int = CardLayoutMetrics.TEX_WIDTH
 const TEX_H: int = CardLayoutMetrics.TEX_HEIGHT
@@ -637,7 +637,7 @@ class BackCanvas extends Control:
 		var inner_trim: Rect2 = inner.grow(-10.0)
 		draw_rect(inner_trim, Color("#1D3557"), false, 2.0)
 
-		# Mandala Vórtice Aetherkin de 8 puntas
+		# Mandala Vórtice Dekimon de 8 puntas
 		var center: Vector2 = inner.position + inner.size * 0.5
 		draw_circle(center, 128.0, Color("#13264D"))
 		draw_arc(center, 128.0, 0.0, TAU, 48, Color("#E5B84B"), 3.5)
@@ -668,7 +668,7 @@ class BackCanvas extends Control:
 				self,
 				font,
 				Vector2(banner.position.x, banner.position.y + 10.0),
-				"AETHERKIN TCG",
+				"DEKIMON TCG",
 				20,
 				Color("#FEF3C7"),
 				HORIZONTAL_ALIGNMENT_CENTER,

@@ -1,13 +1,13 @@
 class_name SlabMeshBuilder
 extends RefCounted
 ## Genera y cachea geometría 3D diferenciada por certificadora (PCA, VGS, CGA, LGA):
-## cápsulas acrílicas biseladas con esquinas redondeadas, pozo interior de carta,
-## muescas de esquina PCA y funda interna VGS.
+## cápsulas acrílicas biseladas con proporciones balanceadas, pozo interior continuo sin solapes alfa,
+## muescas triangulares PCA y funda interna VGS.
 
-const SLAB_CENTER_Y: float = 0.014
-const LABEL_CENTER_Y: float = 0.0725
-const LABEL_WIDTH: float = 0.080
-const LABEL_HEIGHT: float = 0.024
+const SLAB_CENTER_Y: float = 0.0155
+const LABEL_CENTER_Y: float = 0.0745
+const LABEL_WIDTH: float = 0.082
+const LABEL_HEIGHT: float = 0.0246
 
 static var _shell_meshes: Dictionary = {}
 static var _well_meshes: Dictionary = {}
@@ -33,16 +33,17 @@ static func get_company_spec(company_code: String) -> Dictionary:
 			# Carcasa notablemente más gruesa y pesada con bisel marcado y espacio para inner sleeve
 			return {
 				"code": "VGS",
-				"width": 0.098,
-				"height": 0.152,
-				"depth": 0.0068,
-				"corner_radius": 0.0030,
+				"width": 0.099,
+				"height": 0.162,
+				"depth": 0.0070,
+				"corner_radius": 0.0032,
 				"corner_segments": 6,
-				"bevel_xy": 0.0028,
-				"bevel_z": 0.0015,
+				"bevel_xy": 0.0030,
+				"bevel_z": 0.0016,
 				"well_width": 0.0836,
 				"well_height": 0.1156,
 				"well_rail_width": 0.0024,
+				"well_corner_r": 0.0018,
 				"well_depth": 0.0042,
 				"has_label_window": true,
 				"label_z_offset": 0.0007,
@@ -52,15 +53,16 @@ static func get_company_spec(company_code: String) -> Dictionary:
 			return {
 				"code": "CGA",
 				"width": 0.095,
-				"height": 0.149,
+				"height": 0.158,
 				"depth": 0.0050,
-				"corner_radius": 0.0076,
+				"corner_radius": 0.0080,
 				"corner_segments": 8,
 				"bevel_xy": 0.0020,
 				"bevel_z": 0.0010,
 				"well_width": 0.0816,
 				"well_height": 0.1136,
-				"well_rail_width": 0.0016,
+				"well_rail_width": 0.0015,
+				"well_corner_r": 0.0036,
 				"well_depth": 0.0028,
 				"has_label_window": true,
 				"label_z_offset": 0.0007,
@@ -70,25 +72,26 @@ static func get_company_spec(company_code: String) -> Dictionary:
 			return {
 				"code": "LGA",
 				"width": 0.094,
-				"height": 0.148,
+				"height": 0.157,
 				"depth": 0.0054,
-				"corner_radius": 0.0016,
+				"corner_radius": 0.0018,
 				"corner_segments": 4,
 				"bevel_xy": 0.0009,
 				"bevel_z": 0.0006,
 				"well_width": 0.0816,
 				"well_height": 0.1136,
 				"well_rail_width": 0.0014,
+				"well_corner_r": 0.0012,
 				"well_depth": 0.0026,
 				"has_label_window": false,
 				"label_z_offset": 0.0016,
 			}
 		_:
-			# PCA (estilo PSA): carcasa estilizada y delgada con rieles interiores esmerilados
+			# PCA (estilo PSA): carcasa estilizada y delgada con márgenes perimetrales simétricos
 			return {
 				"code": "PCA",
 				"width": 0.094,
-				"height": 0.148,
+				"height": 0.157,
 				"depth": 0.0044,
 				"corner_radius": 0.0042,
 				"corner_segments": 6,
@@ -96,7 +99,8 @@ static func get_company_spec(company_code: String) -> Dictionary:
 				"bevel_z": 0.0008,
 				"well_width": 0.0816,
 				"well_height": 0.1136,
-				"well_rail_width": 0.0024,
+				"well_rail_width": 0.0022,
+				"well_corner_r": 0.0024,
 				"well_depth": 0.0028,
 				"has_label_window": true,
 				"label_z_offset": 0.0007,
@@ -144,11 +148,10 @@ static func get_pca_corner_notches_mesh() -> ArrayMesh:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	# 4 muescas interiores discretas en las esquinas del pozo PCA (enmarcando las curvas de la carta sin tapar arte)
+	# 4 pestañas triangulares limpias sin cajas solapadas en las esquinas internas del pozo PCA
 	var hw: float = 0.0408
 	var hh: float = 0.0568
-	var notch_arm: float = 0.0046
-	var notch_thick: float = 0.0015
+	var arm: float = 0.0044
 	var notch_depth: float = 0.0024
 
 	var signs: Array[Vector2] = [
@@ -158,16 +161,10 @@ static func get_pca_corner_notches_mesh() -> ArrayMesh:
 		Vector2(1.0, -1.0),
 	]
 	for s: Vector2 in signs:
-		var sx: float = s.x
-		var sy: float = s.y
-		# Brazo horizontal interior en cada esquina
-		var hx: float = sx * (hw - notch_arm * 0.5)
-		var hy: float = sy * (hh - notch_thick * 0.5)
-		_append_box_to_st(st, Vector3(hx, hy, 0.0), Vector3(notch_arm, notch_thick, notch_depth))
-		# Brazo vertical interior en cada esquina
-		var vx: float = sx * (hw - notch_thick * 0.5)
-		var vy: float = sy * (hh - notch_arm * 0.5)
-		_append_box_to_st(st, Vector3(vx, vy, 0.0), Vector3(notch_thick, notch_arm, notch_depth))
+		var p_corner: Vector2 = Vector2(s.x * hw, s.y * hh)
+		var p_h: Vector2 = Vector2(s.x * (hw - arm), s.y * hh)
+		var p_v: Vector2 = Vector2(s.x * hw, s.y * (hh - arm))
+		_append_corner_prism_to_st(st, p_corner, p_h, p_v, notch_depth)
 
 	st.generate_tangents()
 	_pca_notches_mesh = st.commit()
@@ -201,7 +198,7 @@ static func get_label_quad_mesh() -> QuadMesh:
 static func get_label_backing_mesh() -> BoxMesh:
 	if _label_backing_mesh == null:
 		_label_backing_mesh = BoxMesh.new()
-		_label_backing_mesh.size = Vector3(LABEL_WIDTH, LABEL_HEIGHT, 0.0011)
+		_label_backing_mesh.size = Vector3(LABEL_WIDTH - 0.0006, LABEL_HEIGHT - 0.0006, 0.0010)
 	return _label_backing_mesh
 
 
@@ -311,36 +308,166 @@ static func _build_inner_well_mesh(spec: Dictionary) -> ArrayMesh:
 	var well_w: float = float(spec["well_width"])
 	var well_h: float = float(spec["well_height"])
 	var rail_w: float = float(spec["well_rail_width"])
+	var well_r: float = float(spec.get("well_corner_r", 0.0022))
 	var rail_d: float = float(spec["well_depth"])
 	var has_label_window: bool = bool(spec["has_label_window"])
+	var segs: int = int(spec.get("corner_segments", 5))
 
-	var half_w: float = well_w * 0.5
-	var half_h: float = well_h * 0.5
+	# 1. Marco continuo redondeado alrededor de la carta (0 solapes en esquinas)
+	_append_rounded_frame_ring(
+		st,
+		0.0,
+		well_w + rail_w * 2.0,
+		well_h + rail_w * 2.0,
+		well_r + rail_w,
+		well_w,
+		well_h,
+		well_r,
+		rail_d,
+		segs
+	)
 
-	# Pozo interior alrededor de la carta (centrado en 0,0,0 — deja holgura limpia sin tocar el arte)
-	# Riel izquierdo y derecho del pozo de la carta
-	_append_box_to_st(st, Vector3(-half_w - rail_w * 0.5, 0.0, 0.0), Vector3(rail_w, well_h + rail_w * 2.0, rail_d))
-	_append_box_to_st(st, Vector3(half_w + rail_w * 0.5, 0.0, 0.0), Vector3(rail_w, well_h + rail_w * 2.0, rail_d))
-	# Riel inferior y superior del pozo de la carta
-	_append_box_to_st(st, Vector3(0.0, -half_h - rail_w * 0.5, 0.0), Vector3(well_w, rail_w, rail_d))
-	_append_box_to_st(st, Vector3(0.0, half_h + rail_w * 0.5, 0.0), Vector3(well_w, rail_w, rail_d))
-
+	# 2. Ventana continua redondeada alrededor de la etiqueta (PCA, VGS, CGA; omitida en LGA monolítico)
 	if has_label_window:
-		# Marco interior de la ventana de etiqueta (PCA, VGS, CGA; omitido en LGA monolítico)
-		var lbl_w: float = LABEL_WIDTH + 0.0012
-		var lbl_h: float = LABEL_HEIGHT + 0.0012
-		var lbl_rw: float = maxf(0.0014, rail_w * 0.80)
-		var lbl_hw: float = lbl_w * 0.5
-		var lbl_hh: float = lbl_h * 0.5
-		var cy: float = LABEL_CENTER_Y
-
-		_append_box_to_st(st, Vector3(-lbl_hw - lbl_rw * 0.5, cy, 0.0), Vector3(lbl_rw, lbl_h + lbl_rw * 2.0, rail_d))
-		_append_box_to_st(st, Vector3(lbl_hw + lbl_rw * 0.5, cy, 0.0), Vector3(lbl_rw, lbl_h + lbl_rw * 2.0, rail_d))
-		_append_box_to_st(st, Vector3(0.0, cy - lbl_hh - lbl_rw * 0.5, 0.0), Vector3(lbl_w, lbl_rw, rail_d))
-		_append_box_to_st(st, Vector3(0.0, cy + lbl_hh + lbl_rw * 0.5, 0.0), Vector3(lbl_w, lbl_rw, rail_d))
+		var lbl_inner_w: float = LABEL_WIDTH + 0.0012
+		var lbl_inner_h: float = LABEL_HEIGHT + 0.0012
+		var lbl_rw: float = maxf(0.0014, rail_w * 0.78)
+		var lbl_inner_r: float = minf(well_r * 0.65, 0.0018)
+		_append_rounded_frame_ring(
+			st,
+			LABEL_CENTER_Y,
+			lbl_inner_w + lbl_rw * 2.0,
+			lbl_inner_h + lbl_rw * 2.0,
+			lbl_inner_r + lbl_rw,
+			lbl_inner_w,
+			lbl_inner_h,
+			lbl_inner_r,
+			rail_d,
+			maxi(3, segs - 1)
+		)
 
 	st.generate_tangents()
 	return st.commit()
+
+
+static func _append_rounded_frame_ring(
+	st: SurfaceTool,
+	center_y: float,
+	outer_w: float,
+	outer_h: float,
+	outer_r: float,
+	inner_w: float,
+	inner_h: float,
+	inner_r: float,
+	depth: float,
+	segs: int
+) -> void:
+	var half_d: float = depth * 0.5
+	var outer_ring: Dictionary = _build_rounded_rect_ring(outer_w, outer_h, outer_r, segs)
+	var inner_ring: Dictionary = _build_rounded_rect_ring(inner_w, inner_h, inner_r, segs)
+
+	var o_pts: PackedVector2Array = outer_ring["points"] as PackedVector2Array
+	var o_nrm: PackedVector2Array = outer_ring["normals"] as PackedVector2Array
+	var o_u: PackedFloat32Array = outer_ring["u"] as PackedFloat32Array
+	var i_pts: PackedVector2Array = inner_ring["points"] as PackedVector2Array
+	var i_nrm: PackedVector2Array = inner_ring["normals"] as PackedVector2Array
+
+	var count: int = o_pts.size()
+	var front_n: Vector3 = Vector3(0.0, 0.0, 1.0)
+	var back_n: Vector3 = Vector3(0.0, 0.0, -1.0)
+
+	for i: int in range(count):
+		var nxt: int = (i + 1) % count
+		var u0: float = o_u[i]
+		var u1: float = 1.0 if nxt == 0 else o_u[nxt]
+
+		var of0: Vector3 = Vector3(o_pts[i].x, o_pts[i].y + center_y, half_d)
+		var of1: Vector3 = Vector3(o_pts[nxt].x, o_pts[nxt].y + center_y, half_d)
+		var ob0: Vector3 = Vector3(o_pts[i].x, o_pts[i].y + center_y, -half_d)
+		var ob1: Vector3 = Vector3(o_pts[nxt].x, o_pts[nxt].y + center_y, -half_d)
+
+		var if0: Vector3 = Vector3(i_pts[i].x, i_pts[i].y + center_y, half_d)
+		var if1: Vector3 = Vector3(i_pts[nxt].x, i_pts[nxt].y + center_y, half_d)
+		var ib0: Vector3 = Vector3(i_pts[i].x, i_pts[i].y + center_y, -half_d)
+		var ib1: Vector3 = Vector3(i_pts[nxt].x, i_pts[nxt].y + center_y, -half_d)
+
+		# Cara frontal del marco (+Z): (if0, of1, of0) y (if0, if1, of1)
+		_emit_vertex(st, if0, front_n, Vector2(u0, 0.0))
+		_emit_vertex(st, of1, front_n, Vector2(u1, 1.0))
+		_emit_vertex(st, of0, front_n, Vector2(u0, 1.0))
+
+		_emit_vertex(st, if0, front_n, Vector2(u0, 0.0))
+		_emit_vertex(st, if1, front_n, Vector2(u1, 0.0))
+		_emit_vertex(st, of1, front_n, Vector2(u1, 1.0))
+
+		# Cara trasera del marco (-Z): (ib0, ob0, ob1) y (ib0, ob1, ib1)
+		_emit_vertex(st, ib0, back_n, Vector2(u0, 0.0))
+		_emit_vertex(st, ob0, back_n, Vector2(u0, 1.0))
+		_emit_vertex(st, ob1, back_n, Vector2(u1, 1.0))
+
+		_emit_vertex(st, ib0, back_n, Vector2(u0, 0.0))
+		_emit_vertex(st, ob1, back_n, Vector2(u1, 1.0))
+		_emit_vertex(st, ib1, back_n, Vector2(u1, 0.0))
+
+		# Pared exterior mirando hacia afuera
+		var on0: Vector3 = Vector3(o_nrm[i].x, o_nrm[i].y, 0.0).normalized()
+		var on1: Vector3 = Vector3(o_nrm[nxt].x, o_nrm[nxt].y, 0.0).normalized()
+		_emit_quad_strip(st, of0, of1, ob0, ob1, on0, on1, Vector2(u0, 0.0), Vector2(u1, 0.0), Vector2(u0, 1.0), Vector2(u1, 1.0))
+
+		# Pared interior mirando hacia el hueco de la carta/etiqueta
+		var in0: Vector3 = Vector3(-i_nrm[i].x, -i_nrm[i].y, 0.0).normalized()
+		var in1: Vector3 = Vector3(-i_nrm[nxt].x, -i_nrm[nxt].y, 0.0).normalized()
+		_emit_quad_strip(st, if1, if0, ib1, ib0, in1, in0, Vector2(u1, 0.0), Vector2(u0, 0.0), Vector2(u1, 1.0), Vector2(u0, 1.0))
+
+
+static func _append_corner_prism_to_st(
+	st: SurfaceTool,
+	p0: Vector2,
+	p1: Vector2,
+	p2: Vector2,
+	depth: float
+) -> void:
+	var a: Vector2 = p0
+	var b: Vector2 = p1
+	var c: Vector2 = p2
+	# Asegurar orden antihorario (CCW) en 2D para que todas las caras queden hacia afuera
+	if (b - a).cross(c - a) < 0.0:
+		var tmp: Vector2 = b
+		b = c
+		c = tmp
+
+	var hz: float = depth * 0.5
+	var af: Vector3 = Vector3(a.x, a.y, hz)
+	var bf: Vector3 = Vector3(b.x, b.y, hz)
+	var cf: Vector3 = Vector3(c.x, c.y, hz)
+	var ab: Vector3 = Vector3(a.x, a.y, -hz)
+	var bb: Vector3 = Vector3(b.x, b.y, -hz)
+	var cb: Vector3 = Vector3(c.x, c.y, -hz)
+
+	# Tapa frontal (+Z): (a, c, b)
+	_emit_vertex(st, af, Vector3(0.0, 0.0, 1.0), Vector2(0.0, 0.0))
+	_emit_vertex(st, cf, Vector3(0.0, 0.0, 1.0), Vector2(1.0, 0.0))
+	_emit_vertex(st, bf, Vector3(0.0, 0.0, 1.0), Vector2(0.0, 1.0))
+
+	# Tapa trasera (-Z): (a, b, c)
+	_emit_vertex(st, ab, Vector3(0.0, 0.0, -1.0), Vector2(0.0, 0.0))
+	_emit_vertex(st, bb, Vector3(0.0, 0.0, -1.0), Vector2(0.0, 1.0))
+	_emit_vertex(st, cb, Vector3(0.0, 0.0, -1.0), Vector2(1.0, 0.0))
+
+	var edges_f: Array[Array] = [
+		[af, bf, ab, bb, b - a],
+		[bf, cf, bb, cb, c - b],
+		[cf, af, cb, ab, a - c],
+	]
+	for e_item: Array in edges_f:
+		var f0: Vector3 = e_item[0] as Vector3
+		var f1: Vector3 = e_item[1] as Vector3
+		var b0: Vector3 = e_item[2] as Vector3
+		var b1: Vector3 = e_item[3] as Vector3
+		var d2: Vector2 = e_item[4] as Vector2
+		var out_2d: Vector2 = Vector2(d2.y, -d2.x).normalized()
+		var wn: Vector3 = Vector3(out_2d.x, out_2d.y, 0.0)
+		_emit_quad_strip(st, f0, f1, b0, b1, wn, wn, Vector2(0.0, 0.0), Vector2(1.0, 0.0), Vector2(0.0, 1.0), Vector2(1.0, 1.0))
 
 
 static func _build_rounded_rect_ring(w: float, h: float, r: float, segs: int) -> Dictionary:
@@ -389,53 +516,6 @@ static func _build_rounded_rect_ring(w: float, h: float, r: float, segs: int) ->
 		"normals": nrms,
 		"u": u_coords,
 	}
-
-
-static func _append_box_to_st(st: SurfaceTool, center: Vector3, sz: Vector3) -> void:
-	var hx: float = sz.x * 0.5
-	var hy: float = sz.y * 0.5
-	var hz: float = sz.z * 0.5
-
-	var p000: Vector3 = center + Vector3(-hx, -hy, -hz)
-	var p100: Vector3 = center + Vector3(hx, -hy, -hz)
-	var p110: Vector3 = center + Vector3(hx, hy, -hz)
-	var p010: Vector3 = center + Vector3(-hx, hy, -hz)
-
-	var p001: Vector3 = center + Vector3(-hx, -hy, hz)
-	var p101: Vector3 = center + Vector3(hx, -hy, hz)
-	var p111: Vector3 = center + Vector3(hx, hy, hz)
-	var p011: Vector3 = center + Vector3(-hx, hy, hz)
-
-	# Frente (+Z) — CW visto desde +Z: (TL, TR, BR, BL)
-	_emit_flat_quad(st, p011, p111, p101, p001, Vector3(0.0, 0.0, 1.0))
-	# Atrás (-Z) — CW visto desde -Z
-	_emit_flat_quad(st, p110, p010, p000, p100, Vector3(0.0, 0.0, -1.0))
-	# Derecha (+X)
-	_emit_flat_quad(st, p111, p110, p100, p101, Vector3(1.0, 0.0, 0.0))
-	# Izquierda (-X)
-	_emit_flat_quad(st, p010, p011, p001, p000, Vector3(-1.0, 0.0, 0.0))
-	# Arriba (+Y)
-	_emit_flat_quad(st, p010, p110, p111, p011, Vector3(0.0, 1.0, 0.0))
-	# Abajo (-Y)
-	_emit_flat_quad(st, p001, p101, p100, p000, Vector3(0.0, -1.0, 0.0))
-
-
-static func _emit_flat_quad(
-	st: SurfaceTool,
-	tl: Vector3,
-	tr: Vector3,
-	br: Vector3,
-	bl: Vector3,
-	n: Vector3
-) -> void:
-	# En Godot 4, (tl, tr, br) y (tl, br, bl) cuando tl->tr->br es CW visto desde +n produce normal +n
-	_emit_vertex(st, tl, n, Vector2(0.0, 0.0))
-	_emit_vertex(st, tr, n, Vector2(1.0, 0.0))
-	_emit_vertex(st, br, n, Vector2(1.0, 1.0))
-
-	_emit_vertex(st, tl, n, Vector2(0.0, 0.0))
-	_emit_vertex(st, br, n, Vector2(1.0, 1.0))
-	_emit_vertex(st, bl, n, Vector2(0.0, 1.0))
 
 
 static func _emit_quad_strip(

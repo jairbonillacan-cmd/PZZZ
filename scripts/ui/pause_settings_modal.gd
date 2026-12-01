@@ -84,7 +84,7 @@ func _build_ui() -> void:
 	panel.add_child(vbox)
 
 	var title: Label = Label.new()
-	title.text = "PAUSA Y AJUSTES — AETHERKIN TCG"
+	title.text = "PAUSA Y AJUSTES — DEKIMON TCG"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 20)
 	title.add_theme_color_override("font_color", Color("#FDE047"))

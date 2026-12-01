@@ -690,7 +690,7 @@ func _test_polish_fps_lighting_and_performance() -> void:
 	var icon_path: String = str(ProjectSettings.get_setting("application/config/icon", ""))
 	_assert_true(
 		not show_splash and icon_path == "res://assets/branding/app_icon.svg" and FileAccess.file_exists(icon_path),
-		"Logo de Godot desactivado e icono propio Aetherkin SVG presente",
+		"Logo de Godot desactivado e icono propio Dekimon SVG presente",
 		"show_splash=%s icon=%s" % [str(show_splash), icon_path]
 	)
 

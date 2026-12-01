@@ -126,7 +126,7 @@ func _build_east_bookshelf() -> void:
 		_add_box("BinderA_%d" % b_i, Vector3(0.26, 0.32, 0.062), Vector3(-0.02, 1.06, z_off), b_mat, shelf_body)
 		_add_box("BinderB_%d" % b_i, Vector3(0.26, 0.32, 0.062), Vector3(-0.02, 1.48, 0.08 + float(b_i) * 0.082), b_mat, shelf_body)
 
-	# Cajas selladas Aetherkin en repisa inferior y media
+	# Cajas selladas Dekimon en repisa inferior y media
 	var box_indigo: StandardMaterial3D = _get_mat("sealed_indigo", Color("#252B69"), 0.42, 0.15)
 	var box_gold: StandardMaterial3D = _get_mat("sealed_gold", Color("#D4A34A"), 0.34, 0.55)
 	for s_i: int in range(3):

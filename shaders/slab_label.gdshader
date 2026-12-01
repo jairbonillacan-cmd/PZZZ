@@ -58,28 +58,35 @@ void fragment() {
 	vec3 b_vs = normalize(v_binormal_vs);
 
 	if (label_mode == 3) {
-		// LGA (estilo TAG): grabado láser blanco esmerilado con micro-sombra proyectada hacia el acrílico trasero
+		// LGA (estilo TAG): grabado láser blanco esmerilado con borde refractivo oscuro y micro-sombra de paralaje
 		vec3 v_vs = normalize(VIEW);
 		vec2 parallax_offset = vec2(dot(v_vs, t_vs), -dot(v_vs, b_vs)) * laser_parallax;
-		vec2 shadow_uv = clamp(UV + parallax_offset + vec2(0.0016, 0.0044), vec2(0.001), vec2(0.999));
+		vec2 shadow_uv = clamp(UV + parallax_offset + vec2(0.0018, 0.0046), vec2(0.001), vec2(0.999));
 		float shadow_alpha = texture(albedo_tex, shadow_uv).a;
 
+		// Borde refractivo interno del surco láser (4 muestras cruzadas) para máxima legibilidad sobre cualquier fondo
+		float r_l = texture(albedo_tex, clamp(UV + vec2(-0.0016, 0.0), vec2(0.001), vec2(0.999))).a;
+		float r_r = texture(albedo_tex, clamp(UV + vec2(0.0016, 0.0), vec2(0.001), vec2(0.999))).a;
+		float r_u = texture(albedo_tex, clamp(UV + vec2(0.0, -0.0048), vec2(0.001), vec2(0.999))).a;
+		float r_d = texture(albedo_tex, clamp(UV + vec2(0.0, 0.0048), vec2(0.001), vec2(0.999))).a;
+		float rim_alpha = max(max(r_l, r_r), max(r_u, r_d));
+
 		float etch = tex.a;
-		float shadow_only = shadow_alpha * (1.0 - etch) * 0.52;
-		float out_alpha = clamp(etch + shadow_only, 0.0, 1.0);
+		float rim_or_shadow = max(rim_alpha * 0.46, shadow_alpha * 0.56) * (1.0 - etch);
+		float out_alpha = clamp(etch + rim_or_shadow, 0.0, 1.0);
 
 		if (out_alpha < 0.025) {
 			discard;
 		}
 
 		float frost_grain = value_noise(UV * vec2(840.0, 250.0));
-		vec3 etch_col = mix(tex.rgb, vec3(0.98, 0.995, 1.0), 0.16) * (0.93 + 0.14 * frost_grain);
-		vec3 shadow_col = vec3(0.03, 0.06, 0.11);
+		vec3 etch_col = mix(tex.rgb, vec3(0.98, 0.995, 1.0), 0.18) * (0.93 + 0.14 * frost_grain);
+		vec3 shadow_col = vec3(0.04, 0.08, 0.14);
 		float etch_mix = clamp(etch / max(out_alpha, 0.001), 0.0, 1.0);
 
 		ALBEDO = mix(shadow_col, etch_col, etch_mix);
 		ALPHA = out_alpha;
-		ROUGHNESS = mix(0.70, 0.30 + frost_grain * 0.12, etch_mix);
+		ROUGHNESS = mix(0.72, 0.28 + frost_grain * 0.12, etch_mix);
 		METALLIC = 0.04 * etch_mix;
 
 		// Micro-relieve granulado del grabado láser sobre el acrílico

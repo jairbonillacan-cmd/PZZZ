@@ -43,7 +43,7 @@ func get_stand_transform(slot_idx: int, is_slabbed: bool) -> Transform3D:
 	var idx: int = clampi(slot_idx, 0, SLOT_WORLD_POS.size() - 1)
 	var pos: Vector3 = SLOT_WORLD_POS[idx]
 	if is_slabbed:
-		pos.y += 0.004
+		pos.y += 0.008
 	return Transform3D(Basis.from_euler(STAND_EULER), pos)
 
 
