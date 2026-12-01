@@ -1,0 +1,123 @@
+{
+  "schema_version": "1.0.0",
+  "phase": 4,
+  "domain": "creature_archetype_map_and_set01_design_for_dekimon",
+  "ip": {
+    "franchise_name": "Dekimon",
+    "purpose": "Estructural de referencia: datos para que un generador (Gemini) produzca criaturas y nombres 100% originales a partir de arquetipos, roles y proporciones",
+    "naming_guidelines": {
+      "safe": "Generar desde el arquetipo (tema + tipo elemental + estructura evolutiva) con raices tematicas propias y sufijos propios de la marca",
+      "avoid": "Puns directos sobre nombres de especies existentes y uso del sufijo '-mon' por criatura (patron marcado de la competencia y de otras franquicias); reservar '-mon' solo para el nombre de marca si el usuario acepta posicionamiento parodia",
+      "suffix_options_for_dekimon": ["-eko", "-aru", "-za", "-ling", "-or", "-ux", "-ade"],
+      "phonetic_rules": "2-4 silabas; consonante inicial fuerte; raiz tematica (animal/elemento) + sufijo de marca; evitar nombres mayores a 5 silabas"
+    }
+  },
+  "creature_archetypes": [
+    { "id": "starter_trio", "label": "Trio Inicial de 3 fases", "description": "3 lineas paralelas de 3 etapas (uno por tipo-elemento tematico: hierba/agua/fuego en el molde), mascotas de la generacion", "typical_types": ["grass", "water", "fire"], "evolution_structure": "3 etapas", "catalog_count": { "min": 27, "max": 27, "unit": "lineas" }, "collector_popularity": 5, "why_collected": "Nostalgia de primera eleccion; demanda de merch constante" },
+    { "id": "brand_mascot", "label": "Mascota Electrica Iconica", "description": "1 criatura pequena, carismatica, tipo electrico, que NO evoluciona o evoluciona poco; cara de la franquicia", "typical_types": ["lightning"], "evolution_structure": "1-2 etapas", "catalog_count": { "min": 1, "max": 1, "unit": "lineas" }, "collector_popularity": 5, "why_collected": "Es la marca; cualquier carta/promo de ella vende" },
+    { "id": "route_bird", "label": "Ave Inicial de Ruta", "description": "Linea voladora de 2-3 etapas que aparece en las primeras rutas", "typical_types": ["colorless", "normal"], "evolution_structure": "2-3 etapas", "catalog_count": { "min": 9, "max": 9, "unit": "lineas" }, "collector_popularity": 2, "why_collected": "Nostalgia suave; poca demanda salvo alt-art" },
+    { "id": "route_rodent", "label": "Roedor/Mamifero Inicial", "description": "Linea pequena comun de 2 etapas, a veces electrica", "typical_types": ["lightning", "colorless"], "evolution_structure": "2 etapas", "catalog_count": { "min": 12, "max": 15, "unit": "lineas" }, "collector_popularity": 2, "why_collected": "Relleno carismatico; shiniets buscados" },
+    { "id": "route_bug", "label": "Insecto Inicial (larva-pupa-adulto)", "description": "Linea de 3 etapas rapidas con etapa pupa intermedia", "typical_types": ["grass"], "evolution_structure": "3 etapas", "catalog_count": { "min": 12, "max": 16, "unit": "lineas" }, "collector_popularity": 1, "why_collected": "Completismo de dex; casi nulo en mercado" },
+    { "id": "pseudo_legendary", "label": "Pseudo-Legendaria Dragonica de 3 fases", "description": "Linea de 3 etapas con stats elite finales, usualmente dragon (o metálico/dragón)", "typical_types": ["dragon", "metal", "darkness"], "evolution_structure": "3 etapas", "catalog_count": { "min": 15, "max": 20, "unit": "lineas" }, "collector_popularity": 4, "why_collected": "Poder + diseno imponente; chases competitivos" },
+    { "id": "fossil_line", "label": "Fosiles", "description": "Lineas resucitadas de un relicto; en eras modernas, fusiones o paralelos temporales", "typical_types": ["fighting", "rock_theme", "water"], "evolution_structure": "2 etapas + activador fósil", "catalog_count": { "min": 15, "max": 20, "unit": "lineas" }, "collector_popularity": 3, "why_collected": "Estetica unica + lore de museo" },
+    { "id": "branch_hub", "label": "Evolucion Ramificada tipo Hub", "description": "1 nucleo adorable que evoluciona a N variantes segun tipo (la icónica tiene 8 ramas)", "typical_types": ["colorless", "all"], "evolution_structure": "1 nucleo + 3-8 ramas", "catalog_count": { "min": 5, "max": 6, "unit": "nucleos" }, "collector_popularity": 5, "why_collected": "Coleccionismo de 'sets dentro del set'; cada rama es una sub-meta" },
+    { "id": "cover_legendary_duo", "label": "Legendarios de Portada (duo)", "description": "2 mascotas de version en guerra/ equilibrio; arte de caja", "typical_types": ["varia por generacion"], "evolution_structure": "sin evolucion (1 etapa)", "catalog_count": { "min": 18, "max": 18, "unit": "especies" }, "collector_popularity": 5, "why_collected": "Chase absoluto del año; portadas de producto" },
+    { "id": "legendary_trio", "label": "Trio Legendario", "description": "3 miembros tematicos (elementos, climas, dimensiones...)", "typical_types": ["varia"], "evolution_structure": "sin evolucion", "catalog_count": { "min": 9, "max": 12, "unit": "trios" }, "collector_popularity": 4, "why_collected": "Completismo del trio; lore profundo" },
+    { "id": "mythical_cute", "label": "Miticos Adorables", "description": "1-2 por generacion, distribucion via evento/producto especial", "typical_types": ["psychic", "fairy_theme"], "evolution_structure": "sin evolucion", "catalog_count": { "min": 20, "max": 24, "unit": "especies" }, "collector_popularity": 4, "why_collected": "Escasez por distribucion limitada; hype de promos" },
+    { "id": "baby_line", "label": "Bebeis (pre-evoluciones retroactivas)", "description": "Pre-evoluciones adorable añadidas despues a lineas existentes", "typical_types": ["varia"], "evolution_structure": "bebe -> base", "catalog_count": { "min": 25, "max": 30, "unit": "especies" }, "collector_popularity": 2, "why_collected": "Monería; sets de bebes historicos" },
+    { "id": "regional_variant", "label": "Formas Regionales", "description": "Variantes de tipo/apariencia de especies ya existentes en una region", "typical_types": ["varia"], "evolution_structure": "espejo de su linea", "catalog_count": { "min": 70, "max": 90, "unit": "especies" }, "collector_popularity": 3, "why_collected": "Rediseños de favoritos; nostalgia remixada" },
+    { "id": "paradox_ultra", "label": "Ultraentes / Paradoja (otra dimension/tiempo)", "description": "Criaturas de otra dimension (ultraentes) o versiones pasado/futuro maquina-organicas (paradoja)", "typical_types": ["dragon", "psychic", "metal", "fighting"], "evolution_structure": "sin evolucion o 2 etapas", "catalog_count": { "min": 20, "max": 30, "unit": "especies" }, "collector_popularity": 4, "why_collected": "Estetica extremas (organica vs robotica); competitivo" },
+    { "id": "villain_team_mascot", "label": "Mascota de Equipo Villano", "description": "Criaturas emblema de equipos antagonistas (veneno/oscuro/maquina)", "typical_types": ["darkness", "poison_theme"], "evolution_structure": "1-2 etapas", "catalog_count": { "min": 10, "max": 16, "unit": "especies" }, "collector_popularity": 2, "why_collected": "Fandom del equipo; variantes 'de equipo' coleccionables" },
+    { "id": "humanoid_popular", "label": "Humanoides Populares", "description": "Disenos humanoides magnetico-habladores (psiquico/hada/lucha) con fandom de personaje", "typical_types": ["psychic", "fighting", "fairy_theme"], "evolution_structure": "1-3 etapas", "catalog_count": { "min": 40, "max": 60, "unit": "especies" }, "collector_popularity": 4, "why_collected": "Cosplay/art/fandom; alt-arts de personaje venden mas caro" },
+    { "id": "cosmic_guardians", "label": "Guardianes Menores / Cosmicos", "description": "Legendarios menores: guardianes de lagos/islas, regis, deidades menores", "typical_types": ["psychic", "water", "metal"], "evolution_structure": "sin evolucion", "catalog_count": { "min": 30, "max": 40, "unit": "especies" }, "collector_popularity": 3, "why_collected": "Lore y completismo legendario" },
+    { "id": "route_filler", "label": "Relleno de Ruta (wildlife generico)", "description": "Lineas de 1-2 etapas que llenan la fauna de la region; animal+elemento directo", "typical_types": ["todos"], "evolution_structure": "1-2 etapas", "catalog_count": { "min": 250, "max": 350, "unit": "especies" }, "collector_popularity": 1, "why_collected": "Solo completismo dex; commons de sobres" }
+  ],
+  "set01_demo_45_creatures": {
+    "target_total": 45,
+    "by_archetype": [
+      { "archetype_id": "starter_trio", "cards": 9, "note": "3 lineas completas de 3 etapas" },
+      { "archetype_id": "brand_mascot", "cards": 2, "note": "mascota + 1 variante variocolor" },
+      { "archetype_id": "route_bird", "cards": 3, "note": "linea de 3 etapas" },
+      { "archetype_id": "route_rodent", "cards": 2, "note": "linea de 2 etapas" },
+      { "archetype_id": "route_bug", "cards": 3, "note": "linea de 3 etapas (larva-pupa-adulto)" },
+      { "archetype_id": "pseudo_legendary", "cards": 2, "note": "base + etapa media (teaser)" },
+      { "archetype_id": "fossil_line", "cards": 2, "note": "1 linea completa de 2 etapas" },
+      { "archetype_id": "branch_hub", "cards": 4, "note": "nucleo + 3 ramas" },
+      { "archetype_id": "cover_legendary_duo", "cards": 2 },
+      { "archetype_id": "mythical_cute", "cards": 1 },
+      { "archetype_id": "regional_variant", "cards": 2, "note": "variantes de 2 favoritos demo" },
+      { "archetype_id": "route_filler", "cards": 13, "note": "fauna variada de 1-2 etapas cubriendo tipos" }
+    ],
+    "by_elemental_type": { "water": 7, "grass": 6, "fire": 5, "colorless": 5, "lightning": 4, "psychic": 4, "fighting": 4, "darkness": 4, "metal": 3, "dragon": 3 },
+    "validation": { "archetype_sum": 45, "type_sum": 45 }
+  },
+  "set01_full_150_cards": {
+    "target_total": 150,
+    "numbered_base": 135,
+    "secret_rares": 15,
+    "numbered_breakdown": {
+      "creatures": 95,
+      "trainers": 37,
+      "special_energy": 3
+    },
+    "creatures_95_by_archetype": [
+      { "archetype_id": "starter_trio", "cards": 9 },
+      { "archetype_id": "brand_mascot", "cards": 3 },
+      { "archetype_id": "route_bird", "cards": 3 },
+      { "archetype_id": "route_rodent", "cards": 3 },
+      { "archetype_id": "route_bug", "cards": 4 },
+      { "archetype_id": "pseudo_legendary", "cards": 6, "note": "2 lineas completas" },
+      { "archetype_id": "fossil_line", "cards": 5 },
+      { "archetype_id": "branch_hub", "cards": 6, "note": "nucleo + 5 ramas" },
+      { "archetype_id": "cover_legendary_duo", "cards": 2 },
+      { "archetype_id": "legendary_trio", "cards": 3 },
+      { "archetype_id": "mythical_cute", "cards": 2 },
+      { "archetype_id": "baby_line", "cards": 2 },
+      { "archetype_id": "regional_variant", "cards": 6 },
+      { "archetype_id": "paradox_ultra", "cards": 6 },
+      { "archetype_id": "villain_team_mascot", "cards": 3 },
+      { "archetype_id": "humanoid_popular", "cards": 5 },
+      { "archetype_id": "cosmic_guardians", "cards": 3 },
+      { "archetype_id": "route_filler", "cards": 26 }
+    ],
+    "trainers_37_breakdown": { "item": 16, "ace_spec_item": 1, "supporter": 11, "tool": 6, "stadium": 4, "note": "el ACE SPEC cuenta dentro de los 16 objetos" },
+    "creature_cards_by_elemental_type": { "water": 15, "grass": 13, "fire": 10, "lightning": 9, "psychic": 9, "fighting": 9, "colorless": 11, "darkness": 8, "metal": 6, "dragon": 5 },
+    "rarity_distribution_150": {
+      "common": 40,
+      "uncommon": 32,
+      "rare": 20,
+      "double_rare": 25,
+      "ultra_rare": 18,
+      "illustration_rare": 8,
+      "special_illustration_rare": 4,
+      "hyper_rare": 2,
+      "ace_spec": 1,
+      "secret_cards": { "count": 15, "composition": "8 IR + 4 SAR + 2 HR + 1 ACE SPEC", "numbering": "136-150" }
+    },
+    "validation": { "creature_sum": 95, "trainer_sum": 37, "energy_sum": 3, "base_sum": 135, "total_sum": 150, "rarity_sum": 150 }
+  },
+  "dekimon_mechanic_naming_suggestions": [
+    { "reference_role": "2-prize special (ex)", "suggested_names": ["Dekimon X", "Dekimon Omega"], "prizes": 2 },
+    { "reference_role": "3-prize top tier (Mega ex)", "suggested_names": ["Dekimon X ULTRA", "Deka-Omega"], "prizes": 3 },
+    { "reference_role": "1-per-deck powerful item (ACE SPEC)", "suggested_names": ["RELIC SPEC", "ARCA SPEC"] },
+    { "reference_role": "shiny pattern (Master Ball)", "suggested_names": ["Orbe Patrn Deki", "Patrn Captura Suprema"] }
+  ],
+  "db_schema_sqlite": {
+    "tables": ["eras", "sets", "sealed_products", "rarities", "finishes", "creature_archetypes", "elemental_types", "cards", "card_archetypes"],
+    "ddl_file": "Ver research/tcg/04-arquetipos-dekimon-set01.md (bloque SQL completo)",
+    "key_relations": {
+      "sets.era_id": "eras.id",
+      "sealed_products.set_id": "sets.id",
+      "cards.set_id": "sets.id",
+      "cards.rarity_id": "rarities.id",
+      "cards.finish_id": "finishes.id",
+      "cards.archetype_id": "creature_archetypes.id",
+      "cards.evolves_from_card_id": "cards.id",
+      "card_archetypes": "m:n opcional entre cards y creature_archetypes"
+    }
+  },
+  "sources": [
+    "Sintesis estructural propia basada en el catalogo historico (~1,025 especies en 9 generaciones hasta 2025): 151, 100, 135, 107, 156, 72, 88, 89, ~127 por generacion",
+    "research/tcg/01..03 (fases previas)"
+  ]
+}
