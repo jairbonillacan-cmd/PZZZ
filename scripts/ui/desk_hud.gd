@@ -309,12 +309,47 @@ func _on_grading_report_ready(report: Dictionary) -> void:
 
 	_report_title_label.text = "REPORTE OFICIAL %s — %s" % [co_code, co_name.to_upper()]
 	_report_badge_label.text = "%s  •  Cert #%s" % [label, cert]
-	_report_subgrades_label.text = "Centrado: %.1f  |  Esquinas: %.1f\nBordes: %.1f    |  Superficie: %.1f" % [
-		float(subs.get("centering", 10.0)),
-		float(subs.get("corners", 10.0)),
-		float(subs.get("edges", 10.0)),
-		float(subs.get("surface", 10.0)),
-	]
+
+	var sub_c: float = float(subs.get("centering", 10.0))
+	var sub_cr: float = float(subs.get("corners", 10.0))
+	var sub_ed: float = float(subs.get("edges", 10.0))
+	var sub_sf: float = float(subs.get("surface", 10.0))
+
+	match co_code:
+		"VGS":
+			_report_subgrades_label.text = "Sub-notas Oficiales VGS:\nCentrado: %s  |  Esquinas: %s\nBordes: %s    |  Superficie: %s" % [
+				_fmt_grade_num(sub_c),
+				_fmt_grade_num(sub_cr),
+				_fmt_grade_num(sub_ed),
+				_fmt_grade_num(sub_sf),
+			]
+		"LGA":
+			var s1000: int = int(report.get("score_1000", 0))
+			_report_subgrades_label.text = "Ranking Algorítmico DIG: %d / 1000 pts\nCTR %d • CRN %d • EDG %d • SRF %d" % [
+				s1000,
+				roundi(sub_c * 100.0),
+				roundi(sub_cr * 100.0),
+				roundi(sub_ed * 100.0),
+				roundi(sub_sf * 100.0),
+			]
+		"CGA":
+			var cga_head: String = "Escala moderna CGA (medias notas, sin sub-notas impresas)"
+			if bool(report.get("is_error_certified", false)):
+				cga_head = "CGA Especialista en Errores: %s" % str(report.get("misprint_tag", "ERROR"))
+			_report_subgrades_label.text = "%s\nDiagnóstico interno — CTR %.1f | CRN %.1f | EDG %.1f | SRF %.1f" % [
+				cga_head,
+				sub_c,
+				sub_cr,
+				sub_ed,
+				sub_sf,
+			]
+		_:
+			_report_subgrades_label.text = "Escala entera PCA (sin sub-notas impresas • Eye Appeal)\nDiagnóstico interno — CTR %.1f | CRN %.1f | EDG %.1f | SRF %.1f" % [
+				sub_c,
+				sub_cr,
+				sub_ed,
+				sub_sf,
+			]
 
 	var factor_lines: String = "Factor: %s" % factor
 	var raw_forensic: Variant = report.get("forensic_findings", [])
@@ -331,6 +366,12 @@ func _on_grading_report_ready(report: Dictionary) -> void:
 
 func _on_grading_report_closed() -> void:
 	_report_panel.visible = false
+
+
+func _fmt_grade_num(val: float) -> String:
+	if is_equal_approx(val, roundf(val)):
+		return str(int(roundf(val)))
+	return "%.1f" % val
 
 
 func _on_btn_open_pack_pressed() -> void:

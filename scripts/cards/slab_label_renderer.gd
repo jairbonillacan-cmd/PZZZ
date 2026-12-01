@@ -895,10 +895,10 @@ class SlabLabelCanvas extends Control:
 		draw_line(Vector2(lx, 214.0), Vector2(lx + lw, 214.0), etch_hair, 1.8)
 
 		var cond: CardCondition = _inst.condition
-		var cx_p: int = roundi(cond.centering_x * 100.0) if cond != null else 50
-		var cy_p: int = roundi(cond.centering_y * 100.0) if cond != null else 50
+		var cf_p: int = roundi(cond.worst_centering_ratio() * 100.0) if cond != null else 50
+		var cb_p: int = roundi(cond.worst_back_centering_ratio() * 100.0) if cond != null else 50
 		_draw_bold_text(font, Vector2(lx, 232.0), "CERT  # %s" % _inst.cert_number, 26, etch_bright, HORIZONTAL_ALIGNMENT_LEFT, lw, 2)
-		_draw_bold_text(font, Vector2(lx, 274.0), "CENTERING  H %d/%d  •  V %d/%d" % [cx_p, 100 - cx_p, cy_p, 100 - cy_p], 21, etch_mid, HORIZONTAL_ALIGNMENT_LEFT, lw, 1)
+		_draw_bold_text(font, Vector2(lx, 274.0), "CTR  F %d/%d  •  B %d/%d" % [cf_p, 100 - cf_p, cb_p, 100 - cb_p], 21, etch_mid, HORIZONTAL_ALIGNMENT_LEFT, lw, 1)
 		_draw_bold_text(font, Vector2(lx, 312.0), "LASER OPTICAL IMAGING  //  RANKED", 18, etch_hair, HORIZONTAL_ALIGNMENT_LEFT, lw, 1)
 
 		# Línea vertical fina + Código QR grabado al láser
@@ -915,7 +915,8 @@ class SlabLabelCanvas extends Control:
 
 		var rx: float = 940.0
 		var rw: float = 304.0
-		var tier_lbl: String = "PRISTINE 10" if _inst.is_pristine else ("GEM MINT 10" if _inst.psa_grade >= 10 else ("MINT 9" if _inst.psa_grade == 9 else "GRADE %d" % _inst.psa_grade))
+		var lga_score_f: float = _inst.grade_score if _inst.grade_score > 0.0 else float(_inst.psa_grade)
+		var tier_lbl: String = "PRISTINE 10" if _inst.is_pristine else ("GEM MINT 10" if lga_score_f >= 9.99 else ("MINT 9" if lga_score_f >= 8.99 else "%s %s" % [_extract_vgs_descriptor(lga_score_f), _fmt_sub(lga_score_f)]))
 		var tier_sz: int = _fit_font_size(font, tier_lbl, rw - 8.0, 34, 22)
 		_draw_bold_text(font, Vector2(rx, 44.0), tier_lbl, tier_sz, etch_bright, HORIZONTAL_ALIGNMENT_CENTER, rw, 3)
 		draw_line(Vector2(rx + 18.0, 96.0), Vector2(rx + rw - 18.0, 96.0), etch_hair, 2.0)

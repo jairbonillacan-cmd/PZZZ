@@ -1,10 +1,14 @@
 class_name GradingService
 extends RefCounted
-## Motor determinista de evaluación multi-certificadora (PCA, VGS, CGA, LGA) basado en 4 pilares físicos.
+## Motor determinista de evaluación multi-certificadora fiel a criterios reales:
+## - PCA (estándar entero 1-10, eye appeal, frente 55/45 y reverso 75/25, estricto en esquinas)
+## - VGS (4 sub-notas en pasos 0.5, reverso estricto 55/45, escalera +0.5 y ancla doble)
+## - CGA (escala moderna con medias notas 9.5 + Pristine 10, tolerancia micro-esquinas, especialista en Misprints)
+## - LGA (algoritmo óptico 1000 pts DIG, corte matemático 55.0%, auditoría individual de 4 esquinas y rayones en mm)
 
 
 static func evaluate_condition(condition: CardCondition, config: Dictionary) -> Dictionary:
-	var scale_type: String = str(config.get("scale_type", "integer_10"))
+	var scale_type: String = str(config.get("scale_type", "psa_standard"))
 	match scale_type:
 		"bgs_subgrades":
 			return _evaluate_vgs(condition, config)
@@ -48,7 +52,7 @@ static func estimate_value_usd(card: CardInstance, definition: CardDefinition, c
 
 	var raw_mults: Variant = config.get("grade_multipliers", {})
 	var mults: Dictionary = raw_mults if raw_mults is Dictionary else {}
-	var scale_type: String = str(config.get("scale_type", "integer_10"))
+	var scale_type: String = str(config.get("scale_type", "psa_standard"))
 
 	if card.is_graded and (card.psa_grade > 0 or card.grade_score > 0.0):
 		var mult: float = 1.0
@@ -56,7 +60,8 @@ static func estimate_value_usd(card: CardInstance, definition: CardDefinition, c
 			mult = float(config.get("black_label_multiplier", 12.0))
 		elif card.is_error_certified:
 			var err_base: float = float(config.get("error_bonus_multiplier", 3.1))
-			var cond_factor: float = clampf(float(card.psa_grade) / 9.0, 0.72, 1.15)
+			var score_basis: float = card.grade_score if card.grade_score > 0.0 else float(card.psa_grade)
+			var cond_factor: float = clampf(score_basis / 9.0, 0.72, 1.15)
 			mult = err_base * cond_factor
 		elif scale_type == "tag_1000" and card.score_1000 >= 950:
 			if card.score_1000 >= 990:
@@ -83,55 +88,117 @@ static func estimate_value_usd(card: CardInstance, definition: CardDefinition, c
 	return snappedf(base_price * raw_mult, 0.01)
 
 
+# =============================================================================
+# 1. PCA — Criterio real PSA (enteros 1-10, eye appeal, frente 55/45, reverso 75/25)
+# =============================================================================
+
 static func _evaluate_pca(condition: CardCondition, config: Dictionary) -> Dictionary:
 	var company_code: String = str(config.get("company_code", "PCA"))
-	var worst_center: float = condition.worst_centering_ratio()
-	var centering_sub: float = _score_centering(worst_center)
-	var corners_sub: float = clampf(10.0 - condition.corner_wear * 11.0, 1.0, 10.0)
-	var edges_sub: float = clampf(10.0 - condition.edge_wear * 11.0, 1.0, 10.0)
+	var raw_strict: Variant = config.get("strictness", {})
+	var strict: Dictionary = raw_strict if raw_strict is Dictionary else {}
+	var raw_gem: Variant = config.get("gem_mint_10_requirements", {})
+	var gem_req: Dictionary = raw_gem if raw_gem is Dictionary else {}
 
-	var scratch_stats: Dictionary = _eval_scratches(condition)
+	var worst_front: float = condition.worst_centering_ratio()
+	var worst_back: float = condition.worst_back_centering_ratio()
+	var max_single_corner: float = condition.max_single_corner_wear()
+
+	var corner_w_single: float = float(strict.get("single_corner_weight", 0.55))
+	var corner_slope: float = float(strict.get("corner_wear_slope", 12.2))
+	var edge_slope: float = float(strict.get("edge_wear_slope", 11.5))
+	var surface_slope: float = float(strict.get("surface_wear_slope", 10.0))
+	var art_focus_mult: float = float(strict.get("art_scratch_focus_mult", 1.20))
+	var misprint_pen_cfg: float = float(strict.get("misprint_penalty", 2.2))
+
+	var centering_front_sub: float = _score_centering(worst_front)
+	var centering_back_sub: float = _score_lenient_back_centering(worst_back)
+	var centering_sub: float = minf(centering_front_sub, centering_back_sub)
+
+	var eff_corner: float = condition.corner_wear * (1.0 - corner_w_single) + max_single_corner * corner_w_single
+	var corners_sub: float = clampf(10.0 - eff_corner * corner_slope, 1.0, 10.0)
+	var edges_sub: float = clampf(10.0 - condition.edge_wear * edge_slope, 1.0, 10.0)
+
+	# Eye Appeal PSA: los rayones sobre la ventana central del arte penalizan más que fuera del foco
+	var scratch_stats: Dictionary = _eval_scratches_eye_appeal(condition, art_focus_mult, 0.85)
 	var max_scratch_sev: float = float(scratch_stats["max_sev"])
 	var scratch_penalty: float = float(scratch_stats["penalty"])
-	var surface_sub: float = clampf(10.0 - (condition.surface_wear * 10.0 + scratch_penalty), 1.0, 10.0)
+
+	# PSA no certifica holo_shift/ink_error como bonus: los penaliza como defecto de impresión
+	var print_defect_pen: float = 0.0
+	if condition.misprint_type == "holo_shift" or condition.misprint_type == "ink_error":
+		print_defect_pen = misprint_pen_cfg
+
+	var surface_sub: float = clampf(10.0 - (condition.surface_wear * surface_slope + scratch_penalty + print_defect_pen), 1.0, 10.0)
 
 	var weighted_score: float = _weighted_average(surface_sub, corners_sub, edges_sub, centering_sub, config)
 	var raw_grade: int = clampi(roundi(weighted_score), 1, 10)
-	var centering_cap: int = _compute_centering_cap(worst_center, config)
+	var front_cap: int = _compute_centering_cap(worst_front, config)
+	var back_cap: int = _compute_back_centering_cap(worst_back, config)
+	var centering_cap: int = mini(front_cap, back_cap)
 
 	var lowest_sub: float = minf(minf(centering_sub, corners_sub), minf(edges_sub, surface_sub))
 	var pillar_cap: int = clampi(int(floor(lowest_sub)) + 1, 1, 10)
 	var final_grade: int = clampi(mini(raw_grade, mini(centering_cap, pillar_cap)), 1, 10)
 
-	var raw_gem: Variant = config.get("gem_mint_10_requirements", {})
-	var gem_req: Dictionary = raw_gem if raw_gem is Dictionary else {}
-	var min_gem_sub: float = float(gem_req.get("min_subgrade", 9.5))
-	var max_gem_scratch: float = float(gem_req.get("max_scratch_severity", 0.20))
-	var max_gem_center: float = float(gem_req.get("max_centering", 0.55))
+	if print_defect_pen > 0.0:
+		final_grade = mini(final_grade, 8)
 
+	var min_gem_sub: float = float(gem_req.get("min_subgrade", 9.5))
+	var max_gem_corner: float = float(gem_req.get("max_single_corner_wear", 0.040))
+	var max_gem_scratch: float = float(gem_req.get("max_scratch_severity", 0.18))
+	var max_gem_front: float = float(gem_req.get("max_centering", 0.55))
+	var max_gem_back: float = float(gem_req.get("max_back_centering", 0.75))
+
+	var corner_blocked_gem: bool = false
 	if final_grade == 10:
-		if lowest_sub < min_gem_sub or worst_center > max_gem_center or max_scratch_sev >= max_gem_scratch:
+		if (
+			lowest_sub < min_gem_sub
+			or worst_front > max_gem_front
+			or worst_back > max_gem_back
+			or max_single_corner > max_gem_corner
+			or max_scratch_sev >= max_gem_scratch
+			or print_defect_pen > 0.0
+		):
+			if max_single_corner > max_gem_corner and worst_front <= max_gem_front and worst_back <= max_gem_back and max_scratch_sev < max_gem_scratch:
+				corner_blocked_gem = true
 			final_grade = 9
 
 	var label: String = _get_grade_label(final_grade, config)
 	var cert_number: String = _generate_cert_number(condition.defect_seed, company_code)
-	var limiting_factor: String = _describe_limiting_factor(
-		final_grade,
-		worst_center,
-		centering_cap,
-		centering_sub,
-		corners_sub,
-		edges_sub,
-		surface_sub,
-		max_scratch_sev,
-		max_gem_scratch
-	)
+	var limiting_factor: String = ""
+	if print_defect_pen > 0.0:
+		limiting_factor = "Defecto de impresión (%s) penalizado en PCA" % CardCondition.get_misprint_display_name(condition.misprint_type)
+	elif corner_blocked_gem:
+		limiting_factor = "Blanqueamiento puntual en esquina %s (PCA exige 4 esquinas limpias)" % condition.worst_corner_name()
+	elif back_cap < front_cap and final_grade < 10:
+		var bp: int = roundi(worst_back * 100.0)
+		limiting_factor = "Centrado trasero (%d/%d excede límite PCA)" % [bp, 100 - bp]
+	else:
+		limiting_factor = _describe_limiting_factor(
+			final_grade,
+			worst_front,
+			centering_cap,
+			centering_sub,
+			corners_sub,
+			edges_sub,
+			surface_sub,
+			max_scratch_sev,
+			max_gem_scratch
+		)
+
+	var fp: int = roundi(worst_front * 100.0)
+	var bp_disp: int = roundi(worst_back * 100.0)
+	var notes: Array[String] = [
+		"Centrado Frente %d/%d (≤55/45) • Reverso %d/%d (≤75/25)" % [fp, 100 - fp, bp_disp, 100 - bp_disp],
+		"Escala entera PCA 1–10 sin medias notas (9.5 no existe en PCA)",
+	]
 
 	return {
 		"company_code": company_code,
 		"company_name": str(config.get("company_name", "Premier Card Authenticators")),
 		"submission_fee_usd": float(config.get("submission_fee_usd", 15.0)),
 		"liquidity_tier": str(config.get("liquidity_tier", "Alta — Venta rápida")),
+		"prints_subgrades": bool(config.get("prints_subgrades", false)),
 		"grade": final_grade,
 		"grade_score": float(final_grade),
 		"display_grade": str(final_grade),
@@ -149,70 +216,86 @@ static func _evaluate_pca(condition: CardCondition, config: Dictionary) -> Dicti
 			"surface": snappedf(surface_sub, 0.1),
 		},
 		"limiting_factor": limiting_factor,
-		"forensic_findings": [],
+		"forensic_findings": notes,
 	}
 
 
+# =============================================================================
+# 2. VGS — Criterio real BGS / Beckett (4 sub-notas 0.5, escalera +0.5 y ancla doble)
+# =============================================================================
+
 static func _evaluate_vgs(condition: CardCondition, config: Dictionary) -> Dictionary:
 	var company_code: String = str(config.get("company_code", "VGS"))
-	var worst_center: float = condition.worst_centering_ratio()
+	var raw_thresh: Variant = config.get("centering_thresholds", {})
+	var thresh: Dictionary = raw_thresh if raw_thresh is Dictionary else {}
+	var raw_strict: Variant = config.get("strictness", {})
+	var strict: Dictionary = raw_strict if raw_strict is Dictionary else {}
+
+	var worst_front: float = condition.worst_centering_ratio()
+	var worst_back: float = condition.worst_back_centering_ratio()
 	var scratch_stats: Dictionary = _eval_scratches(condition)
 	var max_scratch_sev: float = float(scratch_stats["max_sev"])
 	var scratch_penalty: float = float(scratch_stats["penalty"])
 
-	# Sub-notas estrictas estilo Beckett en pasos de 0.5
-	var c_sub: float = _score_vgs_centering(worst_center)
-	var cr_sub: float = _score_vgs_wear(condition.corner_wear)
-	var ed_sub: float = _score_vgs_wear(condition.edge_wear)
-	var sf_sub: float = _score_vgs_surface(condition.surface_wear, max_scratch_sev, scratch_penalty)
+	var single_c_w: float = float(strict.get("single_corner_weight", 0.55))
+	var misprint_pen: float = float(strict.get("misprint_penalty", 2.5)) if (condition.misprint_type == "holo_shift" or condition.misprint_type == "ink_error") else 0.0
 
-	var lowest_sub: float = minf(minf(c_sub, cr_sub), minf(ed_sub, sf_sub))
-	var sum_subs: float = c_sub + cr_sub + ed_sub + sf_sub
+	# Sub-notas estrictas estilo Beckett en pasos exactos de 0.5 (frente Y reverso cuentan ambos)
+	var c_front_sub: float = _score_vgs_front_centering(worst_front, thresh)
+	var c_back_sub: float = _score_vgs_back_centering(worst_back, thresh)
+	var c_sub: float = minf(c_front_sub, c_back_sub)
 
-	var grade_score: float = 9.0
-	var is_black_label: bool = false
-	var is_pristine: bool = false
-	var label: String = "MINT 9"
+	var eff_corner: float = condition.corner_wear * (1.0 - single_c_w) + condition.max_single_corner_wear() * single_c_w
+	var cr_sub: float = _score_vgs_corners(eff_corner)
+	var ed_sub: float = _score_vgs_edges(condition.edge_wear)
+	var sf_sub: float = _score_vgs_surface(condition.surface_wear, max_scratch_sev, scratch_penalty, misprint_pen)
+
+	var combined: Dictionary = _combine_vgs_subgrades(c_sub, cr_sub, ed_sub, sf_sub, config)
+	var grade_score: float = float(combined["grade_score"])
+	var is_black_label: bool = bool(combined["is_black_label"])
+	var is_pristine: bool = bool(combined["is_pristine"])
+	var label: String = str(combined["label"])
+	var rule_note: String = str(combined["rule_note"])
+
 	var limiting_factor: String = ""
-
-	if lowest_sub >= 10.0 and max_scratch_sev <= 0.02:
-		grade_score = 10.0
-		is_black_label = true
-		is_pristine = true
-		label = "OBSIDIAN 10"
+	if is_black_label:
 		limiting_factor = "Perfección cuádruple 10/10/10/10 (BLACK LABEL VIP)"
-	elif sum_subs >= 39.5 and lowest_sub >= 9.5 and max_scratch_sev < 0.12:
-		grade_score = 10.0
-		is_pristine = true
-		label = "PRISTINE 10"
+	elif is_pristine:
 		limiting_factor = "Casi perfecta (3×10 y 1×9.5) — Oro Pristine"
+	elif misprint_pen > 0.0:
+		limiting_factor = "Defecto de imprenta (%s) penalizado en Superficie VGS" % CardCondition.get_misprint_display_name(condition.misprint_type)
+	elif c_back_sub < c_front_sub and c_sub <= minf(cr_sub, minf(ed_sub, sf_sub)):
+		var bp: int = roundi(worst_back * 100.0)
+		limiting_factor = "Centrado trasero (%d/%d baja sub-nota VGS a %s)" % [bp, 100 - bp, _format_grade_key(c_sub)]
 	else:
-		var weighted: float = _weighted_average(sf_sub, cr_sub, ed_sub, c_sub, config)
-		var capped: float = minf(weighted, lowest_sub + 0.5)
-		grade_score = clampf(floor(capped * 2.0 + 0.001) * 0.5, 1.0, 9.5)
-		if max_scratch_sev >= 0.20:
-			grade_score = minf(grade_score, 9.0)
-		label = _vgs_label_for_score(grade_score)
 		limiting_factor = _describe_limiting_factor(
 			int(floor(grade_score)),
-			worst_center,
-			_compute_centering_cap(worst_center, config),
+			worst_front,
+			_compute_centering_cap(worst_front, config),
 			c_sub,
 			cr_sub,
 			ed_sub,
 			sf_sub,
 			max_scratch_sev,
-			0.18
+			0.12
 		)
 
 	var int_grade: int = 10 if grade_score >= 9.99 else clampi(int(floor(grade_score)), 1, 9)
 	var cert_number: String = _generate_cert_number(condition.defect_seed, company_code)
+
+	var fp: int = roundi(worst_front * 100.0)
+	var bp_disp: int = roundi(worst_back * 100.0)
+	var notes: Array[String] = [
+		rule_note,
+		"VGS evalúa Frente %d/%d y Reverso %d/%d (exige ≤55/45 atrás para 10)" % [fp, 100 - fp, bp_disp, 100 - bp_disp],
+	]
 
 	return {
 		"company_code": company_code,
 		"company_name": str(config.get("company_name", "Vanguard Grading Services")),
 		"submission_fee_usd": float(config.get("submission_fee_usd", 28.0)),
 		"liquidity_tier": str(config.get("liquidity_tier", "VIP — Alto riesgo / Premio gordo")),
+		"prints_subgrades": bool(config.get("prints_subgrades", true)),
 		"grade": int_grade,
 		"grade_score": grade_score,
 		"display_grade": _format_grade_key(grade_score),
@@ -230,47 +313,73 @@ static func _evaluate_vgs(condition: CardCondition, config: Dictionary) -> Dicti
 			"surface": sf_sub,
 		},
 		"limiting_factor": limiting_factor,
-		"forensic_findings": [],
+		"forensic_findings": notes,
 	}
 
 
+# =============================================================================
+# 3. CGA — Criterio real CGC moderno (Pristine 10, medias notas 9.5, Misprints)
+# =============================================================================
+
 static func _evaluate_cga(condition: CardCondition, config: Dictionary) -> Dictionary:
 	var company_code: String = str(config.get("company_code", "CGA"))
-	var worst_center: float = condition.worst_centering_ratio()
-	var centering_sub: float = _score_centering(worst_center)
-	var corners_sub: float = clampf(10.0 - condition.corner_wear * 11.0, 1.0, 10.0)
-	var edges_sub: float = clampf(10.0 - condition.edge_wear * 11.0, 1.0, 10.0)
+	var raw_thresh: Variant = config.get("centering_thresholds", {})
+	var thresh: Dictionary = raw_thresh if raw_thresh is Dictionary else {}
+	var raw_strict: Variant = config.get("strictness", {})
+	var strict: Dictionary = raw_strict if raw_strict is Dictionary else {}
+
+	var worst_front: float = condition.worst_centering_ratio()
+	var worst_back: float = condition.worst_back_centering_ratio()
+
+	var corner_w_single: float = float(strict.get("single_corner_weight", 0.25))
+	var corner_slope: float = float(strict.get("corner_wear_slope", 8.8))
+	var edge_slope: float = float(strict.get("edge_wear_slope", 9.2))
+	var surface_slope: float = float(strict.get("surface_wear_slope", 10.5))
+
+	var eff_corner: float = condition.corner_wear * (1.0 - corner_w_single) + condition.max_single_corner_wear() * corner_w_single
+	var centering_sub: float = minf(_score_centering(worst_front), _score_lenient_back_centering(worst_back))
+	var corners_sub: float = clampf(10.0 - eff_corner * corner_slope, 1.0, 10.0)
+	var edges_sub: float = clampf(10.0 - condition.edge_wear * edge_slope, 1.0, 10.0)
 
 	var scratch_stats: Dictionary = _eval_scratches(condition)
 	var max_scratch_sev: float = float(scratch_stats["max_sev"])
 	var scratch_penalty: float = float(scratch_stats["penalty"])
-	var surface_sub: float = clampf(10.0 - (condition.surface_wear * 10.0 + scratch_penalty), 1.0, 10.0)
+	var surface_sub: float = clampf(10.0 - (condition.surface_wear * surface_slope + scratch_penalty), 1.0, 10.0)
 
 	var cert_number: String = _generate_cert_number(condition.defect_seed, company_code)
 	var misprint_kind: String = condition.detect_misprint_kind()
 	var certifies_misprints: bool = bool(config.get("certifies_misprints", true))
 
+	# Especialidad oficial CGC: certifica Factory Miscut, Holo Shift e Ink Error sin penalizar el error de fábrica
 	if certifies_misprints and not misprint_kind.is_empty():
 		var stock_min: float = minf(corners_sub, minf(edges_sub, surface_sub))
 		var stock_avg: float = corners_sub * 0.30 + edges_sub * 0.30 + surface_sub * 0.40
-		var err_grade: int = clampi(mini(roundi(stock_avg), int(floor(stock_min)) + 1), 1, 10)
+		var err_score: float = 10.0
+		if stock_min >= 9.65 and max_scratch_sev < 0.14:
+			err_score = 10.0
+		elif stock_min >= 9.25 and max_scratch_sev < 0.22:
+			err_score = 9.5
+		else:
+			err_score = clampf(snappedf(minf(stock_avg, stock_min + 0.5), 0.5), 1.0, 9.0)
 		if max_scratch_sev >= 0.25:
-			err_grade = mini(err_grade, 8)
+			err_score = minf(err_score, 8.0)
+		var err_int: int = 10 if err_score >= 9.99 else clampi(int(floor(err_score)), 1, 9)
 		var tag: String = CardCondition.get_misprint_display_name(misprint_kind)
 		return {
 			"company_code": company_code,
 			"company_name": str(config.get("company_name", "Crystal Grading Authority")),
 			"submission_fee_usd": float(config.get("submission_fee_usd", 10.0)),
 			"liquidity_tier": str(config.get("liquidity_tier", "Volumen rápido + Especialista Misprints")),
-			"grade": err_grade,
-			"grade_score": float(err_grade),
-			"display_grade": str(err_grade),
+			"prints_subgrades": bool(config.get("prints_subgrades", false)),
+			"grade": err_int,
+			"grade_score": err_score,
+			"display_grade": _format_grade_key(err_score),
 			"score_1000": 0,
 			"is_black_label": false,
 			"is_pristine": false,
 			"is_error_certified": true,
 			"misprint_tag": tag,
-			"label": "ERROR %d" % err_grade,
+			"label": "ERROR %s" % _format_grade_key(err_score),
 			"cert_number": cert_number,
 			"subgrades": {
 				"centering": snappedf(centering_sub, 0.1),
@@ -278,53 +387,77 @@ static func _evaluate_cga(condition: CardCondition, config: Dictionary) -> Dicti
 				"edges": snappedf(edges_sub, 0.1),
 				"surface": snappedf(surface_sub, 0.1),
 			},
-			"limiting_factor": "Error oficial certificado CGA: %s (sin penalización por corte)" % tag,
-			"forensic_findings": [],
+			"limiting_factor": "Error oficial certificado CGA: %s (sin castigo por defecto de imprenta)" % tag,
+			"forensic_findings": [
+				"Designación oficial ERROR: %s" % tag,
+				"Stock físico evaluado de forma independiente al error de fábrica",
+			],
 		}
 
-	var lowest_sub: float = minf(minf(centering_sub, corners_sub), minf(edges_sub, surface_sub))
+	var min_stock: float = minf(corners_sub, minf(edges_sub, surface_sub))
+	var max_p_front: float = float(thresh.get("pristine_10_max_centering", 0.512))
+	var max_p_back: float = float(thresh.get("pristine_10_max_back_centering", 0.55))
+	var max_g10_front: float = float(thresh.get("grade_10_max_centering", 0.55))
+	var max_g10_back: float = float(thresh.get("grade_10_max_back_centering", 0.75))
+	var max_g95_front: float = float(thresh.get("grade_9_5_max_centering", 0.575))
+	var max_g95_back: float = float(thresh.get("grade_9_5_max_back_centering", 0.78))
+
 	var grade_score: float = 0.0
 	var is_pristine: bool = false
 	var label: String = ""
 
-	if worst_center <= 0.52 and lowest_sub >= 9.8 and max_scratch_sev < 0.08:
+	if worst_front <= max_p_front and worst_back <= max_p_back and min_stock >= 9.85 and max_scratch_sev <= 0.03:
 		grade_score = 10.0
 		is_pristine = true
 		label = "PRISTINE 10"
-	elif worst_center <= 0.55 and lowest_sub >= 9.5 and max_scratch_sev < 0.20:
+	elif worst_front <= max_g10_front and worst_back <= max_g10_back and min_stock >= 9.45 and max_scratch_sev < 0.16:
 		grade_score = 10.0
 		label = "GEM MINT 10"
-	elif worst_center <= 0.575 and lowest_sub >= 9.2 and max_scratch_sev < 0.26:
+	elif worst_front <= max_g95_front and worst_back <= max_g95_back and min_stock >= 9.15 and max_scratch_sev < 0.22:
 		grade_score = 9.5
 		label = "MINT+ 9.5"
 	else:
 		var weighted: float = _weighted_average(surface_sub, corners_sub, edges_sub, centering_sub, config)
-		var centering_cap: int = _compute_centering_cap(worst_center, config)
-		var pillar_cap: int = clampi(int(floor(lowest_sub)) + 1, 1, 9)
-		var int_g: int = clampi(mini(roundi(weighted), mini(centering_cap, pillar_cap)), 1, 9)
-		grade_score = float(int_g)
+		var cga_center_cap: float = _compute_cga_centering_cap(worst_front, worst_back, thresh)
+		var stock_cap: float = clampf(snappedf(min_stock + 0.5, 0.5), 1.0, 9.0)
+		var capped: float = minf(weighted, minf(cga_center_cap, stock_cap))
+		if capped >= 7.0:
+			grade_score = clampf(snappedf(capped, 0.5), 7.0, 9.0)
+		else:
+			grade_score = float(clampi(roundi(capped), 1, 6))
 		label = _vgs_label_for_score(grade_score)
 
 	var final_int: int = 10 if grade_score >= 9.99 else clampi(int(floor(grade_score)), 1, 9)
 	var limiting_factor: String = _describe_limiting_factor(
 		final_int,
-		worst_center,
-		_compute_centering_cap(worst_center, config),
+		worst_front,
+		int(floor(_compute_cga_centering_cap(worst_front, worst_back, thresh))),
 		centering_sub,
 		corners_sub,
 		edges_sub,
 		surface_sub,
 		max_scratch_sev,
-		0.20
+		0.16
 	)
 	if is_pristine:
 		limiting_factor = "Ninguno (Etiqueta Dorada PRISTINE 10)"
+	elif grade_score >= 9.99 and worst_back > max_p_back:
+		var bp_cga: int = roundi(worst_back * 100.0)
+		limiting_factor = "GEM MINT 10 logrado (reverso %d/%d impide PRISTINE 10 ≤55/45)" % [bp_cga, 100 - bp_cga]
+
+	var fp_cga: int = roundi(worst_front * 100.0)
+	var bp_cga_disp: int = roundi(worst_back * 100.0)
+	var notes: Array[String] = [
+		"Escala moderna CGA: Pristine 10 (≤51/49 y ≤55/45 atrás) • Gem Mint 10 • Mint+ 9.5",
+		"Medición Frente %d/%d • Reverso %d/%d (tolerante en micro-esquinas de fábrica)" % [fp_cga, 100 - fp_cga, bp_cga_disp, 100 - bp_cga_disp],
+	]
 
 	return {
 		"company_code": company_code,
 		"company_name": str(config.get("company_name", "Crystal Grading Authority")),
 		"submission_fee_usd": float(config.get("submission_fee_usd", 10.0)),
 		"liquidity_tier": str(config.get("liquidity_tier", "Volumen rápido + Especialista Misprints")),
+		"prints_subgrades": bool(config.get("prints_subgrades", false)),
 		"grade": final_int,
 		"grade_score": grade_score,
 		"display_grade": _format_grade_key(grade_score),
@@ -342,57 +475,139 @@ static func _evaluate_cga(condition: CardCondition, config: Dictionary) -> Dicti
 			"surface": snappedf(surface_sub, 0.1),
 		},
 		"limiting_factor": limiting_factor,
-		"forensic_findings": [],
+		"forensic_findings": notes,
 	}
 
 
+# =============================================================================
+# 4. LGA — Criterio real TAG (Escaneo fotométrico 1000 pts DIG, corte exacto)
+# =============================================================================
+
 static func _evaluate_lga(condition: CardCondition, config: Dictionary) -> Dictionary:
 	var company_code: String = str(config.get("company_code", "LGA"))
-	var worst_center: float = condition.worst_centering_ratio()
-	var centering_exact: float = clampf(10.0 - maxf(0.0, worst_center - 0.50) * 14.0, 1.0, 10.0)
-	var corners_exact: float = clampf(10.0 - condition.corner_wear * 11.0, 1.0, 10.0)
-	var edges_exact: float = clampf(10.0 - condition.edge_wear * 11.0, 1.0, 10.0)
+	var raw_thresh: Variant = config.get("centering_thresholds", {})
+	var thresh: Dictionary = raw_thresh if raw_thresh is Dictionary else {}
+	var raw_bands: Variant = config.get("score_bands", {})
+	var bands: Dictionary = raw_bands if raw_bands is Dictionary else {}
+	var raw_strict: Variant = config.get("strictness", {})
+	var strict: Dictionary = raw_strict if raw_strict is Dictionary else {}
 
-	var scratch_stats: Dictionary = _eval_scratches(condition)
-	var max_scratch_sev: float = float(scratch_stats["max_sev"])
-	var scratch_penalty: float = float(scratch_stats["penalty"])
-	var surface_exact: float = clampf(10.0 - (condition.surface_wear * 10.0 + scratch_penalty), 1.0, 10.0)
+	var worst_front: float = condition.worst_centering_ratio()
+	var worst_back: float = condition.worst_back_centering_ratio()
+	var max_single_corner: float = condition.max_single_corner_wear()
+
+	var corner_w_single: float = float(strict.get("single_corner_weight", 0.45))
+	var corner_slope: float = float(strict.get("corner_wear_slope", 11.2))
+	var edge_slope: float = float(strict.get("edge_wear_slope", 11.0))
+	var surface_slope: float = float(strict.get("surface_wear_slope", 10.2))
+	var misprint_pen: float = float(strict.get("misprint_penalty", 2.0)) if (condition.misprint_type == "holo_shift" or condition.misprint_type == "ink_error") else 0.0
+
+	# Centrado algorítmico continuo (frente + reverso) sin redondeo subjetivo humano
+	var front_dev: float = maxf(0.0, worst_front - 0.50)
+	var back_dev: float = maxf(0.0, worst_back - 0.50)
+	var centering_exact: float = clampf(10.0 - (front_dev * 10.0 + back_dev * 2.2), 1.0, 10.0)
+
+	# Escaneo individual de simetría de 4 esquinas (TL, TR, BL, BR)
+	var eff_corner: float = condition.corner_wear * (1.0 - corner_w_single) + max_single_corner * corner_w_single
+	var corners_exact: float = clampf(10.0 - eff_corner * corner_slope, 1.0, 10.0)
+	var edges_exact: float = clampf(10.0 - condition.edge_wear * edge_slope, 1.0, 10.0)
+
+	# Topografía estereoscópica de rayones en milímetros × profundidad
+	var max_scratch_sev: float = 0.0
+	var scratch_mm_penalty: float = 0.0
+	for s: Dictionary in condition.scratches:
+		var mm_len: float = float(s.get("length", 0.12)) * 112.0
+		var sev: float = float(s.get("severity", 0.0))
+		max_scratch_sev = maxf(max_scratch_sev, sev)
+		scratch_mm_penalty += mm_len * sev * 0.16
+
+	var surface_exact: float = clampf(10.0 - (condition.surface_wear * surface_slope + scratch_mm_penalty + misprint_pen), 1.0, 10.0)
 
 	var weighted_exact: float = _weighted_average(surface_exact, corners_exact, edges_exact, centering_exact, config)
 	var lowest_exact: float = minf(minf(centering_exact, corners_exact), minf(edges_exact, surface_exact))
 	var capped_exact: float = minf(weighted_exact, lowest_exact + 0.85)
 	var score_1000: int = clampi(roundi(capped_exact * 100.0), 100, 1000)
 
-	if worst_center > 0.55 or max_scratch_sev >= 0.20 or lowest_exact < 9.5:
-		score_1000 = mini(score_1000, 948)
-	if worst_center > 0.60:
-		score_1000 = mini(score_1000, 895)
-	if worst_center > 0.65:
-		score_1000 = mini(score_1000, 795)
+	# Cortes algorítmicos estrictos de TAG (cero margen de "ojo humano")
+	var p990_f: float = float(thresh.get("pristine_990_max_front", 0.515))
+	var p990_b: float = float(thresh.get("pristine_990_max_back", 0.55))
+	var g10_f: float = float(thresh.get("grade_10_max_centering", 0.55))
+	var g10_b: float = float(thresh.get("grade_10_max_back_centering", 0.75))
+	var g9_f: float = float(thresh.get("grade_9_max_centering", 0.60))
+	var g9_b: float = float(thresh.get("grade_9_max_back_centering", 0.80))
+	var g85_f: float = float(thresh.get("grade_8_5_max_centering", 0.625))
+	var g8_f: float = float(thresh.get("grade_8_max_centering", 0.65))
+
+	if worst_front > p990_f or worst_back > p990_b or max_scratch_sev > 0.02 or lowest_exact < 9.85 or misprint_pen > 0.0:
+		score_1000 = mini(score_1000, 989)
+	if worst_front > g10_f or worst_back > g10_b or max_scratch_sev >= 0.18 or lowest_exact < 9.48 or misprint_pen > 0.0:
+		score_1000 = mini(score_1000, 949)
+	if worst_front > g9_f or worst_back > g9_b or misprint_pen > 0.0:
+		score_1000 = mini(score_1000, 889)
+	if worst_front > g85_f:
+		score_1000 = mini(score_1000, 839)
+	if worst_front > g8_f:
+		score_1000 = mini(score_1000, 789)
+
+	# Tabla oficial de conversión 1000 pts -> nota TAG (sin 9.5; medias notas desde 8.5 hacia abajo)
+	var b_prist: int = int(bands.get("pristine_10", 990))
+	var b_gem: int = int(bands.get("gem_mint_10", 950))
+	var b_mint: int = int(bands.get("mint_9", 890))
+	var b_85: int = int(bands.get("nm_mt_plus_8_5", 840))
+	var b_8: int = int(bands.get("nm_mt_8", 790))
+	var b_75: int = int(bands.get("nm_plus_7_5", 740))
+	var b_7: int = int(bands.get("nm_7", 690))
 
 	var int_grade: int = 1
+	var grade_score: float = 1.0
 	var is_pristine: bool = false
 	var tier_name: String = ""
-	if score_1000 >= 990:
+	if score_1000 >= b_prist:
 		int_grade = 10
+		grade_score = 10.0
 		is_pristine = true
 		tier_name = "PRISTINE 10"
-	elif score_1000 >= 950:
+	elif score_1000 >= b_gem:
 		int_grade = 10
+		grade_score = 10.0
 		tier_name = "GEM MT 10"
-	elif score_1000 >= 900:
+	elif score_1000 >= b_mint:
 		int_grade = 9
+		grade_score = 9.0
 		tier_name = "MINT 9"
+	elif score_1000 >= b_85:
+		int_grade = 8
+		grade_score = 8.5
+		tier_name = "NM-MT+ 8.5"
+	elif score_1000 >= b_8:
+		int_grade = 8
+		grade_score = 8.0
+		tier_name = "NM-MT 8"
+	elif score_1000 >= b_75:
+		int_grade = 7
+		grade_score = 7.5
+		tier_name = "NM+ 7.5"
+	elif score_1000 >= b_7:
+		int_grade = 7
+		grade_score = 7.0
+		tier_name = "NM 7"
 	else:
-		int_grade = clampi(int(score_1000 / 100), 1, 8)
-		tier_name = _vgs_label_for_score(float(int_grade))
+		int_grade = clampi(int(score_1000 / 115), 1, 6)
+		grade_score = float(int_grade)
+		tier_name = _vgs_label_for_score(grade_score)
 
+	# Reporte forense DIG detallado
 	var forensic: Array[String] = []
 	var cx_l: float = condition.centering_x * 100.0
 	var cx_r: float = (1.0 - condition.centering_x) * 100.0
 	var cy_t: float = condition.centering_y * 100.0
 	var cy_b: float = (1.0 - condition.centering_y) * 100.0
-	forensic.append("Láser Centrado H: %.1f/%.1f | V: %.1f/%.1f" % [cx_l, cx_r, cy_t, cy_b])
+	var bx_l: float = condition.back_centering_x * 100.0
+	var bx_r: float = (1.0 - condition.back_centering_x) * 100.0
+	forensic.append("DIG Centrado Frente %.1f/%.1f (V %.1f/%.1f) | Reverso %.1f/%.1f" % [cx_l, cx_r, cy_t, cy_b, bx_l, bx_r])
+
+	var worst_c_pts: int = clampi(roundi((10.0 - max_single_corner * corner_slope) * 100.0), 100, 1000)
+	forensic.append("Simetría Esquinas: peor %s (%d/1000)" % [condition.worst_corner_name(), worst_c_pts])
 
 	if condition.scratches.is_empty():
 		forensic.append("Escaneo óptico: 0 micro-rayones detectados")
@@ -403,27 +618,31 @@ static func _evaluate_lga(condition: CardCondition, config: Dictionary) -> Dicti
 			var uv: Vector2 = raw_uv if raw_uv is Vector2 else Vector2(0.5, 0.5)
 			var mm_len: float = float(s.get("length", 0.12)) * 112.0
 			var sev: float = float(s.get("severity", 0.2))
-			forensic.append("Rayón #%d en (%d%%,%d%%) — %.0fmm (sev %.2f)" % [
+			var pt_loss: int = roundi(mm_len * sev * 16.0)
+			forensic.append("Rayón #%d en (%d%%,%d%%) — %.0fmm (sev %.2f, -%d pts)" % [
 				idx + 1,
 				roundi(uv.x * 100.0),
 				roundi(uv.y * 100.0),
 				mm_len,
 				sev,
+				pt_loss,
 			])
 
 	var limiting_factor: String = _describe_limiting_factor(
 		int_grade,
-		worst_center,
-		_compute_centering_cap(worst_center, config),
+		worst_front,
+		_compute_centering_cap(worst_front, config),
 		centering_exact,
 		corners_exact,
 		edges_exact,
 		surface_exact,
 		max_scratch_sev,
-		0.20
+		0.18
 	)
 	if is_pristine:
 		limiting_factor = "Precisión láser máxima (%d/1000)" % score_1000
+	elif misprint_pen > 0.0:
+		limiting_factor = "Anomalía de impresión (%s) deducida algorítmicamente" % CardCondition.get_misprint_display_name(condition.misprint_type)
 
 	var cert_number: String = _generate_cert_number(condition.defect_seed, company_code)
 
@@ -432,8 +651,9 @@ static func _evaluate_lga(condition: CardCondition, config: Dictionary) -> Dicti
 		"company_name": str(config.get("company_name", "Laser Grading Authority")),
 		"submission_fee_usd": float(config.get("submission_fee_usd", 20.0)),
 		"liquidity_tier": str(config.get("liquidity_tier", "Nicho Perfeccionista — Escala 1000 pts")),
+		"prints_subgrades": bool(config.get("prints_subgrades", false)),
 		"grade": int_grade,
-		"grade_score": float(int_grade),
+		"grade_score": grade_score,
 		"display_grade": "%d/1000" % score_1000,
 		"score_1000": score_1000,
 		"is_black_label": false,
@@ -453,6 +673,81 @@ static func _evaluate_lga(condition: CardCondition, config: Dictionary) -> Dicti
 	}
 
 
+# =============================================================================
+# Helpers internos de evaluación real
+# =============================================================================
+
+static func _combine_vgs_subgrades(
+	c_sub: float,
+	cr_sub: float,
+	ed_sub: float,
+	sf_sub: float,
+	config: Dictionary
+) -> Dictionary:
+	var arr: Array[float] = [c_sub, cr_sub, ed_sub, sf_sub]
+	arr.sort()
+	var s0: float = arr[0]
+	var s1: float = arr[1]
+	var s2: float = arr[2]
+	var s3: float = arr[3]
+
+	if s0 >= 10.0:
+		return {
+			"grade_score": 10.0,
+			"is_black_label": true,
+			"is_pristine": true,
+			"label": "OBSIDIAN 10",
+			"rule_note": "Regla VGS: 4 sub-notas en 10 → OBSIDIAN BLACK LABEL 10",
+		}
+	if s0 >= 9.5 and s1 >= 10.0 and s2 >= 10.0 and s3 >= 10.0:
+		return {
+			"grade_score": 10.0,
+			"is_black_label": false,
+			"is_pristine": true,
+			"label": "PRISTINE 10",
+			"rule_note": "Regla VGS: 3×10 + 1×9.5 → PRISTINE 10 (Placa Oro)",
+		}
+	if s0 >= 9.5:
+		return {
+			"grade_score": 9.5,
+			"is_black_label": false,
+			"is_pristine": false,
+			"label": "GEM MINT 9.5",
+			"rule_note": "Regla VGS: sub-nota mínima 9.5 (con ≥2 en 9.5) → GEM MINT 9.5",
+		}
+
+	var weighted: float = _weighted_average(sf_sub, cr_sub, ed_sub, c_sub, config)
+	var cap: float = s0 + 0.5
+	var rule_note: String = ""
+
+	if is_equal_approx(s0, s1):
+		# Ancla Doble Beckett: dos sub-notas empatadas en el mínimo anclan la nota final
+		if s0 <= 8.0 and s2 >= s0 + 1.5 and s3 >= s0 + 1.5:
+			cap = s0 + 0.5
+			rule_note = "Regla Ancla Doble VGS: dos sub-notas en %s limitan el techo a %s" % [_format_grade_key(s0), _format_grade_key(cap)]
+		else:
+			cap = s0
+			rule_note = "Regla Ancla Doble VGS: dos sub-notas en %s fijan la nota final en %s" % [_format_grade_key(s0), _format_grade_key(cap)]
+	else:
+		# Sub-nota única más baja: regla estándar +0.5 (o excepción +1.0 si las otras 3 superan por ≥2.0)
+		var top3_avg: float = (s1 + s2 + s3) / 3.0
+		if s0 <= 8.0 and s1 >= s0 + 1.5 and top3_avg >= s0 + 2.0:
+			cap = s0 + 1.0
+			rule_note = "Excepción VGS +1.0: única sub-nota baja (%s) compensada por 3 pilares altos" % _format_grade_key(s0)
+		else:
+			cap = s0 + 0.5
+			rule_note = "Regla VGS +0.5: techo fijado en sub-nota mínima (%s) + 0.5" % _format_grade_key(s0)
+
+	var final_score: float = clampf(minf(snappedf(weighted, 0.5), cap), 1.0, 9.5)
+	return {
+		"grade_score": final_score,
+		"is_black_label": false,
+		"is_pristine": false,
+		"label": _vgs_label_for_score(final_score),
+		"rule_note": rule_note,
+	}
+
+
 static func _eval_scratches(condition: CardCondition) -> Dictionary:
 	var max_sev: float = 0.0
 	var penalty: float = 0.0
@@ -460,6 +755,24 @@ static func _eval_scratches(condition: CardCondition) -> Dictionary:
 		var sev: float = float(scratch.get("severity", 0.0))
 		max_sev = maxf(max_sev, sev)
 		penalty += sev * 3.5
+	return {"max_sev": max_sev, "penalty": penalty}
+
+
+static func _eval_scratches_eye_appeal(
+	condition: CardCondition,
+	art_mult: float,
+	margin_mult: float
+) -> Dictionary:
+	var max_sev: float = 0.0
+	var penalty: float = 0.0
+	for scratch: Dictionary in condition.scratches:
+		var sev: float = float(scratch.get("severity", 0.0))
+		var raw_uv: Variant = scratch.get("uv", Vector2(0.5, 0.5))
+		var uv: Vector2 = raw_uv if raw_uv is Vector2 else Vector2(0.5, 0.5)
+		var in_art_box: bool = (uv.x >= 0.12 and uv.x <= 0.88 and uv.y >= 0.10 and uv.y <= 0.56)
+		var zone_w: float = art_mult if in_art_box else margin_mult
+		max_sev = maxf(max_sev, sev)
+		penalty += sev * 3.5 * zone_w
 	return {"max_sev": max_sev, "penalty": penalty}
 
 
@@ -501,6 +814,57 @@ static func _compute_centering_cap(worst_center: float, config: Dictionary) -> i
 	return 10
 
 
+static func _compute_back_centering_cap(worst_back: float, config: Dictionary) -> int:
+	var raw_thresh: Variant = config.get("centering_thresholds", {})
+	var thresh: Dictionary = raw_thresh if raw_thresh is Dictionary else {}
+	var max_b10: float = float(thresh.get("grade_10_max_back_centering", 0.75))
+	var max_b9: float = float(thresh.get("grade_9_max_back_centering", 0.80))
+	var max_b8: float = float(thresh.get("grade_8_max_back_centering", 0.85))
+	var max_b7: float = float(thresh.get("grade_7_max_back_centering", 0.90))
+
+	if worst_back > max_b7:
+		return 6
+	if worst_back > max_b8:
+		return 7
+	if worst_back > max_b9:
+		return 8
+	if worst_back > max_b10:
+		return 9
+	return 10
+
+
+static func _compute_cga_centering_cap(worst_front: float, worst_back: float, thresh: Dictionary) -> float:
+	var f_cap: float = 10.0
+	if worst_front > float(thresh.get("grade_6_max_centering", 0.78)):
+		f_cap = 5.0
+	elif worst_front > float(thresh.get("grade_7_max_centering", 0.70)):
+		f_cap = 6.0
+	elif worst_front > float(thresh.get("grade_7_5_max_centering", 0.675)):
+		f_cap = 7.0
+	elif worst_front > float(thresh.get("grade_8_max_centering", 0.65)):
+		f_cap = 7.5
+	elif worst_front > float(thresh.get("grade_8_5_max_centering", 0.625)):
+		f_cap = 8.0
+	elif worst_front > float(thresh.get("grade_9_max_centering", 0.60)):
+		f_cap = 8.5
+	elif worst_front > float(thresh.get("grade_9_5_max_centering", 0.575)):
+		f_cap = 9.0
+	elif worst_front > float(thresh.get("grade_10_max_centering", 0.55)):
+		f_cap = 9.5
+
+	var b_cap: float = 10.0
+	if worst_back > 0.88:
+		b_cap = 7.0
+	elif worst_back > 0.83:
+		b_cap = 8.0
+	elif worst_back > float(thresh.get("grade_9_5_max_back_centering", 0.78)):
+		b_cap = 9.0
+	elif worst_back > float(thresh.get("grade_10_max_back_centering", 0.75)):
+		b_cap = 9.5
+
+	return minf(f_cap, b_cap)
+
+
 static func _score_centering(worst_ratio: float) -> float:
 	if worst_ratio <= 0.55:
 		return clampf(10.0 - (worst_ratio - 0.50) * 10.0, 9.5, 10.0)
@@ -513,34 +877,88 @@ static func _score_centering(worst_ratio: float) -> float:
 	return maxf(1.0, 6.5 - ((worst_ratio - 0.70) / 0.15) * 5.5)
 
 
-static func _score_vgs_centering(worst_ratio: float) -> float:
-	if worst_ratio <= 0.512:
+static func _score_lenient_back_centering(worst_back: float) -> float:
+	# En PSA y CGC estándar, hasta 75/25 en el reverso sigue entrando en rango Gem Mint (>= 9.5)
+	if worst_back <= 0.75:
+		return clampf(10.0 - maxf(0.0, worst_back - 0.55) * 2.4, 9.5, 10.0)
+	if worst_back <= 0.80:
+		return 9.5 - ((worst_back - 0.75) / 0.05) * 1.0
+	if worst_back <= 0.85:
+		return 8.5 - ((worst_back - 0.80) / 0.05) * 1.0
+	return maxf(4.0, 7.5 - ((worst_back - 0.85) / 0.10) * 3.0)
+
+
+static func _score_vgs_front_centering(worst_ratio: float, thresh: Dictionary) -> float:
+	if worst_ratio <= float(thresh.get("sub_10_max_front", 0.512)):
 		return 10.0
-	if worst_ratio <= 0.535:
+	if worst_ratio <= float(thresh.get("sub_9_5_max_front", 0.535)):
 		return 9.5
-	if worst_ratio <= 0.575:
+	if worst_ratio <= float(thresh.get("sub_9_max_front", 0.565)):
 		return 9.0
-	if worst_ratio <= 0.615:
+	if worst_ratio <= float(thresh.get("sub_8_5_max_front", 0.60)):
 		return 8.5
-	if worst_ratio <= 0.655:
+	if worst_ratio <= float(thresh.get("sub_8_max_front", 0.64)):
 		return 8.0
-	return clampf(snappedf(_score_centering(worst_ratio), 0.5), 1.0, 7.5)
+	if worst_ratio <= float(thresh.get("sub_7_5_max_front", 0.67)):
+		return 7.5
+	if worst_ratio <= float(thresh.get("sub_7_max_front", 0.70)):
+		return 7.0
+	return clampf(snappedf(6.5 - (worst_ratio - 0.70) * 20.0, 0.5), 1.0, 6.5)
 
 
-static func _score_vgs_wear(wear: float) -> float:
+static func _score_vgs_back_centering(worst_back: float, thresh: Dictionary) -> float:
+	if worst_back <= float(thresh.get("sub_10_max_back", 0.55)):
+		return 10.0
+	if worst_back <= float(thresh.get("sub_9_5_max_back", 0.62)):
+		return 9.5
+	if worst_back <= float(thresh.get("sub_9_max_back", 0.68)):
+		return 9.0
+	if worst_back <= float(thresh.get("sub_8_5_max_back", 0.74)):
+		return 8.5
+	if worst_back <= float(thresh.get("sub_8_max_back", 0.80)):
+		return 8.0
+	return clampf(snappedf(7.5 - (worst_back - 0.80) * 18.0, 0.5), 1.0, 7.5)
+
+
+static func _score_vgs_corners(eff_wear: float) -> float:
+	if eff_wear <= 0.008:
+		return 10.0
+	if eff_wear <= 0.032:
+		return 9.5
+	if eff_wear <= 0.068:
+		return 9.0
+	if eff_wear <= 0.155:
+		return 8.5
+	if eff_wear <= 0.210:
+		return 8.0
+	return clampf(snappedf(10.0 - eff_wear * 11.5, 0.5), 1.0, 7.5)
+
+
+static func _score_vgs_edges(wear: float) -> float:
 	if wear <= 0.008:
 		return 10.0
 	if wear <= 0.035:
 		return 9.5
-	return clampf(snappedf(10.0 - wear * 11.5, 0.5), 1.0, 9.0)
+	if wear <= 0.072:
+		return 9.0
+	if wear <= 0.145:
+		return 8.5
+	if wear <= 0.195:
+		return 8.0
+	return clampf(snappedf(10.0 - wear * 11.5, 0.5), 1.0, 7.5)
 
 
-static func _score_vgs_surface(wear: float, max_scratch_sev: float, scratch_penalty: float) -> float:
-	if wear <= 0.008 and max_scratch_sev <= 0.02:
+static func _score_vgs_surface(
+	wear: float,
+	max_scratch_sev: float,
+	scratch_penalty: float,
+	misprint_pen: float
+) -> float:
+	if wear <= 0.008 and max_scratch_sev <= 0.02 and misprint_pen <= 0.0:
 		return 10.0
-	if wear <= 0.035 and max_scratch_sev < 0.18:
+	if wear <= 0.030 and max_scratch_sev < 0.12 and misprint_pen <= 0.0:
 		return 9.5
-	return clampf(snappedf(10.0 - (wear * 10.5 + scratch_penalty), 0.5), 1.0, 9.0)
+	return clampf(snappedf(10.0 - (wear * 11.0 + scratch_penalty * 1.15 + misprint_pen), 0.5), 1.0, 9.0)
 
 
 static func _vgs_label_for_score(score: float) -> String:
@@ -558,6 +976,10 @@ static func _vgs_label_for_score(score: float) -> String:
 		return "NM+ 7.5"
 	if score >= 6.99:
 		return "NM 7"
+	if score >= 6.49:
+		return "EX-MT+ 6.5"
+	if score >= 5.99:
+		return "EX-MT 6"
 	return "GRADE %s" % _format_grade_key(score)
 
 

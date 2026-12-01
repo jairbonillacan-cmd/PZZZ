@@ -32,8 +32,8 @@ static func build_front_key(card_def: CardDefinition, card_inst: CardInstance) -
 static func build_back_key(card_def: CardDefinition, cond: CardCondition) -> String:
 	var layout: String = card_def.art_layout if card_def != null else "standard_frame"
 	var full_flag: String = "F" if (layout == "full_art" or layout == "full_art_gold") else "S"
-	var qx: int = roundi((cond.centering_x if cond != null else 0.50) * 200.0)
-	var qy: int = roundi((cond.centering_y if cond != null else 0.50) * 200.0)
+	var qx: int = roundi((cond.back_centering_x if cond != null else 0.50) * 200.0)
+	var qy: int = roundi((cond.back_centering_y if cond != null else 0.50) * 200.0)
 	return "%s|%d|%d" % [full_flag, qx, qy]
 
 
@@ -49,7 +49,9 @@ static func build_slab_key(card_def: CardDefinition, card_inst: CardInstance) ->
 	var cond: CardCondition = card_inst.condition
 	var cx: int = roundi((cond.centering_x if cond != null else 0.50) * 100.0)
 	var cy: int = roundi((cond.centering_y if cond != null else 0.50) * 100.0)
-	return "%s|%s|%s|%.1f|%d|%d|%d|%d|%s|%s|%s|%s|%s|%s|%d|%d" % [
+	var bx: int = roundi((cond.back_centering_x if cond != null else 0.50) * 100.0)
+	var by: int = roundi((cond.back_centering_y if cond != null else 0.50) * 100.0)
+	return "%s|%s|%s|%.1f|%d|%d|%d|%d|%s|%s|%s|%s|%s|%s|%d|%d|%d|%d" % [
 		def_id,
 		card_inst.finish,
 		card_inst.grading_company.to_upper(),
@@ -66,6 +68,8 @@ static func build_slab_key(card_def: CardDefinition, card_inst: CardInstance) ->
 		ssf,
 		cx,
 		cy,
+		bx,
+		by,
 	]
 
 

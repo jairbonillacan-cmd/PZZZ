@@ -5,11 +5,13 @@
     "PCA": {
       "company_code": "PCA",
       "company_name": "Premier Card Authenticators",
-      "tagline": "Estándar del mercado • Venta rápida",
+      "tagline": "Escala entera 1–10 (sin 9.5) • Frente 55/45, Reverso 75/25 • Estricta en esquinas",
       "liquidity_tier": "Alta — Venta rápida a precio de mercado",
       "submission_fee_usd": 15.0,
       "turnaround_days": 5,
-      "scale_type": "integer_10",
+      "scale_type": "psa_standard",
+      "allows_half_grades": false,
+      "prints_subgrades": false,
       "grade_labels": {
         "10": "GEM MT 10",
         "9": "MINT 9",
@@ -39,7 +41,19 @@
         "grade_9_max_centering": 0.60,
         "grade_8_max_centering": 0.65,
         "grade_7_max_centering": 0.70,
-        "grade_6_max_centering": 0.78
+        "grade_6_max_centering": 0.78,
+        "grade_10_max_back_centering": 0.75,
+        "grade_9_max_back_centering": 0.80,
+        "grade_8_max_back_centering": 0.85,
+        "grade_7_max_back_centering": 0.90
+      },
+      "strictness": {
+        "corner_wear_slope": 12.2,
+        "single_corner_weight": 0.55,
+        "edge_wear_slope": 11.5,
+        "surface_wear_slope": 10.0,
+        "art_scratch_focus_mult": 1.20,
+        "misprint_penalty": 2.2
       },
       "subgrade_weights": {
         "surface": 0.35,
@@ -49,18 +63,22 @@
       },
       "gem_mint_10_requirements": {
         "min_subgrade": 9.5,
-        "max_scratch_severity": 0.20,
-        "max_centering": 0.55
+        "max_single_corner_wear": 0.040,
+        "max_scratch_severity": 0.18,
+        "max_centering": 0.55,
+        "max_back_centering": 0.75
       }
     },
     "VGS": {
       "company_code": "VGS",
       "company_name": "Vanguard Grading Services",
-      "tagline": "4 Sub-notas estrictas • Obsidian Black Label 10",
+      "tagline": "4 Sub-notas (0.5) • Regla sub-nota mínima +0.5 • Exige 50/50 y reverso 55/45",
       "liquidity_tier": "VIP — Alto riesgo / Premio gordo en Black Label",
       "submission_fee_usd": 28.0,
       "turnaround_days": 8,
       "scale_type": "bgs_subgrades",
+      "allows_half_grades": true,
+      "prints_subgrades": true,
       "black_label_multiplier": 12.0,
       "pristine_10_multiplier": 6.5,
       "gem_9_5_multiplier": 3.2,
@@ -72,6 +90,7 @@
         "8": 0.85,
         "7.5": 0.72,
         "7": 0.65,
+        "6.5": 0.58,
         "6": 0.50,
         "5": 0.38,
         "4": 0.28,
@@ -80,13 +99,27 @@
         "1": 0.10
       },
       "centering_thresholds": {
-        "black_label_max_centering": 0.512,
+        "sub_10_max_front": 0.512,
+        "sub_9_5_max_front": 0.535,
+        "sub_9_max_front": 0.565,
+        "sub_8_5_max_front": 0.60,
+        "sub_8_max_front": 0.64,
+        "sub_7_5_max_front": 0.67,
+        "sub_7_max_front": 0.70,
+        "sub_10_max_back": 0.55,
+        "sub_9_5_max_back": 0.62,
+        "sub_9_max_back": 0.68,
+        "sub_8_5_max_back": 0.74,
+        "sub_8_max_back": 0.80,
         "grade_10_max_centering": 0.525,
-        "grade_9_5_max_centering": 0.55,
         "grade_9_max_centering": 0.58,
-        "grade_8_max_centering": 0.63,
-        "grade_7_max_centering": 0.68,
+        "grade_8_max_centering": 0.64,
+        "grade_7_max_centering": 0.70,
         "grade_6_max_centering": 0.75
+      },
+      "strictness": {
+        "single_corner_weight": 0.55,
+        "misprint_penalty": 2.5
       },
       "subgrade_weights": {
         "surface": 0.35,
@@ -98,11 +131,13 @@
     "CGA": {
       "company_code": "CGA",
       "company_name": "Crystal Grading Authority",
-      "tagline": "Económica y cristalina • Certifica Misprints",
+      "tagline": "Medias notas (9.5) + Pristine 10 • Tolerante en micro-esquinas • Certifica Misprints",
       "liquidity_tier": "Volumen rápido + Especialista en Misprints",
       "submission_fee_usd": 10.0,
       "turnaround_days": 3,
       "scale_type": "cgc_crystal",
+      "allows_half_grades": true,
+      "prints_subgrades": false,
       "certifies_misprints": true,
       "pristine_10_multiplier": 5.8,
       "error_bonus_multiplier": 3.1,
@@ -112,6 +147,7 @@
         "9": 1.15,
         "8.5": 0.92,
         "8": 0.85,
+        "7.5": 0.76,
         "7": 0.68,
         "6": 0.52,
         "5": 0.38,
@@ -121,12 +157,24 @@
         "1": 0.10
       },
       "centering_thresholds": {
-        "pristine_10_max_centering": 0.52,
+        "pristine_10_max_centering": 0.512,
+        "pristine_10_max_back_centering": 0.55,
         "grade_10_max_centering": 0.55,
+        "grade_10_max_back_centering": 0.75,
+        "grade_9_5_max_centering": 0.575,
+        "grade_9_5_max_back_centering": 0.78,
         "grade_9_max_centering": 0.60,
+        "grade_8_5_max_centering": 0.625,
         "grade_8_max_centering": 0.65,
+        "grade_7_5_max_centering": 0.675,
         "grade_7_max_centering": 0.70,
         "grade_6_max_centering": 0.78
+      },
+      "strictness": {
+        "corner_wear_slope": 8.8,
+        "single_corner_weight": 0.25,
+        "edge_wear_slope": 9.2,
+        "surface_wear_slope": 10.5
       },
       "subgrade_weights": {
         "surface": 0.35,
@@ -138,16 +186,20 @@
     "LGA": {
       "company_code": "LGA",
       "company_name": "Laser Grading Authority",
-      "tagline": "Acrílico grabado láser • Escala forense 1000 pts",
+      "tagline": "Escaneo IA 1000 pts (sin ojo humano) • Corte exacto 55.0% • Mapa forense por esquina",
       "liquidity_tier": "Nicho Perfeccionista — Ranking 1000 pts y mapa forense",
       "submission_fee_usd": 20.0,
       "turnaround_days": 4,
       "scale_type": "tag_1000",
+      "allows_half_grades": true,
+      "prints_subgrades": false,
       "pristine_990_multiplier": 7.5,
       "grade_multipliers": {
         "10": 4.8,
         "9": 1.30,
+        "8.5": 1.05,
         "8": 0.92,
+        "7.5": 0.78,
         "7": 0.70,
         "6": 0.55,
         "5": 0.40,
@@ -157,11 +209,33 @@
         "1": 0.12
       },
       "centering_thresholds": {
+        "pristine_990_max_front": 0.515,
+        "pristine_990_max_back": 0.55,
         "grade_10_max_centering": 0.55,
+        "grade_10_max_back_centering": 0.75,
         "grade_9_max_centering": 0.60,
+        "grade_9_max_back_centering": 0.80,
+        "grade_8_5_max_centering": 0.625,
         "grade_8_max_centering": 0.65,
+        "grade_7_5_max_centering": 0.675,
         "grade_7_max_centering": 0.70,
         "grade_6_max_centering": 0.78
+      },
+      "score_bands": {
+        "pristine_10": 990,
+        "gem_mint_10": 950,
+        "mint_9": 890,
+        "nm_mt_plus_8_5": 840,
+        "nm_mt_8": 790,
+        "nm_plus_7_5": 740,
+        "nm_7": 690
+      },
+      "strictness": {
+        "corner_wear_slope": 11.2,
+        "single_corner_weight": 0.45,
+        "edge_wear_slope": 11.0,
+        "surface_wear_slope": 10.2,
+        "misprint_penalty": 2.0
       },
       "subgrade_weights": {
         "surface": 0.35,

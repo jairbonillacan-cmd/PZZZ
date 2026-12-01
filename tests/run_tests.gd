@@ -20,6 +20,7 @@ func _initialize() -> void:
 	await _test_day6_and_day7_slabs_shelf_and_audio()
 	await _test_polish_fps_lighting_and_performance()
 	await _test_four_grading_companies_and_3d_slabs()
+	_test_real_world_company_grading_philosophies()
 
 	CardMeshBuilder.clear_cached_mesh()
 	SlabMeshBuilder.clear_caches()
@@ -969,3 +970,92 @@ func _test_four_grading_companies_and_3d_slabs() -> void:
 	root.remove_child(room)
 	room.free()
 	await process_frame
+
+
+func _test_real_world_company_grading_philosophies() -> void:
+	var card_db: Node = root.get_node("CardDatabase")
+	var cfg_pca: Dictionary = card_db.call("get_grading_config", "PCA")
+	var cfg_vgs: Dictionary = card_db.call("get_grading_config", "VGS")
+	var cfg_cga: Dictionary = card_db.call("get_grading_config", "CGA")
+	var cfg_lga: Dictionary = card_db.call("get_grading_config", "LGA")
+
+	# 1. Reverso descentrado (51/49 frente, 70/30 atrás): PCA da GEM MT 10 (≤75/25 atrás), CGA da GEM MINT 10 (no Pristine), VGS cae a 9.0 (sub-nota centrado 8.5)
+	var back_skew_cond: CardCondition = CardCondition.create_from_params(9101, 0.51, 0.50, 0.0, 0.0, 0.0, [], "", 0.70, 0.50)
+	var r_pca_1: Dictionary = GradingService.evaluate_condition(back_skew_cond, cfg_pca)
+	var r_cga_1: Dictionary = GradingService.evaluate_condition(back_skew_cond, cfg_cga)
+	var r_vgs_1: Dictionary = GradingService.evaluate_condition(back_skew_cond, cfg_vgs)
+	var raw_vgs1_subs: Variant = r_vgs_1.get("subgrades", {})
+	var vgs1_subs: Dictionary = raw_vgs1_subs if raw_vgs1_subs is Dictionary else {}
+	_assert_true(
+		int(r_pca_1.get("grade", 0)) == 10
+		and int(r_cga_1.get("grade", 0)) == 10 and not bool(r_cga_1.get("is_pristine", true))
+		and is_equal_approx(float(vgs1_subs.get("centering", 10.0)), 8.5)
+		and is_equal_approx(float(r_vgs_1.get("grade_score", 10.0)), 9.0),
+		"Reverso 70/30 con frente 51/49: PCA 10 y CGA Gem Mint 10 (no Pristine), pero VGS cae a 9.0 (CTR 8.5)",
+		"pca=%d cga=%s(prist=%s) vgs=%.1f(ctr=%.1f)" % [
+			int(r_pca_1.get("grade", 0)),
+			str(r_cga_1.get("label", "")),
+			str(r_cga_1.get("is_pristine", false)),
+			float(r_vgs_1.get("grade_score", 0.0)),
+			float(vgs1_subs.get("centering", 0.0)),
+		]
+	)
+
+	# 2. Micro-punto de fábrica en esquina (50/50 frente y reverso, corner_wear=0.045): PCA castiga a 9 entero, CGA tolera ≥9.5
+	var corner_dot_cond: CardCondition = CardCondition.create_from_params(9102, 0.50, 0.50, 0.045, 0.0, 0.0)
+	var r_pca_2: Dictionary = GradingService.evaluate_condition(corner_dot_cond, cfg_pca)
+	var r_cga_2: Dictionary = GradingService.evaluate_condition(corner_dot_cond, cfg_cga)
+	_assert_true(
+		int(r_pca_2.get("grade", 10)) == 9 and float(r_cga_2.get("grade_score", 0.0)) >= 9.5,
+		"Micro-blanqueamiento de esquina (0.045): PCA baja a 9 entero, CGA mantiene ≥9.5",
+		"pca=%d cga=%.1f" % [int(r_pca_2.get("grade", 0)), float(r_cga_2.get("grade_score", 0.0))]
+	)
+
+	# 3. Frontera 56/44 impecable: PCA da 9 entero (sin 9.5) y LGA da Mint 9 (sin 9.5, <950), mientras VGS y CGA otorgan 9.5
+	var front_56_cond: CardCondition = CardCondition.create_from_params(9103, 0.56, 0.50, 0.0, 0.0, 0.0, [], "", 0.50, 0.50)
+	var r_pca_3: Dictionary = GradingService.evaluate_condition(front_56_cond, cfg_pca)
+	var r_lga_3: Dictionary = GradingService.evaluate_condition(front_56_cond, cfg_lga)
+	var r_vgs_3: Dictionary = GradingService.evaluate_condition(front_56_cond, cfg_vgs)
+	var r_cga_3: Dictionary = GradingService.evaluate_condition(front_56_cond, cfg_cga)
+	var lga_3_pts: int = int(r_lga_3.get("score_1000", 0))
+	_assert_true(
+		int(r_pca_3.get("grade", 0)) == 9
+		and is_equal_approx(float(r_lga_3.get("grade_score", 0.0)), 9.0) and lga_3_pts >= 890 and lga_3_pts <= 949
+		and is_equal_approx(float(r_vgs_3.get("grade_score", 0.0)), 9.5)
+		and is_equal_approx(float(r_cga_3.get("grade_score", 0.0)), 9.5),
+		"Frente 56/44 impecable: PCA=9 y LGA=9 (890..949, sin 9.5), mientras VGS=9.5 y CGA=9.5",
+		"pca=%d lga=%.1f(%d) vgs=%.1f cga=%.1f" % [
+			int(r_pca_3.get("grade", 0)),
+			float(r_lga_3.get("grade_score", 0.0)),
+			lga_3_pts,
+			float(r_vgs_3.get("grade_score", 0.0)),
+			float(r_cga_3.get("grade_score", 0.0)),
+		]
+	)
+
+	# 4. Regla Beckett (VGS) de Sub-nota mínima +0.5 vs Ancla Doble (dos sub-notas empatadas en 8.5 fijan 8.5)
+	var single_85_cond: CardCondition = CardCondition.create_from_params(9104, 0.59, 0.50, 0.0, 0.0, 0.0, [], "", 0.50, 0.50)
+	var double_85_cond: CardCondition = CardCondition.create_from_params(9104, 0.59, 0.50, 0.12, 0.0, 0.0, [], "", 0.50, 0.50)
+	var r_vgs_s85: Dictionary = GradingService.evaluate_condition(single_85_cond, cfg_vgs)
+	var r_vgs_d85: Dictionary = GradingService.evaluate_condition(double_85_cond, cfg_vgs)
+	_assert_true(
+		is_equal_approx(float(r_vgs_s85.get("grade_score", 0.0)), 9.0)
+		and is_equal_approx(float(r_vgs_d85.get("grade_score", 0.0)), 8.5),
+		"Escalera VGS: única sub-nota 8.5 sube a 9.0 (+0.5), pero doble 8.5 ancla la nota final en 8.5",
+		"single=%.1f double=%.1f" % [float(r_vgs_s85.get("grade_score", 0.0)), float(r_vgs_d85.get("grade_score", 0.0))]
+	)
+
+	# 5. Error Holo Shift en carta limpia: CGA certifica ERROR 10, mientras PCA y VGS penalizan (<=8.5) sin error bonus
+	var holo_shift_cond: CardCondition = CardCondition.create_from_params(9105, 0.51, 0.50, 0.0, 0.0, 0.0, [], "holo_shift")
+	var r_cga_5: Dictionary = GradingService.evaluate_condition(holo_shift_cond, cfg_cga)
+	var r_pca_5: Dictionary = GradingService.evaluate_condition(holo_shift_cond, cfg_pca)
+	var r_vgs_5: Dictionary = GradingService.evaluate_condition(holo_shift_cond, cfg_vgs)
+	_assert_true(
+		bool(r_cga_5.get("is_error_certified", false))
+		and str(r_cga_5.get("misprint_tag", "")) == "HOLO SHIFT"
+		and int(r_cga_5.get("grade", 0)) == 10
+		and not bool(r_pca_5.get("is_error_certified", true)) and int(r_pca_5.get("grade", 10)) <= 8
+		and not bool(r_vgs_5.get("is_error_certified", true)) and float(r_vgs_5.get("grade_score", 10.0)) <= 8.5,
+		"Holo Shift: CGA certifica ERROR 10, mientras PCA (≤8) y VGS (≤8.5) lo penalizan como defecto",
+		"cga=%s pca=%d vgs=%.1f" % [str(r_cga_5.get("label", "")), int(r_pca_5.get("grade", 0)), float(r_vgs_5.get("grade_score", 0.0))]
+	)

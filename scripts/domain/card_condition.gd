@@ -1,10 +1,14 @@
 class_name CardCondition
 extends RefCounted
-## Estado físico determinista de una carta individual (centrado, esquinas, bordes, superficie y rayones).
+## Estado físico determinista de una carta individual (centrado frente/reverso, esquinas individuales, bordes, superficie y rayones).
+
+const CORNER_NAMES: Array[String] = ["TL", "TR", "BL", "BR"]
 
 var defect_seed: int = 0
 var centering_x: float = 0.50
 var centering_y: float = 0.50
+var back_centering_x: float = 0.50
+var back_centering_y: float = 0.50
 var corner_wear: float = 0.0
 var corner_wear_per_corner: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 var edge_wear: float = 0.0
@@ -74,6 +78,32 @@ static func create_pack_fresh(rng_seed: int) -> CardCondition:
 				cond.scratches.append(_make_scratch(rng, 0.35, 0.55))
 
 	cond.corner_wear_per_corner = _generate_corner_weights(rng, cond.corner_wear)
+
+	# Deriva realista de registro dúplex en la plancha trasera (frente y reverso se imprimen con tolerancia separada)
+	var back_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	back_rng.seed = int(cond.defect_seed) ^ 0x3C79A1
+	var mir_x: float = 1.0 - cond.centering_x
+	var mir_y: float = cond.centering_y
+	var back_roll: float = back_rng.randf()
+	if back_roll < 0.60:
+		cond.back_centering_x = clampf(mir_x + back_rng.randf_range(-0.025, 0.025), 0.22, 0.78)
+		cond.back_centering_y = clampf(mir_y + back_rng.randf_range(-0.025, 0.025), 0.22, 0.78)
+	elif back_roll < 0.88:
+		var b_sign: float = -1.0 if back_rng.randf() < 0.5 else 1.0
+		var shift_amt: float = back_rng.randf_range(0.08, 0.19)
+		if back_rng.randf() < 0.65:
+			cond.back_centering_x = clampf(0.50 + b_sign * shift_amt, 0.22, 0.78)
+			cond.back_centering_y = clampf(mir_y + back_rng.randf_range(-0.04, 0.04), 0.22, 0.78)
+		else:
+			cond.back_centering_x = clampf(mir_x + back_rng.randf_range(-0.04, 0.04), 0.22, 0.78)
+			cond.back_centering_y = clampf(0.50 + b_sign * shift_amt, 0.22, 0.78)
+	else:
+		# Clásico reverso descentrado (~69/31 a 74/26): aún válido para PCA 10 (≤75/25) pero bloquea VGS 10 / CGA Pristine
+		var heavy_sign: float = -1.0 if back_rng.randf() < 0.5 else 1.0
+		var heavy_amt: float = back_rng.randf_range(0.19, 0.24)
+		cond.back_centering_x = clampf(0.50 + heavy_sign * heavy_amt, 0.22, 0.78)
+		cond.back_centering_y = clampf(mir_y + back_rng.randf_range(-0.05, 0.05), 0.22, 0.78)
+
 	return cond
 
 
@@ -85,12 +115,16 @@ static func create_from_params(
 	edges: float,
 	surface: float,
 	scratch_list: Array[Dictionary] = [],
-	p_misprint_type: String = ""
+	p_misprint_type: String = "",
+	back_cx: float = -1.0,
+	back_cy: float = -1.0
 ) -> CardCondition:
 	var cond: CardCondition = CardCondition.new()
 	cond.defect_seed = absi(rng_seed)
 	cond.centering_x = clampf(cx, 0.15, 0.85)
 	cond.centering_y = clampf(cy, 0.15, 0.85)
+	cond.back_centering_x = clampf(1.0 - cond.centering_x, 0.10, 0.90) if back_cx < 0.0 else clampf(back_cx, 0.10, 0.90)
+	cond.back_centering_y = cond.centering_y if back_cy < 0.0 else clampf(back_cy, 0.10, 0.90)
 	cond.corner_wear = clampf(corners, 0.0, 1.0)
 	cond.edge_wear = clampf(edges, 0.0, 1.0)
 	cond.surface_wear = clampf(surface, 0.0, 1.0)
@@ -111,10 +145,35 @@ func worst_centering_ratio() -> float:
 	return maxf(x_ratio, y_ratio)
 
 
+func worst_back_centering_ratio() -> float:
+	var x_ratio: float = maxf(back_centering_x, 1.0 - back_centering_x)
+	var y_ratio: float = maxf(back_centering_y, 1.0 - back_centering_y)
+	return maxf(x_ratio, y_ratio)
+
+
+func max_single_corner_wear() -> float:
+	var worst: float = corner_wear
+	for c_val: float in corner_wear_per_corner:
+		if c_val > worst:
+			worst = c_val
+	return worst
+
+
+func worst_corner_name() -> String:
+	var best_idx: int = 0
+	var best_val: float = -1.0
+	for i: int in range(mini(corner_wear_per_corner.size(), CORNER_NAMES.size())):
+		if corner_wear_per_corner[i] > best_val:
+			best_val = corner_wear_per_corner[i]
+			best_idx = i
+	return CORNER_NAMES[best_idx]
+
+
 func detect_misprint_kind() -> String:
 	if not misprint_type.is_empty():
 		return misprint_type
-	if worst_centering_ratio() >= 0.68 and corner_wear <= 0.08 and edge_wear <= 0.08 and surface_wear <= 0.08:
+	var has_miscut_shift: bool = (worst_centering_ratio() >= 0.68 or worst_back_centering_ratio() >= 0.84)
+	if has_miscut_shift and corner_wear <= 0.08 and edge_wear <= 0.08 and surface_wear <= 0.08:
 		return "factory_miscut"
 	return ""
 
@@ -151,6 +210,8 @@ func to_dict() -> Dictionary:
 		"defect_seed": defect_seed,
 		"centering_x": centering_x,
 		"centering_y": centering_y,
+		"back_centering_x": back_centering_x,
+		"back_centering_y": back_centering_y,
 		"corner_wear": corner_wear,
 		"corner_wear_per_corner": corners_arr,
 		"edge_wear": edge_wear,
@@ -165,6 +226,8 @@ static func from_dict(data: Dictionary) -> CardCondition:
 	cond.defect_seed = int(data.get("defect_seed", 0))
 	cond.centering_x = float(data.get("centering_x", 0.5))
 	cond.centering_y = float(data.get("centering_y", 0.5))
+	cond.back_centering_x = float(data.get("back_centering_x", 1.0 - cond.centering_x))
+	cond.back_centering_y = float(data.get("back_centering_y", cond.centering_y))
 	cond.corner_wear = float(data.get("corner_wear", 0.0))
 	cond.edge_wear = float(data.get("edge_wear", 0.0))
 	cond.surface_wear = float(data.get("surface_wear", 0.0))

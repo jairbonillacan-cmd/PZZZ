@@ -24,11 +24,13 @@ static func compute(card_def: CardDefinition, condition: CardCondition) -> Dicti
 	var front_top: float = budget_y * cy
 	var front_bottom: float = budget_y * (1.0 - cy)
 
-	# Al voltear horizontalmente la carta física, los márgenes izquierdo y derecho se invierten.
-	var back_left: float = budget_x * (1.0 - cx)
-	var back_right: float = budget_x * cx
-	var back_top: float = front_top
-	var back_bottom: float = front_bottom
+	# Reverso físico independiente (por defecto espejado 1.0 - cx cuando no hay deriva dúplex).
+	var back_cx: float = clampf(condition.back_centering_x, 0.10, 0.90) if condition != null else 0.50
+	var back_cy: float = clampf(condition.back_centering_y, 0.10, 0.90) if condition != null else 0.50
+	var back_left: float = budget_x * back_cx
+	var back_right: float = budget_x * (1.0 - back_cx)
+	var back_top: float = budget_y * back_cy
+	var back_bottom: float = budget_y * (1.0 - back_cy)
 
 	var inner_w: float = float(TEX_WIDTH) - budget_x
 	var inner_h: float = float(TEX_HEIGHT) - budget_y
