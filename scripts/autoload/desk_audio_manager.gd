@@ -43,6 +43,8 @@ func _ready() -> void:
 	_clips["uv_hum"] = synthesize_clip("uv_hum", 0.145, 185.0)
 	_clips["slab_crack"] = synthesize_clip("slab_crack", 0.170, 1280.0)
 	_clips["cloth_wipe"] = synthesize_clip("cloth_wipe", 0.150, 440.0)
+	_clips["phone_scan"] = synthesize_clip("phone_scan", 0.180, 1760.0)
+	_clips["chase_reveal"] = synthesize_clip("chase_reveal", 1.100, 523.25)
 
 	for i: int in range(POOL_SIZE):
 		var player: AudioStreamPlayer = AudioStreamPlayer.new()
@@ -183,6 +185,23 @@ static func synthesize_clip(kind: String, duration_sec: float = 0.08, freq_hz: f
 				var env_cw: float = sin(norm * PI) * 0.85
 				lp_state = lerpf(lp_state, hp_noise, 0.16)
 				sample = (lp_state * 0.58 + sin(TAU * freq_hz * t) * 0.06) * env_cw
+			"phone_scan":
+				# Doble pitido de escáner de app: dos notas cortas, la segunda una quinta arriba
+				var b1: float = exp(-absf(norm - 0.16) * 30.0) if norm < 0.42 else 0.0
+				var b2: float = exp(-absf(norm - 0.62) * 30.0) if norm >= 0.42 else 0.0
+				sample = sin(TAU * freq_hz * t) * 0.42 * b1 + sin(TAU * freq_hz * 1.335 * t) * 0.42 * b2
+			"chase_reveal":
+				# Arpegio ascendente de dos octavas con destellos: la carta estrella del sobre
+				var c_acc: float = 0.0
+				var steps: Array[float] = [1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0]
+				for ci: int in range(steps.size()):
+					var cs_t: float = float(ci) * 0.075
+					if t >= cs_t:
+						var cdt: float = t - cs_t
+						var cenv: float = exp(-cdt * 3.2) * (1.0 - exp(-cdt * 120.0))
+						c_acc += sin(TAU * freq_hz * steps[ci] * cdt) * cenv * 0.2
+				var sparkle: float = hp_noise * 0.08 * (0.5 + 0.5 * sin(TAU * 13.0 * t)) * exp(-norm * 2.5)
+				sample = c_acc + sparkle
 			_:
 				sample = sin(TAU * freq_hz * t) * exp(-norm * 6.0) * 0.4
 
@@ -212,6 +231,14 @@ func play_clip(kind: String, pitch: float = 1.0, volume_offset_db: float = 0.0) 
 		player.pitch_scale = clampf(pitch, 0.5, 2.0)
 		player.volume_db = -8.0 + volume_offset_db
 		player.play()
+
+
+func play_phone_scan() -> void:
+	play_clip("phone_scan", 1.0, -4.0)
+
+
+func play_chase_reveal() -> void:
+	play_clip("chase_reveal", 1.0, 0.0)
 
 
 func play_lamp_click() -> void:

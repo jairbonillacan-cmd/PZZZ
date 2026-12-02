@@ -315,13 +315,18 @@ func reveal_next_card(instant: bool = false) -> Card3D:
 		_running_pack_value_usd = snappedf(_running_pack_value_usd + float(reveal_info.get("market_value_usd", 0.0)), 0.01)
 
 		if _is_big_hit(card.card_def) and not instant and DisplayServer.get_name() != "headless":
-			_spawn_spark_burst(INSPECT_POS, Color("#FBBF24"), 26)
+			# Carta estrella (Ilustración / Hiper Rara): más chispas, arpegio propio y sacudida mayor.
+			var is_chase: bool = card.card_def.rarity == "illustration_rare" or card.card_def.rarity == "hyper_rare_gold"
+			_spawn_spark_burst(INSPECT_POS, Color("#FBBF24"), 60 if is_chase else 26)
 			var audio: Node = get_node_or_null("/root/DeskAudio")
 			if audio != null:
-				audio.call("play_clip", "gem_mint_chime", 1.1, -3.0)
+				if is_chase:
+					audio.call("play_chase_reveal")
+				else:
+					audio.call("play_clip", "gem_mint_chime", 1.1, -3.0)
 			var events: Node = get_node_or_null("/root/GameEvents")
 			if events != null:
-				events.emit_signal("camera_shake_requested", 0.005, 0.22)
+				events.emit_signal("camera_shake_requested", 0.012 if is_chase else 0.005, 0.45 if is_chase else 0.22)
 
 		if _card_showcase != null:
 			_card_showcase.accept_revealed_card(card, slot_idx, instant)

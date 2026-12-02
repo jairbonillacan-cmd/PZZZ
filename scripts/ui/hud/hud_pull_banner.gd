@@ -86,8 +86,13 @@ func show_card(card_payload: Dictionary) -> void:
 	var is_new: bool = bool(card_payload.get("is_new_dex", false))
 	var copies: int = maxi(1, int(card_payload.get("copy_count", 1)))
 
+	# Carta estrella: etiqueta dorada, franja gruesa, nombre más grande y se queda más tiempo en pantalla.
+	var is_chase: bool = rarity == "illustration_rare" or rarity == "hyper_rare_gold"
 	_style.border_color = UiPalette.rarity_color(rarity)
-	_rarity.text = UiPalette.rarity_label(rarity).to_upper()
+	_style.bg_color = Color("#FFF1C9") if is_chase else UiPalette.PAPER
+	_style.border_width_left = 12 if is_chase else 6
+	_name.add_theme_font_size_override("font_size", 32 if is_chase else 26)
+	_rarity.text = ("CARTA ESTRELLA · " if is_chase else "") + UiPalette.rarity_label(rarity).to_upper()
 	_stamp.visible = true
 	_stamp_label.text = "NUEVA EN DEX" if is_new else "REPETIDA ×%d" % copies
 	(_stamp.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = UiPalette.LAMP if is_new else Color(UiPalette.INK, 0.12)
@@ -113,7 +118,7 @@ func show_card(card_payload: Dictionary) -> void:
 		_tween.tween_property(self, "modulate:a", 1.0, 0.14)
 		_tween.tween_property(self, "offset_top", _rest_top, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		_tween.tween_property(self, "offset_bottom", _rest_top, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		_tween.chain().tween_interval(HOLD_SECONDS)
+		_tween.chain().tween_interval(HOLD_SECONDS * (1.8 if is_chase else 1.0))
 		_tween.chain().tween_property(self, "modulate:a", 0.0, FADE_SECONDS)
 		_tween.chain().tween_callback(func() -> void:
 			visible = false

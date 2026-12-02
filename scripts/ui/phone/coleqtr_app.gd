@@ -196,6 +196,9 @@ func scan_target() -> Dictionary:
 	if career == null or _target_card == null:
 		return {}
 	_last_quote = career.scan_card_price(_target_card)
+	var audio: Node = get_node_or_null("/root/DeskAudio")
+	if audio != null and audio.has_method("play_phone_scan"):
+		audio.call("play_phone_scan")
 	_quote_variant_key = PriceGuideService.variant_key(_target_card)
 	_quote_day = career.profile.current_day if career.profile != null else 1
 	_tab = TAB_SCAN
