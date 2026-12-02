@@ -777,7 +777,18 @@ static func _build_convention_raw_card(
 			"asking_price_usd": 1.0,
 			"card_dict": {},
 		}
-	var chosen: CardDefinition = pool[rng.randi_range(0, pool.size() - 1)]
+	# En un card show la gente trae sus "hits" a vender, no infrecuentes de centavos: el pool se pondera por rareza.
+	var weights: Dictionary = {"uncommon": 1.0, "holo_rare": 4.0, "double_rare_ex": 3.0, "illustration_rare": 1.2, "hyper_rare_gold": 0.4}
+	var total_w: float = 0.0
+	for cdef_w: CardDefinition in pool:
+		total_w += float(weights.get(cdef_w.rarity, 1.0))
+	var roll_w: float = rng.randf() * total_w
+	var chosen: CardDefinition = pool[pool.size() - 1]
+	for cdef_p: CardDefinition in pool:
+		roll_w -= float(weights.get(cdef_p.rarity, 1.0))
+		if roll_w <= 0.0:
+			chosen = cdef_p
+			break
 	var finish: String = chosen.supported_finishes[rng.randi_range(0, chosen.supported_finishes.size() - 1)] if not chosen.supported_finishes.is_empty() else "standard"
 	var seed_val: int = int(rng.randi() & 0x7FFFFFFF)
 
