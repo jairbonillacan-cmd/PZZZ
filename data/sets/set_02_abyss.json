@@ -5,7 +5,7 @@
   "release_year": 2026,
   "release_order": 2,
   "out_of_print": false,
-  "total_base_cards": 8,
+  "total_base_cards": 12,
   "pack_config": {
     "cards_per_pack": 5,
     "pack_msrp_usd": 5.99,
@@ -20,7 +20,7 @@
   "cards": [
     {
       "id": "eab_001",
-      "collector_number": "001/008",
+      "collector_number": "001/012",
       "name": "Umbraclaw",
       "title": "Acechador Nocturno",
       "element": "psychic",
@@ -51,7 +51,7 @@
     },
     {
       "id": "eab_002",
-      "collector_number": "002/008",
+      "collector_number": "002/012",
       "name": "Pelagix",
       "title": "Faro de la Fosa",
       "element": "water",
@@ -82,7 +82,7 @@
     },
     {
       "id": "eab_003",
-      "collector_number": "003/008",
+      "collector_number": "006/012",
       "name": "Obsidryx",
       "title": "Centinela Vítreo",
       "element": "metal",
@@ -113,7 +113,7 @@
     },
     {
       "id": "eab_004",
-      "collector_number": "004/008",
+      "collector_number": "007/012",
       "name": "Noxmoth",
       "title": "Polilla del Vacío",
       "element": "grass",
@@ -144,7 +144,7 @@
     },
     {
       "id": "eab_005",
-      "collector_number": "005/008",
+      "collector_number": "010/012",
       "name": "Astralisk",
       "title": "Serpiente de Corona",
       "element": "electric",
@@ -175,7 +175,7 @@
     },
     {
       "id": "eab_006",
-      "collector_number": "006/008",
+      "collector_number": "012/012",
       "name": "Vesperion EX",
       "title": "Soberano del Eclipse",
       "element": "psychic",
@@ -205,7 +205,7 @@
     },
     {
       "id": "eab_007",
-      "collector_number": "007/008",
+      "collector_number": "013/012",
       "name": "Thalassor",
       "title": "Leviatán del Abismo",
       "element": "water",
@@ -235,7 +235,7 @@
     },
     {
       "id": "eab_008",
-      "collector_number": "008/008",
+      "collector_number": "014/012",
       "name": "Eclipsarion Prime",
       "title": "Corona del Vacío",
       "element": "dragon",
@@ -262,6 +262,192 @@
       "market_prices_usd": {
         "cosmos_holo": 95.00,
         "gold_etched": 110.00
+      }
+    },
+    {
+      "id": "eab_009",
+      "collector_number": "003/012",
+      "name": "Abismito",
+      "title": "Linterna del Fondo",
+      "element": "water",
+      "stage": "Basic",
+      "hp": 60,
+      "rarity": "common",
+      "art_layout": "standard_frame",
+      "palette_primary": "#075985",
+      "palette_secondary": "#7DD3FC",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Destello Abisal",
+          "energy_cost": ["water"],
+          "damage": 20,
+          "effect_tag": "none",
+          "description": "Enciende su farol y deslumbra al rival."
+        }
+      ],
+      "weakness": "electric",
+      "retreat_cost": 1,
+      "illustrator": "M. Aoki",
+      "flavor_text": "Su farolito es la única luz que verás en un sobre de Eclipse Abisal recién abierto.",
+      "market_prices_usd": {
+        "standard": 0.07,
+        "reverse_holo": 0.30
+      }
+    },
+    {
+      "id": "eab_010",
+      "collector_number": "004/012",
+      "name": "Sombrizo",
+      "title": "Erizo de Sombra",
+      "element": "psychic",
+      "stage": "Basic",
+      "hp": 70,
+      "rarity": "common",
+      "art_layout": "standard_frame",
+      "palette_primary": "#3B0764",
+      "palette_secondary": "#E9D5FF",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Púas Umbrías",
+          "energy_cost": ["psychic", "colorless"],
+          "damage": 20,
+          "effect_tag": "none",
+          "description": "Eriza sus púas de sombra cuando se apaga la lámpara."
+        }
+      ],
+      "weakness": "metal",
+      "retreat_cost": 1,
+      "illustrator": "Y. Himeno",
+      "flavor_text": "Solo aparece cuando el estudio queda a oscuras.",
+      "market_prices_usd": {
+        "standard": 0.08,
+        "reverse_holo": 0.33
+      }
+    },
+    {
+      "id": "eab_011",
+      "collector_number": "005/012",
+      "name": "Ferrucha",
+      "title": "Concha de Hierro",
+      "element": "metal",
+      "stage": "Basic",
+      "hp": 80,
+      "rarity": "common",
+      "art_layout": "standard_frame",
+      "palette_primary": "#1E293B",
+      "palette_secondary": "#94A3B8",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Caparazón",
+          "energy_cost": ["metal", "colorless"],
+          "damage": 10,
+          "effect_tag": "reduce_damage_10",
+          "description": "Se encierra en su concha y aguanta el golpe."
+        }
+      ],
+      "weakness": "fire",
+      "retreat_cost": 2,
+      "illustrator": "T. Shibata",
+      "flavor_text": "Los buzos la confunden con un toploader oxidado.",
+      "market_prices_usd": {
+        "standard": 0.07,
+        "reverse_holo": 0.31
+      }
+    },
+    {
+      "id": "eab_012",
+      "collector_number": "008/012",
+      "name": "Lumbranka",
+      "title": "Brasa Submarina",
+      "element": "fire",
+      "stage": "Stage 1",
+      "hp": 100,
+      "rarity": "uncommon",
+      "art_layout": "standard_frame",
+      "palette_primary": "#9A3412",
+      "palette_secondary": "#FDBA74",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Vapor Hirviente",
+          "energy_cost": ["fire", "colorless"],
+          "damage": 50,
+          "effect_tag": "burn_chance_10",
+          "description": "Hierve el agua a su alrededor hasta formar una nube."
+        }
+      ],
+      "weakness": "water",
+      "retreat_cost": 1,
+      "illustrator": "R. Ishiguro",
+      "flavor_text": "Arde incluso a mil metros de profundidad, junto a las chimeneas del fondo marino.",
+      "market_prices_usd": {
+        "standard": 0.17,
+        "reverse_holo": 0.52
+      }
+    },
+    {
+      "id": "eab_013",
+      "collector_number": "009/012",
+      "name": "Tenebrel",
+      "title": "Anguila del Eclipse",
+      "element": "dragon",
+      "stage": "Stage 1",
+      "hp": 110,
+      "rarity": "uncommon",
+      "art_layout": "standard_frame",
+      "palette_primary": "#312E81",
+      "palette_secondary": "#A5B4FC",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Coletazo Lunar",
+          "energy_cost": ["dragon", "colorless"],
+          "damage": 60,
+          "effect_tag": "none",
+          "description": "Un latigazo de cola que deja un halo plateado."
+        }
+      ],
+      "weakness": "dragon",
+      "retreat_cost": 2,
+      "illustrator": "N. Saitou",
+      "flavor_text": "Nada en círculos cada vez que hay eclipse, como si contara los segundos.",
+      "market_prices_usd": {
+        "standard": 0.19,
+        "reverse_holo": 0.55
+      }
+    },
+    {
+      "id": "eab_014",
+      "collector_number": "011/012",
+      "name": "Kraknova",
+      "title": "Kraken Estelar",
+      "element": "water",
+      "stage": "Stage 2",
+      "hp": 180,
+      "rarity": "holo_rare",
+      "art_layout": "holo_frame",
+      "palette_primary": "#0C4A6E",
+      "palette_secondary": "#C4B5FD",
+      "supported_finishes": ["cosmos_holo", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Abrazo Galáctico",
+          "energy_cost": ["water", "water", "colorless"],
+          "damage": 130,
+          "effect_tag": "cosmos_surge",
+          "description": "Ocho tentáculos de polvo estelar envuelven el tapete entero."
+        }
+      ],
+      "weakness": "electric",
+      "retreat_cost": 3,
+      "illustrator": "A. Komiyama",
+      "flavor_text": "Dicen que su holo cósmico muestra constelaciones que no existen en ningún cielo.",
+      "market_prices_usd": {
+        "cosmos_holo": 1.50,
+        "reverse_holo": 1.05
       }
     }
   ]
