@@ -1,0 +1,95 @@
+{
+  "schema_version": "1.0.0",
+  "phase": 8,
+  "domain": "real_singles_market_conditions_and_grading_reference",
+  "condition_scale_raw": {
+    "tiers": [
+      { "id": "mint_nm", "label": "Mint / Near Mint", "value_multiplier": { "min": 0.95, "max": 1.0 }, "desc": "sin marcas; bordes nítidos" },
+      { "id": "lightly_played", "label": "Lightly Played", "value_multiplier": { "min": 0.6, "max": 0.75 }, "desc": "roce leve en bordes/esquinas" },
+      { "id": "moderately_played", "label": "Moderately Played", "value_multiplier": { "min": 0.4, "max": 0.55 }, "desc": "marcas visibles, aún jugable" },
+      { "id": "heavily_played", "label": "Heavily Played", "value_multiplier": { "min": 0.25, "max": 0.35 }, "desc": "desgaste fuerte, pliegues leves" },
+      { "id": "damaged", "label": "Damaged", "value_multiplier": { "min": 0.1, "max": 0.2 }, "desc": "pliegues marcados, manchas, daño serio" }
+    ],
+    "note": "Multiplicadores sobre el precio de mercado NM; rango observado en tiendas/listados reales"
+  },
+  "grading_systems": {
+    "companies": [
+      { "id": "psa", "scale": "1-10 enteros", "criteria": ["centrado", "esquinas", "bordes", "superficie"], "note": "grado 10 (Gem Mint) = máximo premium de reventa" },
+      { "id": "bgs", "scale": "1-10 con medios puntos + 4 subgrados", "note": "Black Label Pristine = cima absoluta" },
+      { "id": "cgc", "scale": "1-10 con subescala", "note": "alternativa de coste medio" }
+    ],
+    "raw_to_grade_equivalence": { "nm": "PSA 7-9", "lp": "PSA 5-7", "mp": "PSA 3-5" },
+    "grading_cost_usd": { "min": 15, "max": 100, "note": "según tier; servicios premium para cartas declaradas > $1,000" },
+    "premium_behavior": "paso de 9→10 multiplica el valor muchas veces; el 10 de una chase puede valer 3-10x su precio raw",
+    "population_reports": "el número de copias en cada grado ('pop') es un driver de precio público"
+  },
+  "auction_records": {
+    "note": "Cifras verificadas de prensa y casas de subasta",
+    "records": [
+      { "card_desc": "promo de ilustración de 1998 (concurso, pocos ejemplares)", "sale_usd": 16500000, "year": 2026, "note": "récord absoluto; el mismo ejemplar se compró en 2022 por $5,275,000" },
+      { "card_desc": "clásica Fase 2 fuego holo 1st Edition (venta privada)", "sale_usd": 1385000 },
+      { "card_desc": "clásica Fase 2 fuego shadowless 1st Edition PSA 10", "sale_usd": 550000, "venue": "Heritage Auctions" },
+      { "card_desc": "misma carta PSA 10 (venta anterior)", "sale_usd": 420000, "year": 2022 },
+      { "card_desc": "misma carta holo PSA 10 1st Edition (grado menor)", "sale_usd": 213500 },
+      { "card_desc": "promo de ilustración en grado medio (PSA 5)", "sale_usd": 344040 }
+    ],
+    "lesson_for_dekimon": "El top del mercado lo dominan 2 factores: escasez extrema (promos de evento) + estado perfecto verificado (grado 10). Tu sim necesita ambos: promos de evento únicas y un minijuego de grading."
+  },
+  "singles_price_tiers": {
+    "source_note": "Rangos reales de mercado (listados y catálogos de precios)",
+    "tiers": [
+      { "rarity": "common", "price_usd": { "min": 0.05, "max": 0.38 } },
+      { "rarity": "uncommon", "price_usd": { "min": 0.1, "max": 0.5 } },
+      { "rarity": "rare_holo", "price_usd": { "min": 0.5, "max": 5 } },
+      { "rarity": "double_rare_ex", "price_usd": { "min": 1, "max": 12 } },
+      { "rarity": "ultra_rare", "price_usd": { "min": 3, "max": 25 } },
+      { "rarity": "hyper_rare_gold", "price_usd": { "min": 8, "max": 60 } },
+      { "rarity": "illustration_rare", "price_usd": { "min": 8, "max": 60 } },
+      { "rarity": "special_illustration_rare_chase", "price_usd": { "min": 25, "max": 300 } },
+      { "rarity": "vintage_holo_prerelease_stamped", "price_usd": { "min": 20, "max": 1000 } },
+      { "rarity": "graded_gem_10_chase", "price_usd": { "min": 500, "max": 5000 } }
+    ]
+  },
+  "pack_ev_reality": {
+    "verified_finding": "Abrir sobres recientes devuelve en promedio 30-54% de lo gastado: ABRIR SOBRES ES PÉRDIDA MATEMÁTICA",
+    "implication": "Los comunes/uncommons aportan centavos; las IR/SAR/HR concentran casi todo el EV; los jugadores abren por entretenimiento, no por retorno",
+    "top_hit_odds_sample": { "one_in": { "min": 80, "max": 90 }, "per_pack_pct": { "min": 1.1, "max": 1.2 }, "note": "hit superior de ciertos sets según calculadoras de pull-rate" }
+  },
+  "price_drivers": [
+    { "driver": "meta competitivo", "effect": "una carta dominante sube 5-20x en semanas; cae tras el ban/rotación" },
+    { "driver": "estado y grado", "effect": "NM→PSA10 = multiplicador 2-10x" },
+    { "driver": "escasez/población", "effect": "promos de evento y 1st Edition mandan sobre cualquier rara normal" },
+    { "driver": "edad del set", "effect": "rotación HUNDE precios competitivos pero SUBE los nostálgicos con los años" },
+    { "driver": "hype cultural", "effect": "películas, streamers y anuncios de producto mueven picos de 2-5x" }
+  ],
+  "fake_detection_checks": {
+    "game_mechanic_ready": true,
+    "checks": [
+      { "id": "light_test", "desc": "una carta real tiene núcleo opaco: la luz no la atraviesa" },
+      { "id": "weight_thickness", "desc": "peso ~1.7-2.0g y grosor 0.30-0.34mm; falsas suelen ser más ligeras/finas" },
+      { "id": "print_texture", "desc": "foil texturizado y microimpresión ausentes en falsas" },
+      { "id": "color_centering", "desc": "colores apagados y mal centrado delatan reimpresiones" },
+      { "id": "energy_symbol_font", "desc": "tipografías ligeramente distintas en falsificaciones" }
+    ]
+  },
+  "dekimon_economy_spec": {
+    "price_formula": "precio = base_por_rareza x multiplicador_condicion x multiplicador_demanda(metas/rotación/hype) x bonus_grado",
+    "base_by_rarity_suggested": { "common": 0.1, "uncommon": 0.25, "rare": 1.0, "double_rare": 4, "ultra_rare": 10, "ir": 25, "sar": 80, "hr": 15, "relic_spec": 40, "promo_event": 150 },
+    "shop_behavior": "NPC compra al 40-70% del mercado; el jugador gana por arbitraje, grading exitoso y detección de falsas",
+    "pack_design_truth": "EV de sobre ≈ 40-55% del precio: el juego debe hacer el abrir sobres divertido (curva de hits) y el comprar singles eficiente; así se replican las dos economías reales",
+    "condition_tiers": ["mint", "near_mint", "lightly_played", "moderately_played", "heavily_played", "damaged"],
+    "grading_minigame": "enviar carta a 'la certificador' con coste de moneda; resultado = tirada ponderada por condición real; grado 10 multiplica x3-x10"
+  },
+  "sources": [
+    "https://www.psacard.com/gradingstandards",
+    "https://comics.ha.com/tutorial/tcg-card-grading.s",
+    "https://pregradecards.com/blog/bgs-grading-complete-guide",
+    "https://majorsportscards.com/blogs/news/understanding-card-grading-psa-vs-bgs-vs-cgc-explained",
+    "https://www.tcgplayer.com/content/article/How-to-Tell-the-Rarity-of-a-Pok%C3%A9mon-Card/3bc6c211-f4ce-4c4d-b823-74f3790ebaeb/",
+    "https://www.reddit.com/r/PokeInvesting/comments/1usnz6u/",
+    "https://theexpectedvalue.com/pokemon",
+    "https://www.pokemonpricetracker.com/sets",
+    "https://evolvault.com/pages/pokemon-pull-rate-calculator",
+    "https://www.pkmn.gg/most-expensive-rarities/common"
+  ]
+}

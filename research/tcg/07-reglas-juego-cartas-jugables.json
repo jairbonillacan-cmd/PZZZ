@@ -1,0 +1,110 @@
+{
+  "schema_version": "1.0.0",
+  "phase": 7,
+  "domain": "real_game_rules_and_playable_card_design_curves",
+  "deck_construction_rules": {
+    "deck_size_exact": 60,
+    "copy_limit_per_name": 4,
+    "copy_limit_exceptions": ["basic_energy_unlimited", "ace_spec_1_total"],
+    "minimum_basics": 1,
+    "supported_formats": { "standard": "últimas 3 marcas de regulación", "expanded_legacy": "todas las marcas con banlist", "casual": "sin restricción de marcas" }
+  },
+  "match_setup": {
+    "opening_hand": 7,
+    "prize_cards": 6,
+    "active_slot": 1,
+    "bench_limit": 5,
+    "mulligan_rule": "sin criatura básica en mano inicial = robar de nuevo; el rival puede robar 1 carta por cada mulligan tuyo"
+  },
+  "turn_structure": [
+    { "order": 1, "phase": "robar", "rule": "roba 1 carta (el jugador inicial NO roba en su primer turno)" },
+    { "order": 2, "phase": "colocar criaturas", "rule": "ilimitadas básicas a la banca" },
+    { "order": 3, "phase": "energía", "rule": "1 carta de energía por turno, a 1 criatura" },
+    { "order": 4, "phase": "evolución", "rule": "1 evolución por criatura por turno; NUNCA la turno en que se jugó la básica" },
+    { "order": 5, "phase": "retirada", "rule": "1 retirada por turno pagando el coste" },
+    { "order": 6, "phase": "entrenadores", "rule": "1 partidario por turno; objetos ilimitados; estadio 1 activo" },
+    { "order": 7, "phase": "atacar", "rule": "1 ataque con la criatura activa; requiere coste completo" },
+    { "order": 8, "phase": "final", "rule": "resolución de veneno/quemadura entre turnos" }
+  ],
+  "win_conditions": [
+    "tomar las 6 cartas de premio",
+    "el rival no coloca criatura básica al inicio (y elige no reponer)",
+    "el rival no puede robar al inicio de su turno"
+  ],
+  "damage_math": {
+    "counters_step": 10,
+    "weakness": "×2, se aplica una sola vez",
+    "resistance": "-30 fijo (era moderna)",
+    "between_turns_ticks": "veneno y quemadura dañan tras cada turno",
+    "heals_on": ["evolucionar", "retirarse", "efecto específico"]
+  },
+  "special_conditions": {
+    "count": 5,
+    "only_affect": "criatura activa",
+    "mutually_exclusive_group": { "members": ["asleep", "paralyzed", "confused"], "rule": "una nueva reemplaza a la anterior (se representan girando la carta)" },
+    "asleep": { "effect": "no ataca ni retrocede", "recovery": "lanza 1 moneda al final de cada turno propio: cara = despierta" },
+    "paralyzed": { "effect": "no ataca ni retrocede", "recovery": "se cura automáticamente al final del turno del jugador afectado" },
+    "confused": { "effect": "para atacar lanza 1 moneda: sello = 30 de daño a sí misma y el ataque falla", "recovery": "por curación/evolución/retirada" },
+    "burned": { "effect": "daño entre turnos (moderno: 20) + lanza 1 moneda para sanar (cara = curada)", "coexists_with": ["poisoned"] },
+    "poisoned": { "effect": "daño entre turnos (moderno: 10)", "coexists_with": ["burned", "asleep", "paralyzed", "confused"] }
+  },
+  "power_creep_reference": {
+    "source_note": "Datos verificados de análisis históricos",
+    "eras": [
+      { "era": "Clásica (1999-2003)", "avg_hp_base_set": 72.5, "hp_ceiling": 120, "attack_ceiling": "60-120" },
+      { "era": "EX (2003-2014)", "hp_ceiling": 200, "note": "la mecánica ex introduce el salto" },
+      { "era": "XY (2013-2016)", "hp_ceiling": 230 },
+      { "era": "SWSH (2019-2023)", "hp_ceiling": "300+ (VMAX)", "note": "mecánica VMAX rompe el techo" },
+      { "era": "SV (2023-2025)", "avg_hp": 230, "hp_range": "30-380", "note": "el promedio triplicó al clásico en ~25 años" }
+    ],
+    "design_lesson": "Cada nueva mecánica de era añade +20% a +70% de PS sobre la criatura normal equivalente; el techo sube una vez por era",
+    "dekimon_era_1_curve": {
+      "hp_range": "30-380",
+      "basic_common": { "min": 40, "max": 90 },
+      "stage1": { "min": 80, "max": 140 },
+      "stage2": { "min": 130, "max": 180 },
+      "x_basic": { "min": 180, "max": 240 },
+      "x_stage2": { "min": 300, "max": 340 },
+      "x_ultra_mega": { "min": 340, "max": 380 },
+      "attack_damage_typical": { "commons": "10-60", "mid": "60-160", "chase": "180-320" }
+    }
+  },
+  "trainer_functional_taxonomy": {
+    "purpose": "Taxonomía FUNCIONAL para diseñar los 37 entrenadores del Set 01 Dekimon",
+    "roles": [
+      { "id": "draw", "label": "Robo", "share_pct": { "min": 20, "max": 30 }, "pattern": "descarta algo → roba 2-4; el partidario estrella roba 3" },
+      { "id": "search", "label": "Búsqueda", "share_pct": { "min": 20, "max": 30 }, "pattern": "descarta X → busca criatura/energía/carta concreta" },
+      { "id": "acceleration", "label": "Aceleración de energía", "share_pct": { "min": 8, "max": 15 }, "pattern": "energía extra desde mano/descarte/banca" },
+      { "id": "switching", "label": "Movilidad", "share_pct": { "min": 5, "max": 10 }, "pattern": "cambia activo gratis o con coste reducido" },
+      { "id": "healing", "label": "Curación", "share_pct": { "min": 5, "max": 10 }, "pattern": "quita 30-120 daño o condiciones" },
+      { "id": "protection", "label": "Protección", "share_pct": { "min": 5, "max": 10 }, "pattern": "previene daño/efectos 1 turno" },
+      { "id": "disruption", "label": "Disrupción", "share_pct": { "min": 5, "max": 12 }, "pattern": "descarta mano/rival, bloquea robo, knock-out controlado" },
+      { "id": "recovery", "label": "Recuperación", "share_pct": { "min": 5, "max": 10 }, "pattern": "trae del descarte criaturas/energía" },
+      { "id": "tech_conditional", "label": "Tecnología condicional", "share_pct": { "min": 5, "max": 10 }, "pattern": "efecto fuerte con condición (solo si quedan premios, etc.)" }
+    ],
+    "typical_set_37": { "item": 16, "supporter": 11, "tool": 6, "stadium": 4, "distribution_note": "robo+búsqueda ≈ 50% de los entrenadores; 1 RELIC SPEC por set" }
+  },
+  "special_energy_taxonomy": [
+    "multicolor (cuenta como cualquier tipo)",
+    "doble (2 unidades de 1 tipo)",
+    "de efecto (protección, robo al descartarse)",
+    "condicional (solo en ciertas criaturas/situaciones)",
+    "1-3 por set moderno es lo normal"
+  ],
+  "dekimon_rule_spec": {
+    "deck": 60, "copy_limit": 4, "prizes": 6, "bench": 5, "hand": 7,
+    "energy_per_turn": 1, "supporter_per_turn": 1, "relic_spec_per_deck": 1,
+    "conditions": ["dormido", "paralizado", "confuso", "quemado", "envenenado"],
+    "notes": "Copiar la estructura reglaria al 90% (probada 27 años); diferenciarse en: nombres de condiciones, el coste de retirada como decisión más visible, y el premia-sistema (p.ej. 5 premios en partidas rápidas para el modo móvil)"
+  },
+  "sources": [
+    "https://tcg.pokemon.com/assets/img/learn-to-play/getting-started/quick-start-rules/en-us/quick_start_rulebook.pdf",
+    "https://bulbapedia.bulbagarden.net/wiki/Special_Condition_(TCG)",
+    "https://www.elite-four.at/en/blogs/journal/pokemon-tcg-rules-for-beginners",
+    "https://www.tcgplayer.com/content/article/Rule-Recap-Special-Conditions/7ad943f6-a14c-48ad-ba76-73baca6ed830",
+    "https://www.tcgplayer.com/content/article/A-Short-History-of-HP-Power-Creep-in-the-Pok%C3%A9mon-TCG/1e5b2be9-1b66-409f-b67c-1fdab035d5ff/",
+    "https://www.cutortap.com/2023/10/power-creep-and-its-history-in-the-pokemon-tcg",
+    "https://levelsptcg.com/hp-in-pokemon-cards",
+    "https://bulbapedia.bulbagarden.net/wiki/HP_(TCG)"
+  ]
+}
