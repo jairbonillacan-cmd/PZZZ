@@ -11,10 +11,10 @@
     "pack_msrp_usd": 38.00,
     "vintage_print": true,
     "hit_slot_weights": {
-      "holo_rare": 45,
-      "double_rare_ex": 25,
-      "illustration_rare": 20,
-      "hyper_rare_gold": 10
+      "holo_rare": 720,
+      "double_rare_ex": 200,
+      "illustration_rare": 65,
+      "hyper_rare_gold": 15
     }
   },
   "cards": [
@@ -45,8 +45,8 @@
       "illustrator": "K. Morimoto (1999)",
       "flavor_text": "Los sobres de 1999 dejaron de imprimirse hace décadas; incluso sus comunes valen oro.",
       "market_prices_usd": {
-        "standard": 5.50,
-        "reverse_holo": 14.00
+        "standard": 0.90,
+        "reverse_holo": 2.20
       }
     },
     {
@@ -76,8 +76,8 @@
       "illustrator": "S. Takahashi (1999)",
       "flavor_text": "Famosa por su propensión al descentrado de plancha en la primera tirada.",
       "market_prices_usd": {
-        "standard": 9.50,
-        "reverse_holo": 22.00
+        "standard": 1.50,
+        "reverse_holo": 3.50
       }
     },
     {
@@ -107,8 +107,8 @@
       "illustrator": "R. Kurosawa (1999)",
       "flavor_text": "Pocas copias de 1999 sobreviven sin marcas de superficie; un 10 es leyenda.",
       "market_prices_usd": {
-        "cosmos_holo": 68.00,
-        "holo_foil": 54.00
+        "cosmos_holo": 11.00,
+        "holo_foil": 8.00
       }
     },
     {
@@ -138,7 +138,7 @@
       "illustrator": "N. Saitou (1999)",
       "flavor_text": "La carta que millones buscaron en los patios escolares en 1999.",
       "market_prices_usd": {
-        "cosmos_holo": 145.00
+        "cosmos_holo": 24.00
       }
     },
     {
@@ -168,7 +168,7 @@
       "illustrator": "A. Komiyama (1999)",
       "flavor_text": "Nunca reimpresa. Solo aparece en sobres sellados vintage o stands de veteranos.",
       "market_prices_usd": {
-        "cosmos_holo": 240.00
+        "cosmos_holo": 55.00
       }
     },
     {
@@ -198,8 +198,8 @@
       "illustrator": "H. Egawa (1999)",
       "flavor_text": "Leyenda descatalogada de 1999. Un PCA 10 o VGS Black Label vale una fortuna.",
       "market_prices_usd": {
-        "gold_etched": 520.00,
-        "cosmos_holo": 460.00
+        "gold_etched": 200.00,
+        "cosmos_holo": 170.00
       }
     }
   ]

@@ -11,10 +11,10 @@
     "pack_msrp_usd": 5.99,
     "vintage_print": false,
     "hit_slot_weights": {
-      "holo_rare": 46,
-      "double_rare_ex": 27,
-      "illustration_rare": 18,
-      "hyper_rare_gold": 9
+      "holo_rare": 782,
+      "double_rare_ex": 170,
+      "illustration_rare": 40,
+      "hyper_rare_gold": 8
     }
   },
   "cards": [
@@ -45,8 +45,8 @@
       "illustrator": "K. Morimoto",
       "flavor_text": "Se esconde bajo el tapete negro cuando el estudio apaga su lámpara principal.",
       "market_prices_usd": {
-        "standard": 0.45,
-        "reverse_holo": 1.65
+        "standard": 0.08,
+        "reverse_holo": 0.35
       }
     },
     {
@@ -76,8 +76,8 @@
       "illustrator": "S. Takahashi",
       "flavor_text": "Sus escamas reaccionan a frecuencias ultravioleta invisibles a simple vista.",
       "market_prices_usd": {
-        "standard": 0.40,
-        "reverse_holo": 1.50
+        "standard": 0.07,
+        "reverse_holo": 0.32
       }
     },
     {
@@ -107,8 +107,8 @@
       "illustrator": "T. Shibata",
       "flavor_text": "Sus aristas son tan limpias que los tasadores las usan para calibrar las lupas.",
       "market_prices_usd": {
-        "standard": 1.15,
-        "reverse_holo": 3.20
+        "standard": 0.18,
+        "reverse_holo": 0.55
       }
     },
     {
@@ -138,8 +138,8 @@
       "illustrator": "M. Aoki",
       "flavor_text": "Si dejas polvo de sus alas sobre una carta, conviene limpiarlo antes de certificar.",
       "market_prices_usd": {
-        "standard": 1.05,
-        "reverse_holo": 2.95
+        "standard": 0.16,
+        "reverse_holo": 0.50
       }
     },
     {
@@ -169,8 +169,8 @@
       "illustrator": "N. Saitou",
       "flavor_text": "La primera criatura impresa con película Cosmos Holo de doble capa.",
       "market_prices_usd": {
-        "cosmos_holo": 14.50,
-        "reverse_holo": 6.40
+        "cosmos_holo": 1.40,
+        "reverse_holo": 1.00
       }
     },
     {
@@ -200,7 +200,7 @@
       "illustrator": "5ban Dekimon",
       "flavor_text": "Su foil espacial en espiral convierte cada tirada en objetivo de subastas nocturnas.",
       "market_prices_usd": {
-        "cosmos_holo": 28.00
+        "cosmos_holo": 5.50
       }
     },
     {
@@ -230,7 +230,7 @@
       "illustrator": "A. Komiyama",
       "flavor_text": "Arte completo con acabado Cosmos Holo; un 10 de VGS o LGA desata guerras de pujas.",
       "market_prices_usd": {
-        "cosmos_holo": 72.00
+        "cosmos_holo": 20.00
       }
     },
     {
@@ -260,8 +260,8 @@
       "illustrator": "H. Egawa",
       "flavor_text": "El gran chase de Eclipse Abisal; codiciado por VIPs y vitrinas de alto calibre.",
       "market_prices_usd": {
-        "cosmos_holo": 265.00,
-        "gold_etched": 295.00
+        "cosmos_holo": 95.00,
+        "gold_etched": 110.00
       }
     }
   ]

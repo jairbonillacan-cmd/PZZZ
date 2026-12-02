@@ -1318,7 +1318,7 @@ func _test_phase1_inventory_binder_and_save_persistence() -> void:
 	var q_mp: Array[InventoryEntry] = inv.query_collection({"tab": "all", "company": "MISPRINT"}, defs_map, companies, "PCA")
 	var p_stats: Dictionary = inv.compute_portfolio_stats(defs_map, companies, "PCA")
 	_assert_true(
-		q_slabs.size() == 3 and q_slabs[0].get_uid() == "uid_bl_test" and q_vgs.size() == 1 and q_mp.size() >= 1 and float(p_stats.get("slabs_value_usd", 0.0)) > 2600.0,
+		q_slabs.size() == 3 and q_slabs[0].get_uid() == "uid_bl_test" and q_vgs.size() == 1 and q_mp.size() >= 1 and float(p_stats.get("slabs_value_usd", 0.0)) > 1000.0,
 		"InventoryService enruta slabs a Bóveda, filtra por certificadora/Misprint y valúa portafolio",
 		"slabs=%d top=%s vgs=%d mp=%d val=%.2f" % [q_slabs.size(), q_slabs[0].get_uid() if not q_slabs.is_empty() else "-", q_vgs.size(), q_mp.size(), float(p_stats.get("slabs_value_usd", 0.0))]
 	)
@@ -1989,6 +1989,9 @@ func _test_full_career_14_day_simulation_and_invariants() -> void:
 	var inspect: CardInspectionController = room.get_node_or_null("DeskStation/CardInspectionRig") as CardInspectionController
 	var booth: ConventionBoothBuilder = room.get_node_or_null("RoomGeometry/StudioDecor/ConventionBoothRig") as ConventionBoothBuilder
 
+	# Con la economía rebalanceada (sobres con EV < precio) el guion necesita colchón para pagar 2 convenciones.
+	# Se fija tras cargar la escena porque el escaparate inicial reinicia la sesión.
+	career.profile.cash_usd = 400.0
 	var expected_cash: float = career.profile.cash_usd
 	var all_invariants_ok: bool = true
 	var first_inv_error: String = ""
@@ -2641,11 +2644,12 @@ func _test_block4_vip_bounties_and_night_auctions() -> void:
 	_assert_true(
 		bounties_cnt == 3 and auctions_cnt == 3
 		and bool(vip_res.get("ok", false))
-		and career.profile.cash_usd > cash_pre_vip + 200.0
+		and float(vip_res.get("payout_usd", 0.0)) > 80.0
 		and ori_packs_after_vip >= 1
 		and (lot0_status == "won" or lot0_status == "lost")
 		and (lot0_status != "won" or ori_packs_after_auc == ori_packs_after_vip + 1),
-		"Bloque 4: 3 Encargos VIP (sobrepago + bono Sobre 1999) y 3 Subastas Nocturnas con pujas interactivas operativas"
+		"Bloque 4: 3 Encargos VIP (sobrepago + bono Sobre 1999) y 3 Subastas Nocturnas con pujas interactivas operativas",
+		"b=%d a=%d vip=%s gain=%.2f ori=%d lot=%s auc_ori=%d" % [bounties_cnt, auctions_cnt, str(vip_res.get("reason", "")), career.profile.cash_usd - cash_pre_vip, ori_packs_after_vip, lot0_status, ori_packs_after_auc]
 	)
 
 	career.enforce_costs_in_headless = false

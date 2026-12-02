@@ -8,10 +8,10 @@
     "cards_per_pack": 5,
     "pack_msrp_usd": 4.99,
     "hit_slot_weights": {
-      "holo_rare": 52,
-      "double_rare_ex": 26,
-      "illustration_rare": 15,
-      "hyper_rare_gold": 7
+      "holo_rare": 765,
+      "double_rare_ex": 180,
+      "illustration_rare": 45,
+      "hyper_rare_gold": 10
     }
   },
   "cards": [
@@ -42,8 +42,8 @@
       "illustrator": "K. Morimoto",
       "flavor_text": "Sus orejas crepitan como fósforos cuando detecta un sobre recién abierto cerca.",
       "market_prices_usd": {
-        "standard": 0.35,
-        "reverse_holo": 1.15
+        "standard": 0.06,
+        "reverse_holo": 0.30
       }
     },
     {
@@ -73,8 +73,8 @@
       "illustrator": "S. Takahashi",
       "flavor_text": "Nada en círculos perfectos bajo lagos subterráneos para pulir sus escamas.",
       "market_prices_usd": {
-        "standard": 0.30,
-        "reverse_holo": 1.05
+        "standard": 0.05,
+        "reverse_holo": 0.28
       }
     },
     {
@@ -104,8 +104,8 @@
       "illustrator": "M. Aoki",
       "flavor_text": "El capullo sobre su lomo florece únicamente en bosques libres de humedad.",
       "market_prices_usd": {
-        "standard": 0.28,
-        "reverse_holo": 0.95
+        "standard": 0.05,
+        "reverse_holo": 0.25
       }
     },
     {
@@ -135,8 +135,8 @@
       "illustrator": "R. Kurosawa",
       "flavor_text": "Adora deslizarse entre fundas plásticas para cargar sus mejillas con electricidad.",
       "market_prices_usd": {
-        "standard": 0.45,
-        "reverse_holo": 1.40
+        "standard": 0.08,
+        "reverse_holo": 0.35
       }
     },
     {
@@ -166,8 +166,8 @@
       "illustrator": "Y. Himeno",
       "flavor_text": "Sus pupilas refractan siete colores distintos cuando se inclina bajo una lámpara.",
       "market_prices_usd": {
-        "standard": 0.85,
-        "reverse_holo": 2.40
+        "standard": 0.15,
+        "reverse_holo": 0.45
       }
     },
     {
@@ -197,8 +197,8 @@
       "illustrator": "T. Shibata",
       "flavor_text": "Su caparazón resiste arañazos mejor que el acrílico de grado museo.",
       "market_prices_usd": {
-        "standard": 0.75,
-        "reverse_holo": 2.10
+        "standard": 0.12,
+        "reverse_holo": 0.40
       }
     },
     {
@@ -228,8 +228,8 @@
       "illustrator": "N. Saitou",
       "flavor_text": "Solo los coleccionistas más pacientes presencian el brillo completo de sus alas.",
       "market_prices_usd": {
-        "holo_foil": 8.50,
-        "reverse_holo": 4.75
+        "holo_foil": 1.10,
+        "reverse_holo": 0.85
       }
     },
     {
@@ -259,7 +259,7 @@
       "illustrator": "5ban Dekimon",
       "flavor_text": "Su plumaje metálico irradia calor incluso sellado dentro de una cápsula.",
       "market_prices_usd": {
-        "holo_foil": 18.00
+        "holo_foil": 5.25
       }
     },
     {
@@ -289,7 +289,7 @@
       "illustrator": "A. Komiyama",
       "flavor_text": "Ilustración de arte completo que captura su descenso sobre la azotea de neón.",
       "market_prices_usd": {
-        "full_art_holo": 54.00
+        "full_art_holo": 16.00
       }
     },
     {
@@ -319,7 +319,7 @@
       "illustrator": "H. Egawa",
       "flavor_text": "La pieza central de Génesis Prismática; en condición GEM MT 10 financia toda una convención.",
       "market_prices_usd": {
-        "gold_etched": 220.00
+        "gold_etched": 85.00
       }
     }
   ]
