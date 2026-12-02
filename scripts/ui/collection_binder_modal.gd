@@ -389,7 +389,7 @@ func _build_ui() -> void:
 	body_hbox.add_child(_dex_scroll)
 
 	_dex_grid = GridContainer.new()
-	_dex_grid.columns = 2
+	_dex_grid.columns = 7
 	_dex_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_dex_grid.add_theme_constant_override("h_separation", 12)
 	_dex_grid.add_theme_constant_override("v_separation", 10)
@@ -832,60 +832,92 @@ func _rebuild_set_dex_grid(career: CareerManager) -> void:
 	var raw_cards: Variant = card_db.get_all_set_cards(_dex_set_id)
 	if not (raw_cards is Array):
 		return
-	var cards_arr: Array = raw_cards
+	var cards_arr: Array = (raw_cards as Array).duplicate()
+	# Orden de carpeta: por número de colección (las raras secretas 019/018 quedan al final).
+	cards_arr.sort_custom(func(a: Variant, b: Variant) -> bool:
+		return (a as CardDefinition).collector_number < (b as CardDefinition).collector_number
+	)
 
+	# Página de carpeta: cada carta es una ranura; las no descubiertas quedan como hueco oscuro con su número.
 	for item: Variant in cards_arr:
 		if not (item is CardDefinition):
 			continue
 		var cdef: CardDefinition = item
 		var discovered: Array[String] = career.profile.get_discovered_finishes(cdef.id)
 		var is_seen: bool = not discovered.is_empty()
+		var rarity_col: Color = UiPalette.rarity_color(cdef.rarity)
 
-		var card_panel: PanelContainer = PanelContainer.new()
-		card_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var st: StyleBoxFlat = StyleBoxFlat.new()
-		st.bg_color = UiPalette.RAISED if is_seen else UiPalette.INK
-		st.border_color = UiPalette.LAMP if is_seen else UiPalette.LINE
-		st.set_border_width_all(1)
-		st.set_corner_radius_all(8)
-		st.set_content_margin_all(12)
-		card_panel.add_theme_stylebox_override("panel", st)
+		var slot: VBoxContainer = VBoxContainer.new()
+		slot.add_theme_constant_override("separation", 4)
+		slot.custom_minimum_size = Vector2(150.0, 0.0)
 
-		var row: HBoxContainer = HBoxContainer.new()
-		row.add_theme_constant_override("separation", 12)
-		card_panel.add_child(row)
+		var frame: PanelContainer = PanelContainer.new()
+		var fst: StyleBoxFlat = StyleBoxFlat.new()
+		fst.bg_color = UiPalette.RAISED if is_seen else UiPalette.INK
+		fst.border_color = rarity_col if is_seen else UiPalette.LINE
+		fst.set_border_width_all(2 if is_seen else 1)
+		fst.set_corner_radius_all(6)
+		fst.set_content_margin_all(4)
+		frame.add_theme_stylebox_override("panel", fst)
+		frame.custom_minimum_size = Vector2(150.0, 206.0)
+		slot.add_child(frame)
 
-		var badge_col: ColorRect = ColorRect.new()
-		badge_col.custom_minimum_size = Vector2(10.0, 62.0)
-		badge_col.color = cdef.palette_primary if is_seen else UiPalette.LINE
-		row.add_child(badge_col)
+		if is_seen:
+			var thumb: TextureRect = TextureRect.new()
+			thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			var shown_inst: CardInstance = CardInstance.create_new("dex_%s" % cdef.id, cdef.id, cdef.set_id, discovered[0], CardCondition.create_from_params(1, 0.5, 0.5, 0.0, 0.0, 0.0))
+			CardFaceRenderer.apply_front_to_texture_rect(self, cdef, shown_inst, thumb)
+			frame.add_child(thumb)
+		else:
+			var hole: VBoxContainer = VBoxContainer.new()
+			hole.alignment = BoxContainer.ALIGNMENT_CENTER
+			frame.add_child(hole)
+			var q: Label = Label.new()
+			q.text = "?"
+			q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			q.add_theme_font_size_override("font_size", 44)
+			q.add_theme_font_override("font", UiPalette.font_bold())
+			q.add_theme_color_override("font_color", UiPalette.LINE_STRONG)
+			hole.add_child(q)
+			var num: Label = Label.new()
+			num.text = "#%s" % cdef.collector_number
+			num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			num.add_theme_font_size_override("font_size", 13)
+			num.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
+			hole.add_child(num)
+			var rar: Label = Label.new()
+			rar.text = UiPalette.rarity_label(cdef.rarity)
+			rar.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			rar.add_theme_font_size_override("font_size", 12)
+			rar.add_theme_color_override("font_color", Color(rarity_col, 0.7))
+			hole.add_child(rar)
 
-		var info_v: VBoxContainer = VBoxContainer.new()
-		info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(info_v)
+		var cap: Label = Label.new()
+		cap.text = cdef.name if is_seen else "#%s" % cdef.collector_number
+		cap.clip_text = true
+		cap.custom_minimum_size = Vector2(150.0, 0.0)
+		cap.add_theme_font_size_override("font_size", 14)
+		cap.add_theme_font_override("font", UiPalette.font_semibold())
+		cap.add_theme_color_override("font_color", UiPalette.PAPER if is_seen else UiPalette.PAPER_MUTED)
+		slot.add_child(cap)
 
-		var head_l: Label = Label.new()
-		head_l.text = "#%s  —  %s  (%s)" % [
-			cdef.collector_number,
-			cdef.name if is_seen else "??? (No descubierta)",
-			cdef.rarity.to_upper().replace("_", " "),
-		]
-		head_l.add_theme_font_size_override("font_size", 15)
-		head_l.add_theme_color_override("font_color", UiPalette.PAPER if is_seen else UiPalette.PAPER_MUTED)
-		info_v.add_child(head_l)
-
-		var fin_parts: Array[String] = []
+		# Acabados: ✓ descubierto / ○ pendiente; precio solo si esa variante ya está escaneada en Coleqtr.
 		for fin: String in cdef.supported_finishes:
-			var mark: String = "✓" if discovered.has(fin) else "○"
-			fin_parts.append("%s %s ($%.2f)" % [mark, fin.to_upper().replace("_", " "), cdef.get_base_price(fin)])
-		var fin_l: Label = Label.new()
-		fin_l.text = "  |  ".join(fin_parts)
-		fin_l.add_theme_font_size_override("font_size", 14)
-		fin_l.add_theme_color_override("font_color", UiPalette.SKY if is_seen else UiPalette.LINE_STRONG)
-		info_v.add_child(fin_l)
+			var fin_l: Label = Label.new()
+			var have: bool = discovered.has(fin)
+			var px_txt: String = ""
+			if career.profile.has_price_scan("%s|%s|RAW" % [cdef.id, fin]):
+				var probe: CardInstance = CardInstance.create_new("dex_px_%s_%s" % [cdef.id, fin], cdef.id, cdef.set_id, fin, CardCondition.create_from_params(1, 0.5, 0.5, 0.0, 0.0, 0.0))
+				px_txt = "  $%.2f" % career.get_known_app_price(probe)
+			fin_l.text = "%s %s%s" % ["✓" if have else "○", fin.replace("_", " ").capitalize(), px_txt]
+			fin_l.clip_text = true
+			fin_l.custom_minimum_size = Vector2(150.0, 0.0)
+			fin_l.add_theme_font_size_override("font_size", 12)
+			fin_l.add_theme_color_override("font_color", UiPalette.MINT if have else UiPalette.PAPER_MUTED)
+			slot.add_child(fin_l)
 
-		_dex_grid.add_child(card_panel)
-
+		_dex_grid.add_child(slot)
 
 func _refresh_tab_highlights() -> void:
 	for key_var: Variant in _tab_buttons.keys():

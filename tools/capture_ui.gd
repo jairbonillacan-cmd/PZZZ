@@ -110,6 +110,12 @@ func _initialize() -> void:
 			_wait(40),
 		func() -> void: _shot("07_binder"),
 		func() -> void:
+			var binder: CollectionBinderModal = _hud.get_node_or_null("CollectionBinderModal") as CollectionBinderModal
+			if binder != null:
+				binder.call("_on_tab_selected", "set_dex")
+			_wait(60),
+		func() -> void: _shot("07b_set_dex"),
+		func() -> void:
 			_player.set_binder_open(false)
 			_player.set_market_open(true)
 			_wait(40),
