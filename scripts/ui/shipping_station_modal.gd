@@ -124,7 +124,7 @@ func refresh_view() -> void:
 func _build_ui() -> void:
 	var backdrop: ColorRect = ColorRect.new()
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.02, 0.03, 0.06, 0.80)
+	backdrop.color = Color(UiPalette.INK, 0.80)
 	add_child(backdrop)
 
 	var margin_outer: MarginContainer = MarginContainer.new()
@@ -137,10 +137,12 @@ func _build_ui() -> void:
 
 	var panel: PanelContainer = PanelContainer.new()
 	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color("#0F172A")
-	st.border_color = Color("#E5B84B")
-	st.set_border_width_all(2)
-	st.set_corner_radius_all(12)
+	st.bg_color = UiPalette.PANEL
+	st.border_color = UiPalette.LINE
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(8)
+	st.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	st.shadow_size = 18
 	st.set_content_margin_all(18)
 	panel.add_theme_stylebox_override("panel", st)
 	margin_outer.add_child(panel)
@@ -161,12 +163,13 @@ func _build_ui() -> void:
 	var title: Label = Label.new()
 	title.text = "MOSTRADOR DE ENVÍOS Y GRADEO EN LOTE"
 	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color("#FDE047"))
+	title.add_theme_color_override("font_color", UiPalette.PAPER)
+	title.add_theme_font_override("font", UiPalette.font_bold())
 	title_box.add_child(title)
 
 	_header_stats_label = Label.new()
 	_header_stats_label.add_theme_font_size_override("font_size", 13)
-	_header_stats_label.add_theme_color_override("font_color", Color("#CBD5E1"))
+	_header_stats_label.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
 	title_box.add_child(_header_stats_label)
 
 	_btn_next_day = Button.new()
@@ -204,7 +207,7 @@ func _build_ui() -> void:
 	_feedback_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_feedback_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_feedback_label.add_theme_font_size_override("font_size", 13)
-	_feedback_label.add_theme_color_override("font_color", Color("#4ADE80"))
+	_feedback_label.add_theme_color_override("font_color", UiPalette.MINT)
 	_feedback_label.text = "Consejo: envíos de 5+ cartas reciben -15% de descuento. Protege con Toploader para evitar daño en correo."
 	tabs_row.add_child(_feedback_label)
 
@@ -251,8 +254,8 @@ func _build_ui() -> void:
 	_company_info_label = Label.new()
 	_company_info_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_company_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_company_info_label.add_theme_color_override("font_color", Color("#93C5FD"))
-	_company_info_label.add_theme_font_size_override("font_size", 12)
+	_company_info_label.add_theme_color_override("font_color", UiPalette.SKY)
+	_company_info_label.add_theme_font_size_override("font_size", 14)
 	co_row.add_child(_company_info_label)
 
 	var bulk_row: HBoxContainer = HBoxContainer.new()
@@ -261,15 +264,15 @@ func _build_ui() -> void:
 
 	var lbl_bulk: Label = Label.new()
 	lbl_bulk.text = "Selección rápida (omite ★ Favoritas):"
-	lbl_bulk.add_theme_font_size_override("font_size", 12)
-	lbl_bulk.add_theme_color_override("font_color", Color("#94A3B8"))
+	lbl_bulk.add_theme_font_size_override("font_size", 14)
+	lbl_bulk.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 	bulk_row.add_child(lbl_bulk)
 
 	var btn_sel_hits: Button = Button.new()
 	btn_sel_hits.text = "Seleccionar Hits (Raras+)"
 	btn_sel_hits.pressed.connect(func() -> void:
 		var n: int = select_eligible_hits_only()
-		_set_feedback("Seleccionadas %d cartas Holo/Raras+ (omitiendo Favoritas ★)." % n, Color("#38BDF8"))
+		_set_feedback("Seleccionadas %d cartas Holo/Raras+ (omitiendo Favoritas ★)." % n, UiPalette.SKY)
 	)
 	bulk_row.add_child(btn_sel_hits)
 
@@ -277,7 +280,7 @@ func _build_ui() -> void:
 	btn_sel_top.text = "Solo con Toploader"
 	btn_sel_top.pressed.connect(func() -> void:
 		var n: int = select_eligible_protected_only()
-		_set_feedback("Seleccionadas %d cartas protegidas con Toploader." % n, Color("#4ADE80"))
+		_set_feedback("Seleccionadas %d cartas protegidas con Toploader." % n, UiPalette.MINT)
 	)
 	bulk_row.add_child(btn_sel_top)
 
@@ -285,7 +288,7 @@ func _build_ui() -> void:
 	btn_sel_clr.text = "Limpiar Selección"
 	btn_sel_clr.pressed.connect(func() -> void:
 		clear_selection()
-		_set_feedback("Selección limpiada.", Color("#CBD5E1"))
+		_set_feedback("Selección limpiada.", UiPalette.PAPER_DIM)
 	)
 	bulk_row.add_child(btn_sel_clr)
 
@@ -301,7 +304,7 @@ func _build_ui() -> void:
 
 	var footer_panel: PanelContainer = PanelContainer.new()
 	var fst: StyleBoxFlat = StyleBoxFlat.new()
-	fst.bg_color = Color("#1E293B")
+	fst.bg_color = UiPalette.RAISED
 	fst.set_corner_radius_all(8)
 	fst.set_content_margin_all(12)
 	footer_panel.add_theme_stylebox_override("panel", fst)
@@ -314,7 +317,7 @@ func _build_ui() -> void:
 	_quote_label = Label.new()
 	_quote_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_quote_label.add_theme_font_size_override("font_size", 14)
-	_quote_label.add_theme_color_override("font_color", Color("#F8FAFC"))
+	_quote_label.add_theme_color_override("font_color", UiPalette.PAPER)
 	footer_row.add_child(_quote_label)
 
 	_btn_protect_selected = Button.new()
@@ -345,7 +348,7 @@ func _build_ui() -> void:
 	var lbl_ord_title: Label = Label.new()
 	lbl_ord_title.text = "Paquetes Enviados y Recibidos"
 	lbl_ord_title.add_theme_font_size_override("font_size", 15)
-	lbl_ord_title.add_theme_color_override("font_color", Color("#FDE047"))
+	lbl_ord_title.add_theme_color_override("font_color", UiPalette.LAMP)
 	left_orders_col.add_child(lbl_ord_title)
 
 	var scroll_orders: ScrollContainer = ScrollContainer.new()
@@ -362,8 +365,8 @@ func _build_ui() -> void:
 	right_unbox_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_unbox_panel.size_flags_stretch_ratio = 1.15
 	var ust: StyleBoxFlat = StyleBoxFlat.new()
-	ust.bg_color = Color("#111C30")
-	ust.border_color = Color("#334155")
+	ust.bg_color = UiPalette.RAISED
+	ust.border_color = UiPalette.LINE
 	ust.set_border_width_all(1)
 	ust.set_corner_radius_all(8)
 	ust.set_content_margin_all(12)
@@ -377,7 +380,7 @@ func _build_ui() -> void:
 	_unbox_title_label = Label.new()
 	_unbox_title_label.text = "Revelación de Slabs (Unboxing)"
 	_unbox_title_label.add_theme_font_size_override("font_size", 15)
-	_unbox_title_label.add_theme_color_override("font_color", Color("#FDE047"))
+	_unbox_title_label.add_theme_color_override("font_color", UiPalette.LAMP)
 	right_vbox.add_child(_unbox_title_label)
 
 	var scroll_unbox: ScrollContainer = ScrollContainer.new()
@@ -432,7 +435,7 @@ func _rebuild_submit_tab(career: CareerManager) -> void:
 	if eligible.is_empty():
 		var empty_lbl: Label = Label.new()
 		empty_lbl.text = "No tienes cartas sin gradear disponibles. Abre sobres o compra cartas Raw en [M] Mercado."
-		empty_lbl.add_theme_color_override("font_color", Color("#94A3B8"))
+		empty_lbl.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 		_eligible_list_vbox.add_child(empty_lbl)
 	else:
 		for e: InventoryEntry in eligible:
@@ -443,8 +446,8 @@ func _rebuild_submit_tab(career: CareerManager) -> void:
 
 			var row_panel: PanelContainer = PanelContainer.new()
 			var rst: StyleBoxFlat = StyleBoxFlat.new()
-			rst.bg_color = Color("#1E3A5F") if _selected_uids.has(uid) else Color("#1E293B")
-			rst.border_color = Color("#FDE047") if _selected_uids.has(uid) else Color("#334155")
+			rst.bg_color = UiPalette.RAISED if _selected_uids.has(uid) else UiPalette.RAISED
+			rst.border_color = UiPalette.LAMP if _selected_uids.has(uid) else UiPalette.LINE
 			rst.set_border_width_all(1)
 			rst.set_corner_radius_all(6)
 			rst.set_content_margin_all(8)
@@ -472,27 +475,27 @@ func _rebuild_submit_tab(career: CareerManager) -> void:
 				card.finish.to_upper().replace("_", " "),
 				mp_tag,
 			]
-			name_lbl.add_theme_color_override("font_color", Color("#34D399") if not mp_kind.is_empty() else Color("#F8FAFC"))
+			name_lbl.add_theme_color_override("font_color", UiPalette.MINT if not mp_kind.is_empty() else UiPalette.PAPER)
 			row.add_child(name_lbl)
 
 			var prot_lbl: Label = Label.new()
 			prot_lbl.custom_minimum_size = Vector2(185.0, 0.0)
 			if card.protection == "toploader":
 				prot_lbl.text = "✓ TOPLOADER (Seguro)"
-				prot_lbl.add_theme_color_override("font_color", Color("#4ADE80"))
+				prot_lbl.add_theme_color_override("font_color", UiPalette.MINT)
 			elif card.protection == "sleeved":
 				prot_lbl.text = "⚠ SOLO SLEEVE (20% riesgo)"
-				prot_lbl.add_theme_color_override("font_color", Color("#FBBF24"))
+				prot_lbl.add_theme_color_override("font_color", UiPalette.LAMP)
 			else:
 				prot_lbl.text = "⚠ SIN FUNDA (65% riesgo)"
-				prot_lbl.add_theme_color_override("font_color", Color("#F87171"))
+				prot_lbl.add_theme_color_override("font_color", UiPalette.BRICK)
 			row.add_child(prot_lbl)
 
 			var val_lbl: Label = Label.new()
 			val_lbl.custom_minimum_size = Vector2(82.0, 0.0)
 			val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			val_lbl.text = "$%.2f" % est_val
-			val_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+			val_lbl.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
 			row.add_child(val_lbl)
 
 	var sel_count: int = _selected_uids.size()
@@ -530,7 +533,7 @@ func _rebuild_orders_tab(career: CareerManager) -> void:
 		var empty_o: Label = Label.new()
 		empty_o.text = "Todavía no has enviado lotes de gradeo. Usa la pestaña 'Enviar Lote' para ahorrar frente al gradeo express."
 		empty_o.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		empty_o.add_theme_color_override("font_color", Color("#94A3B8"))
+		empty_o.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 		_orders_list_vbox.add_child(empty_o)
 	else:
 		for i: int in range(career.grading_orders.size() - 1, -1, -1):
@@ -540,14 +543,14 @@ func _rebuild_orders_tab(career: CareerManager) -> void:
 			var card_box: PanelContainer = PanelContainer.new()
 			var ost: StyleBoxFlat = StyleBoxFlat.new()
 			if order.status == GradingOrder.STATUS_READY:
-				ost.bg_color = Color("#1B3B2B")
-				ost.border_color = Color("#4ADE80")
+				ost.bg_color = UiPalette.MINT_TINT
+				ost.border_color = UiPalette.MINT
 			elif order.status == GradingOrder.STATUS_IN_TRANSIT:
-				ost.bg_color = Color("#1E293B")
-				ost.border_color = Color("#38BDF8")
+				ost.bg_color = UiPalette.RAISED
+				ost.border_color = UiPalette.SKY
 			else:
-				ost.bg_color = Color("#111827")
-				ost.border_color = Color("#334155")
+				ost.bg_color = UiPalette.INK
+				ost.border_color = UiPalette.LINE
 			ost.set_border_width_all(2)
 			ost.set_corner_radius_all(8)
 			ost.set_content_margin_all(10)
@@ -565,33 +568,33 @@ func _rebuild_orders_tab(career: CareerManager) -> void:
 			title_o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			title_o.text = "Lote %s — %s (%d cartas)" % [order.order_id, order.company_code, order.card_uids.size()]
 			title_o.add_theme_font_size_override("font_size", 14)
-			title_o.add_theme_color_override("font_color", Color("#F8FAFC"))
+			title_o.add_theme_color_override("font_color", UiPalette.PAPER)
 			top.add_child(title_o)
 
 			var fee_o: Label = Label.new()
 			fee_o.text = "$%.2f" % order.fee_paid_usd
-			fee_o.add_theme_color_override("font_color", Color("#FDE047"))
+			fee_o.add_theme_color_override("font_color", UiPalette.LAMP)
 			top.add_child(fee_o)
 
 			var status_lbl: Label = Label.new()
-			status_lbl.add_theme_font_size_override("font_size", 12)
+			status_lbl.add_theme_font_size_override("font_size", 14)
 			if order.status == GradingOrder.STATUS_READY:
-				status_lbl.text = "📦 ¡PAQUETE LLEGÓ AL ESTUDIO! Listo para unboxing."
-				status_lbl.add_theme_color_override("font_color", Color("#4ADE80"))
+				status_lbl.text = "Paquete en el estudio · listo para abrir"
+				status_lbl.add_theme_color_override("font_color", UiPalette.MINT)
 			elif order.status == GradingOrder.STATUS_IN_TRANSIT:
 				var rem: int = order.days_remaining(career.profile.current_day)
-				status_lbl.text = "🚚 En proceso en %s — Faltan %d día(s) (Llega Día %d)" % [order.company_code, rem, order.due_day]
-				status_lbl.add_theme_color_override("font_color", Color("#93C5FD"))
+				status_lbl.text = "En %s · faltan %d día(s) · llega el día %d" % [order.company_code, rem, order.due_day]
+				status_lbl.add_theme_color_override("font_color", UiPalette.SKY)
 			else:
 				status_lbl.text = "✓ Abierto y almacenado en Bóveda de Slabs (Día %d)" % order.due_day
-				status_lbl.add_theme_color_override("font_color", Color("#94A3B8"))
+				status_lbl.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 			vb.add_child(status_lbl)
 
 			if not order.transit_incidents.is_empty():
 				var inc_lbl: Label = Label.new()
 				inc_lbl.text = "⚠ Incidencias de envío: %d carta(s) sufrieron desgaste por viajar sin Toploader." % order.transit_incidents.size()
-				inc_lbl.add_theme_font_size_override("font_size", 11)
-				inc_lbl.add_theme_color_override("font_color", Color("#FCA5A5"))
+				inc_lbl.add_theme_font_size_override("font_size", 13)
+				inc_lbl.add_theme_color_override("font_color", UiPalette.BRICK)
 				vb.add_child(inc_lbl)
 
 			if order.status == GradingOrder.STATUS_READY:
@@ -611,7 +614,7 @@ func _rebuild_unbox_results(career: CareerManager) -> void:
 		var hint: Label = Label.new()
 		hint.text = "Cuando llegue un paquete, haz clic en '¡Abrir Paquete de Slabs!' para revelar tus notas oficiales y valor de mercado."
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		hint.add_theme_color_override("font_color", Color("#94A3B8"))
+		hint.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 		_unbox_results_vbox.add_child(hint)
 		return
 
@@ -620,8 +623,8 @@ func _rebuild_unbox_results(career: CareerManager) -> void:
 		var inc_box: Label = Label.new()
 		inc_box.text = "⚠ Desgaste en correo: %s" % "; ".join(_last_unbox_incidents)
 		inc_box.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		inc_box.add_theme_font_size_override("font_size", 11)
-		inc_box.add_theme_color_override("font_color", Color("#FCA5A5"))
+		inc_box.add_theme_font_size_override("font_size", 13)
+		inc_box.add_theme_color_override("font_color", UiPalette.BRICK)
 		_unbox_results_vbox.add_child(inc_box)
 
 	var card_db: Node = get_node_or_null("/root/CardDatabase")
@@ -632,8 +635,8 @@ func _rebuild_unbox_results(career: CareerManager) -> void:
 
 		var item_panel: PanelContainer = PanelContainer.new()
 		var ist: StyleBoxFlat = StyleBoxFlat.new()
-		ist.bg_color = Color("#1E293B")
-		ist.border_color = Color("#FACC15") if bool(rep.get("is_black_label", false)) else Color("#475569")
+		ist.bg_color = UiPalette.RAISED
+		ist.border_color = UiPalette.LAMP if bool(rep.get("is_black_label", false)) else UiPalette.LINE_STRONG
 		ist.set_border_width_all(2 if bool(rep.get("is_black_label", false)) else 1)
 		ist.set_corner_radius_all(6)
 		ist.set_content_margin_all(8)
@@ -659,19 +662,19 @@ func _rebuild_unbox_results(career: CareerManager) -> void:
 		var n_lbl: Label = Label.new()
 		n_lbl.text = "%s #%s" % [str(rep.get("card_name", "")), str(rep.get("collector_number", ""))]
 		n_lbl.add_theme_font_size_override("font_size", 14)
-		n_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
+		n_lbl.add_theme_color_override("font_color", UiPalette.PAPER)
 		info.add_child(n_lbl)
 
 		var g_lbl: Label = Label.new()
 		g_lbl.text = "%s %s • Cert #%s" % [str(rep.get("company_code", "")), str(rep.get("label", "")), str(rep.get("cert_number", ""))]
 		g_lbl.add_theme_font_size_override("font_size", 13)
-		g_lbl.add_theme_color_override("font_color", Color("#FDE047"))
+		g_lbl.add_theme_color_override("font_color", UiPalette.LAMP)
 		info.add_child(g_lbl)
 
 		var v_lbl: Label = Label.new()
 		v_lbl.text = "Raw $%.2f → Slab $%.2f" % [float(rep.get("raw_value_usd", 0.0)), float(rep.get("estimated_value_usd", 0.0))]
-		v_lbl.add_theme_font_size_override("font_size", 12)
-		v_lbl.add_theme_color_override("font_color", Color("#4ADE80"))
+		v_lbl.add_theme_font_size_override("font_size", 14)
+		v_lbl.add_theme_color_override("font_color", UiPalette.MINT)
 		info.add_child(v_lbl)
 
 		var btn_col: VBoxContainer = VBoxContainer.new()
@@ -718,9 +721,9 @@ func _on_protect_selected_pressed() -> void:
 				last_err = str(res.get("reason", ""))
 				break
 	if ok_cnt > 0:
-		_set_feedback("✓ %d carta(s) protegidas con Sleeve + Toploader." % ok_cnt, Color("#4ADE80"))
+		_set_feedback("✓ %d carta(s) protegidas con Sleeve + Toploader." % ok_cnt, UiPalette.MINT)
 	elif not last_err.is_empty():
-		_set_feedback(last_err, Color("#F87171"))
+		_set_feedback(last_err, UiPalette.BRICK)
 		_play_error_buzz()
 	refresh_view()
 
@@ -735,10 +738,10 @@ func _on_submit_batch_pressed() -> void:
 	var res: Dictionary = career.submit_grading_batch(uids, _selected_company)
 	if bool(res.get("ok", false)):
 		_selected_uids.clear()
-		_set_feedback(str(res.get("reason", "Lote enviado.")), Color("#4ADE80"))
+		_set_feedback(str(res.get("reason", "Lote enviado.")), UiPalette.MINT)
 		_active_tab = "orders"
 	else:
-		_set_feedback(str(res.get("reason", "No se pudo enviar el lote.")), Color("#F87171"))
+		_set_feedback(str(res.get("reason", "No se pudo enviar el lote.")), UiPalette.BRICK)
 		_play_error_buzz()
 	refresh_view()
 
@@ -803,7 +806,7 @@ func _on_unbox_order_pressed(order_id: String) -> void:
 		_last_unbox_reports = reports
 		_last_unbox_incidents = incidents
 		_last_unbox_order_id = order_id
-		_set_feedback("¡Paquete %s abierto! %d Slabs guardados en tu Bóveda." % [order_id, reports.size()], Color("#FDE047"))
+		_set_feedback("¡Paquete %s abierto! %d Slabs guardados en tu Bóveda." % [order_id, reports.size()], UiPalette.LAMP)
 	refresh_view()
 
 

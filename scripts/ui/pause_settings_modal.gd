@@ -81,7 +81,7 @@ func sync_from_settings() -> void:
 func _build_ui() -> void:
 	var backdrop: ColorRect = ColorRect.new()
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.03, 0.04, 0.07, 0.72)
+	backdrop.color = Color(UiPalette.INK, 0.72)
 	add_child(backdrop)
 
 	var center: CenterContainer = CenterContainer.new()
@@ -91,10 +91,12 @@ func _build_ui() -> void:
 	var panel: PanelContainer = PanelContainer.new()
 	panel.custom_minimum_size = Vector2(540.0, 0.0)
 	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color("#111827")
-	style.border_color = Color("#E5B84B")
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(10)
+	style.bg_color = UiPalette.PANEL
+	style.border_color = UiPalette.LINE
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	style.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	style.shadow_size = 18
 	style.set_content_margin_all(22)
 	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
@@ -107,7 +109,8 @@ func _build_ui() -> void:
 	title.text = "PAUSA Y AJUSTES — DEKIMON TCG"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color("#FDE047"))
+	title.add_theme_color_override("font_color", UiPalette.PAPER)
+	title.add_theme_font_override("font", UiPalette.font_bold())
 	vbox.add_child(title)
 
 	var sep1: HSeparator = HSeparator.new()
@@ -206,8 +209,8 @@ func _build_ui() -> void:
 	var controls_hint: Label = Label.new()
 	controls_hint.text = "Controles: WASD mover | Shift correr | Ctrl/C agacharse | B álbum | M mercado | N envíos | L lámpara | U Luz UV | Y romper Slab | Esc/O ajustes"
 	controls_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	controls_hint.add_theme_font_size_override("font_size", 12)
-	controls_hint.add_theme_color_override("font_color", Color("#CBD5E1"))
+	controls_hint.add_theme_font_size_override("font_size", 14)
+	controls_hint.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
 	vbox.add_child(controls_hint)
 
 	var save_row: HBoxContainer = HBoxContainer.new()

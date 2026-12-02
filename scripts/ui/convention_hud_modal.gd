@@ -106,7 +106,7 @@ func refresh_view() -> void:
 func _build_ui() -> void:
 	_backdrop = ColorRect.new()
 	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_backdrop.color = Color(0.02, 0.03, 0.06, 0.80)
+	_backdrop.color = Color(UiPalette.INK, 0.80)
 	add_child(_backdrop)
 
 	_build_setup_ui()
@@ -125,10 +125,12 @@ func _build_setup_ui() -> void:
 
 	var panel: PanelContainer = PanelContainer.new()
 	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color("#0F172A")
-	st.border_color = Color("#F59E0B")
-	st.set_border_width_all(2)
-	st.set_corner_radius_all(12)
+	st.bg_color = UiPalette.PANEL
+	st.border_color = UiPalette.LINE
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(8)
+	st.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	st.shadow_size = 18
 	st.set_content_margin_all(18)
 	panel.add_theme_stylebox_override("panel", st)
 	_setup_center.add_child(panel)
@@ -148,12 +150,13 @@ func _build_setup_ui() -> void:
 	var title: Label = Label.new()
 	title.text = "PUERTA DEL ESTUDIO — JORNADA Y CONVENCIÓN DE CARTAS"
 	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color("#FDE047"))
+	title.add_theme_color_override("font_color", UiPalette.PAPER)
+	title.add_theme_font_override("font", UiPalette.font_bold())
 	title_box.add_child(title)
 
 	_setup_header_label = Label.new()
 	_setup_header_label.add_theme_font_size_override("font_size", 13)
-	_setup_header_label.add_theme_color_override("font_color", Color("#CBD5E1"))
+	_setup_header_label.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
 	title_box.add_child(_setup_header_label)
 
 	var btn_sleep: Button = Button.new()
@@ -173,7 +176,7 @@ func _build_setup_ui() -> void:
 
 	_setup_feedback_label = Label.new()
 	_setup_feedback_label.add_theme_font_size_override("font_size", 13)
-	_setup_feedback_label.add_theme_color_override("font_color", Color("#93C5FD"))
+	_setup_feedback_label.add_theme_color_override("font_color", UiPalette.SKY)
 	_setup_feedback_label.text = "Elige el nivel de convención y hasta 8 Slabs/Cartas para tu vitrina acrílica 3D."
 	vb.add_child(_setup_feedback_label)
 
@@ -203,7 +206,7 @@ func _build_setup_ui() -> void:
 	var lbl_sc: Label = Label.new()
 	lbl_sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl_sc.text = "Vitrina de Mesa (máximo 8 cartas — Slabs Black Label / Pristine / 10 suben tu Hype):"
-	lbl_sc.add_theme_color_override("font_color", Color("#F8FAFC"))
+	lbl_sc.add_theme_color_override("font_color", UiPalette.PAPER)
 	sc_head.add_child(lbl_sc)
 
 	var btn_auto: Button = Button.new()
@@ -226,7 +229,7 @@ func _build_setup_ui() -> void:
 
 	var foot: PanelContainer = PanelContainer.new()
 	var fst: StyleBoxFlat = StyleBoxFlat.new()
-	fst.bg_color = Color("#1E293B")
+	fst.bg_color = UiPalette.RAISED
 	fst.set_corner_radius_all(8)
 	fst.set_content_margin_all(12)
 	foot.add_theme_stylebox_override("panel", fst)
@@ -239,7 +242,7 @@ func _build_setup_ui() -> void:
 	_hype_label = Label.new()
 	_hype_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hype_label.add_theme_font_size_override("font_size", 14)
-	_hype_label.add_theme_color_override("font_color", Color("#FDE047"))
+	_hype_label.add_theme_color_override("font_color", UiPalette.LAMP)
 	foot_row.add_child(_hype_label)
 
 	_btn_open_booth = Button.new()
@@ -264,8 +267,8 @@ func _build_live_ui() -> void:
 	top_bar.offset_right = -24.0
 	top_bar.offset_bottom = 66.0
 	var tst: StyleBoxFlat = StyleBoxFlat.new()
-	tst.bg_color = Color(0.06, 0.09, 0.16, 0.90)
-	tst.border_color = Color("#F59E0B")
+	tst.bg_color = Color(UiPalette.INK, 0.90)
+	tst.border_color = UiPalette.LAMP
 	tst.set_border_width_all(2)
 	tst.set_corner_radius_all(8)
 	tst.set_content_margin_all(10)
@@ -279,7 +282,7 @@ func _build_live_ui() -> void:
 	_live_top_label = Label.new()
 	_live_top_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_live_top_label.add_theme_font_size_override("font_size", 15)
-	_live_top_label.add_theme_color_override("font_color", Color("#FDE047"))
+	_live_top_label.add_theme_color_override("font_color", UiPalette.LAMP)
 	top_h.add_child(_live_top_label)
 
 	_btn_toggle_aisle = Button.new()
@@ -301,10 +304,12 @@ func _build_live_ui() -> void:
 	bot_panel.offset_right = -48.0
 	bot_panel.offset_bottom = -18.0
 	var bst: StyleBoxFlat = StyleBoxFlat.new()
-	bst.bg_color = Color(0.06, 0.09, 0.16, 0.92)
-	bst.border_color = Color("#38BDF8")
-	bst.set_border_width_all(2)
-	bst.set_corner_radius_all(10)
+	bst.bg_color = UiPalette.PANEL
+	bst.border_color = UiPalette.LINE
+	bst.set_border_width_all(1)
+	bst.set_corner_radius_all(8)
+	bst.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	bst.shadow_size = 18
 	bst.set_content_margin_all(14)
 	bot_panel.add_theme_stylebox_override("panel", bst)
 	_live_root.add_child(bot_panel)
@@ -320,13 +325,13 @@ func _build_live_ui() -> void:
 	_live_visitor_label = Label.new()
 	_live_visitor_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_live_visitor_label.add_theme_font_size_override("font_size", 16)
-	_live_visitor_label.add_theme_color_override("font_color", Color("#F8FAFC"))
+	_live_visitor_label.add_theme_color_override("font_color", UiPalette.PAPER)
 	v_row.add_child(_live_visitor_label)
 
 	var pat_lbl: Label = Label.new()
 	pat_lbl.text = "Paciencia:"
-	pat_lbl.add_theme_font_size_override("font_size", 12)
-	pat_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+	pat_lbl.add_theme_font_size_override("font_size", 14)
+	pat_lbl.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
 	v_row.add_child(pat_lbl)
 
 	_live_patience_bar = ProgressBar.new()
@@ -339,12 +344,12 @@ func _build_live_ui() -> void:
 	_live_speech_label = Label.new()
 	_live_speech_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_live_speech_label.add_theme_font_size_override("font_size", 15)
-	_live_speech_label.add_theme_color_override("font_color", Color("#E2E8F0"))
+	_live_speech_label.add_theme_color_override("font_color", UiPalette.PAPER)
 	bvb.add_child(_live_speech_label)
 
 	_live_status_label = Label.new()
 	_live_status_label.add_theme_font_size_override("font_size", 13)
-	_live_status_label.add_theme_color_override("font_color", Color("#4ADE80"))
+	_live_status_label.add_theme_color_override("font_color", UiPalette.MINT)
 	bvb.add_child(_live_status_label)
 
 	_live_actions_hbox = HBoxContainer.new()
@@ -362,10 +367,12 @@ func _build_summary_ui() -> void:
 	var panel: PanelContainer = PanelContainer.new()
 	panel.custom_minimum_size = Vector2(540.0, 0.0)
 	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color("#0F172A")
-	st.border_color = Color("#4ADE80")
-	st.set_border_width_all(2)
-	st.set_corner_radius_all(12)
+	st.bg_color = UiPalette.PANEL
+	st.border_color = UiPalette.LINE
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(8)
+	st.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	st.shadow_size = 18
 	st.set_content_margin_all(24)
 	panel.add_theme_stylebox_override("panel", st)
 	_summary_center.add_child(panel)
@@ -378,14 +385,15 @@ func _build_summary_ui() -> void:
 	title.text = "BALANCE FINAL DE CONVENCIÓN"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 21)
-	title.add_theme_color_override("font_color", Color("#FDE047"))
+	title.add_theme_color_override("font_color", UiPalette.PAPER)
+	title.add_theme_font_override("font", UiPalette.font_bold())
 	vb.add_child(title)
 
 	vb.add_child(HSeparator.new())
 
 	_summary_body_label = Label.new()
 	_summary_body_label.add_theme_font_size_override("font_size", 15)
-	_summary_body_label.add_theme_color_override("font_color", Color("#F8FAFC"))
+	_summary_body_label.add_theme_color_override("font_color", UiPalette.PAPER)
 	vb.add_child(_summary_body_label)
 
 	var btn_done: Button = Button.new()
@@ -441,8 +449,8 @@ func _rebuild_setup(career: CareerManager) -> void:
 
 		var row_p: PanelContainer = PanelContainer.new()
 		var rst: StyleBoxFlat = StyleBoxFlat.new()
-		rst.bg_color = Color("#1E3A5F") if is_sel else Color("#1E293B")
-		rst.border_color = Color("#FDE047") if is_sel else Color("#334155")
+		rst.bg_color = UiPalette.RAISED if is_sel else UiPalette.RAISED
+		rst.border_color = UiPalette.LAMP if is_sel else UiPalette.LINE
 		rst.set_border_width_all(1)
 		rst.set_corner_radius_all(6)
 		rst.set_content_margin_all(7)
@@ -470,12 +478,12 @@ func _rebuild_setup(career: CareerManager) -> void:
 		var lbl: Label = Label.new()
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.text = "%s — %s" % [cdef.name if cdef != null else card.definition_id, badge]
-		lbl.add_theme_color_override("font_color", Color("#FDE047") if card.is_graded else Color("#E2E8F0"))
+		lbl.add_theme_color_override("font_color", UiPalette.LAMP if card.is_graded else UiPalette.PAPER)
 		hb.add_child(lbl)
 
 		var v_lbl: Label = Label.new()
 		v_lbl.text = "$%.2f" % career.estimate_entry_value(e)
-		v_lbl.add_theme_color_override("font_color", Color("#4ADE80"))
+		v_lbl.add_theme_color_override("font_color", UiPalette.MINT)
 		hb.add_child(v_lbl)
 
 	var has_wall_case: bool = career.profile.has_upgrade("wall_display_case")
@@ -493,7 +501,7 @@ func _rebuild_setup(career: CareerManager) -> void:
 	]
 	if not bool(enter_chk.get("ok", false)):
 		_setup_feedback_label.text = str(enter_chk.get("reason", ""))
-		_setup_feedback_label.add_theme_color_override("font_color", Color("#F87171"))
+		_setup_feedback_label.add_theme_color_override("font_color", UiPalette.BRICK)
 	_btn_open_booth.disabled = (not bool(enter_chk.get("ok", false))) or selected_entries.is_empty()
 
 
@@ -663,7 +671,7 @@ func _on_open_booth_pressed() -> void:
 		refresh_view()
 	else:
 		_setup_feedback_label.text = str(res.get("reason", "No se pudo abrir mesa."))
-		_setup_feedback_label.add_theme_color_override("font_color", Color("#F87171"))
+		_setup_feedback_label.add_theme_color_override("font_color", UiPalette.BRICK)
 
 
 func set_neighbor_booth_index(idx: int) -> void:

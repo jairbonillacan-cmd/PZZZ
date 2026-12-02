@@ -56,8 +56,8 @@ func refresh_slots() -> void:
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.custom_minimum_size = Vector2(290.0, 265.0)
 		var st: StyleBoxFlat = StyleBoxFlat.new()
-		st.bg_color = Color(0.08, 0.12, 0.21, 0.94) if exists else Color(0.06, 0.09, 0.16, 0.88)
-		st.border_color = Color("#E5B84B") if is_active else (Color("#38BDF8") if exists else Color("#334155"))
+		st.bg_color = UiPalette.RAISED if exists else Color(UiPalette.INK, 0.88)
+		st.border_color = UiPalette.LAMP if is_active else (UiPalette.SKY if exists else UiPalette.LINE)
 		st.set_border_width_all(2 if is_active else 1)
 		st.set_corner_radius_all(10)
 		st.set_content_margin_all(16)
@@ -75,13 +75,13 @@ func refresh_slots() -> void:
 		lbl_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl_slot.text = "RANURA %d%s" % [slot_idx, "  ★ ACTIVA" if is_active else ""]
 		lbl_slot.add_theme_font_size_override("font_size", 16)
-		lbl_slot.add_theme_color_override("font_color", Color("#FDE047") if is_active else Color("#F8FAFC"))
+		lbl_slot.add_theme_color_override("font_color", UiPalette.LAMP if is_active else UiPalette.PAPER)
 		head.add_child(lbl_slot)
 
 		var tag_lbl: Label = Label.new()
 		tag_lbl.text = "SANDBOX" if bool(sum.get("sandbox", false)) else ("CARRERA" if exists else "VACÍA")
-		tag_lbl.add_theme_font_size_override("font_size", 12)
-		tag_lbl.add_theme_color_override("font_color", Color("#A855F7") if bool(sum.get("sandbox", false)) else (Color("#4ADE80") if exists else Color("#64748B")))
+		tag_lbl.add_theme_font_size_override("font_size", 14)
+		tag_lbl.add_theme_color_override("font_color", UiPalette.UV if bool(sum.get("sandbox", false)) else (UiPalette.MINT if exists else UiPalette.PAPER_MUTED))
 		head.add_child(tag_lbl)
 
 		vb.add_child(HSeparator.new())
@@ -100,10 +100,10 @@ func refresh_slots() -> void:
 				int(sum.get("reputation", 0)),
 				int(sum.get("upgrades_count", 0)),
 			]
-			body.add_theme_color_override("font_color", Color("#E2E8F0"))
+			body.add_theme_color_override("font_color", UiPalette.PAPER)
 		else:
 			body.text = "Ranura disponible.\n\nEmpieza una Carrera desde el Día 1 ($180, 5 sobres Génesis Prismática) o prueba el Estudio en Modo Sandbox libre."
-			body.add_theme_color_override("font_color", Color("#94A3B8"))
+			body.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 		vb.add_child(body)
 
 		if exists:
@@ -154,7 +154,7 @@ func _build_ui() -> void:
 	# Fondo translúcido nocturno que deja ver el estudio 3D iluminado detrás
 	var backdrop: ColorRect = ColorRect.new()
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.03, 0.04, 0.08, 0.68)
+	backdrop.color = Color(UiPalette.INK, 0.68)
 	add_child(backdrop)
 
 	var center: CenterContainer = CenterContainer.new()
@@ -164,10 +164,12 @@ func _build_ui() -> void:
 	var panel: PanelContainer = PanelContainer.new()
 	panel.custom_minimum_size = Vector2(1020.0, 0.0)
 	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color(0.06, 0.09, 0.16, 0.94)
-	st.border_color = Color("#E5B84B")
-	st.set_border_width_all(2)
-	st.set_corner_radius_all(14)
+	st.bg_color = UiPalette.PANEL
+	st.border_color = UiPalette.LINE
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(8)
+	st.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	st.shadow_size = 18
 	st.set_content_margin_all(26)
 	panel.add_theme_stylebox_override("panel", st)
 	center.add_child(panel)
@@ -180,14 +182,15 @@ func _build_ui() -> void:
 	title.text = "DEKIMON TCG — ESTUDIO DE TASACIÓN"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 30)
-	title.add_theme_color_override("font_color", Color("#FDE047"))
+	title.add_theme_color_override("font_color", UiPalette.PAPER)
+	title.add_theme_font_override("font", UiPalette.font_bold())
 	root_vb.add_child(title)
 
 	var subtitle: Label = Label.new()
 	subtitle.text = "3 Expansiones (GPR • Eclipse Abisal • Orígenes 1999)  •  4 Certificadoras (PCA / VGS / CGA / LGA)  •  Inspección UV y Convenciones"
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle.add_theme_font_size_override("font_size", 13)
-	subtitle.add_theme_color_override("font_color", Color("#93C5FD"))
+	subtitle.add_theme_color_override("font_color", UiPalette.SKY)
 	root_vb.add_child(subtitle)
 
 	root_vb.add_child(HSeparator.new())
@@ -198,8 +201,8 @@ func _build_ui() -> void:
 
 	_status_label = Label.new()
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_label.add_theme_font_size_override("font_size", 12)
-	_status_label.add_theme_color_override("font_color", Color("#CBD5E1"))
+	_status_label.add_theme_font_size_override("font_size", 14)
+	_status_label.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
 	_status_label.text = "Selecciona una ranura de guardado para entrar al estudio nocturno."
 	root_vb.add_child(_status_label)
 

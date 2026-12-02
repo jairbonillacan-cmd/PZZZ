@@ -130,7 +130,7 @@ func refresh_view() -> void:
 func _build_ui() -> void:
 	var backdrop: ColorRect = ColorRect.new()
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.02, 0.03, 0.06, 0.80)
+	backdrop.color = Color(UiPalette.INK, 0.80)
 	add_child(backdrop)
 
 	var margin_outer: MarginContainer = MarginContainer.new()
@@ -143,10 +143,12 @@ func _build_ui() -> void:
 
 	var panel: PanelContainer = PanelContainer.new()
 	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color("#0F172A")
-	st.border_color = Color("#38BDF8")
-	st.set_border_width_all(2)
-	st.set_corner_radius_all(12)
+	st.bg_color = UiPalette.PANEL
+	st.border_color = UiPalette.LINE
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(8)
+	st.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	st.shadow_size = 18
 	st.set_content_margin_all(18)
 	panel.add_theme_stylebox_override("panel", st)
 	margin_outer.add_child(panel)
@@ -167,12 +169,13 @@ func _build_ui() -> void:
 	var title: Label = Label.new()
 	title.text = "PORTÁTIL DE MERCADO — TIENDA, VENTAS Y CAZA RAW"
 	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color("#38BDF8"))
+	title.add_theme_color_override("font_color", UiPalette.PAPER)
+	title.add_theme_font_override("font", UiPalette.font_bold())
 	title_box.add_child(title)
 
 	_header_stats_label = Label.new()
 	_header_stats_label.add_theme_font_size_override("font_size", 13)
-	_header_stats_label.add_theme_color_override("font_color", Color("#CBD5E1"))
+	_header_stats_label.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
 	title_box.add_child(_header_stats_label)
 
 	var btn_day: Button = Button.new()
@@ -234,13 +237,13 @@ func _build_ui() -> void:
 	_trend_label = Label.new()
 	_trend_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_trend_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_trend_label.add_theme_font_size_override("font_size", 12)
-	_trend_label.add_theme_color_override("font_color", Color("#FDE047"))
+	_trend_label.add_theme_font_size_override("font_size", 14)
+	_trend_label.add_theme_color_override("font_color", UiPalette.LAMP)
 	tabs_row.add_child(_trend_label)
 
 	_feedback_label = Label.new()
 	_feedback_label.add_theme_font_size_override("font_size", 13)
-	_feedback_label.add_theme_color_override("font_color", Color("#4ADE80"))
+	_feedback_label.add_theme_color_override("font_color", UiPalette.MINT)
 	_feedback_label.text = "Reabastece sobres y fundas, publica tus slabs según la demanda de cada certificadora o caza gemas Raw."
 	root_vbox.add_child(_feedback_label)
 
@@ -260,7 +263,7 @@ func _build_ui() -> void:
 	var sh_lbl: Label = Label.new()
 	sh_lbl.text = "Sobres Mayoristas (Génesis Prismática & Eclipse Abisal) e Insumos de Protección"
 	sh_lbl.add_theme_font_size_override("font_size", 15)
-	sh_lbl.add_theme_color_override("font_color", Color("#FDE047"))
+	sh_lbl.add_theme_color_override("font_color", UiPalette.LAMP)
 	shop_vb.add_child(sh_lbl)
 
 	_shop_grid = GridContainer.new()
@@ -275,7 +278,7 @@ func _build_ui() -> void:
 	var upg_lbl: Label = Label.new()
 	upg_lbl.text = "Taller del Coleccionista — Mejoras Permanentes del Estudio (Visibles en 3D)"
 	upg_lbl.add_theme_font_size_override("font_size", 15)
-	upg_lbl.add_theme_color_override("font_color", Color("#A78BFA"))
+	upg_lbl.add_theme_color_override("font_color", UiPalette.UV)
 	shop_vb.add_child(upg_lbl)
 
 	_upgrades_grid = GridContainer.new()
@@ -301,7 +304,7 @@ func _build_ui() -> void:
 	var l_title: Label = Label.new()
 	l_title.text = "Tu Inventario para Publicar"
 	l_title.add_theme_font_size_override("font_size", 15)
-	l_title.add_theme_color_override("font_color", Color("#FDE047"))
+	l_title.add_theme_color_override("font_color", UiPalette.LAMP)
 	left_sell.add_child(l_title)
 
 	var bulk_row: HBoxContainer = HBoxContainer.new()
@@ -343,7 +346,7 @@ func _build_ui() -> void:
 	r_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r_title.text = "Ofertas Activas de Compradores"
 	r_title.add_theme_font_size_override("font_size", 15)
-	r_title.add_theme_color_override("font_color", Color("#4ADE80"))
+	r_title.add_theme_color_override("font_color", UiPalette.MINT)
 	r_head_row.add_child(r_title)
 
 	_btn_accept_all_offers = Button.new()
@@ -392,7 +395,7 @@ func _build_ui() -> void:
 	var m_title: Label = Label.new()
 	m_title.text = "Metas de Carrera y Recompensas"
 	m_title.add_theme_font_size_override("font_size", 15)
-	m_title.add_theme_color_override("font_color", Color("#FDE047"))
+	m_title.add_theme_color_override("font_color", UiPalette.LAMP)
 	left_miles.add_child(m_title)
 
 	var sc_miles: ScrollContainer = ScrollContainer.new()
@@ -413,8 +416,8 @@ func _build_ui() -> void:
 
 	var nw_panel: PanelContainer = PanelContainer.new()
 	var nwst: StyleBoxFlat = StyleBoxFlat.new()
-	nwst.bg_color = Color("#13233A")
-	nwst.border_color = Color("#38BDF8")
+	nwst.bg_color = UiPalette.RAISED
+	nwst.border_color = UiPalette.SKY
 	nwst.set_border_width_all(1)
 	nwst.set_corner_radius_all(8)
 	nwst.set_content_margin_all(12)
@@ -424,13 +427,13 @@ func _build_ui() -> void:
 	_net_worth_label = Label.new()
 	_net_worth_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_net_worth_label.add_theme_font_size_override("font_size", 13)
-	_net_worth_label.add_theme_color_override("font_color", Color("#F8FAFC"))
+	_net_worth_label.add_theme_color_override("font_color", UiPalette.PAPER)
 	nw_panel.add_child(_net_worth_label)
 
 	var l_head: Label = Label.new()
 	l_head.text = "Libro Mayor Financiero (Últimos Movimientos)"
 	l_head.add_theme_font_size_override("font_size", 14)
-	l_head.add_theme_color_override("font_color", Color("#93C5FD"))
+	l_head.add_theme_color_override("font_color", UiPalette.SKY)
 	right_ledger.add_child(l_head)
 
 	var sc_led: ScrollContainer = ScrollContainer.new()
@@ -459,7 +462,7 @@ func _build_ui() -> void:
 	var b_head: Label = Label.new()
 	b_head.text = "Encargos VIP Temporales (Pago 1.42× + Reputación + Bono 1999)"
 	b_head.add_theme_font_size_override("font_size", 15)
-	b_head.add_theme_color_override("font_color", Color("#FDE047"))
+	b_head.add_theme_color_override("font_color", UiPalette.LAMP)
 	left_bounties.add_child(b_head)
 
 	var sc_b: ScrollContainer = ScrollContainer.new()
@@ -481,7 +484,7 @@ func _build_ui() -> void:
 	var a_head: Label = Label.new()
 	a_head.text = "Subastas Nocturnas Relámpago (Sobres Vintage 1999 & Cross-Grade)"
 	a_head.add_theme_font_size_override("font_size", 15)
-	a_head.add_theme_color_override("font_color", Color("#A78BFA"))
+	a_head.add_theme_color_override("font_color", UiPalette.UV)
 	right_auc.add_child(a_head)
 
 	var sc_a: ScrollContainer = ScrollContainer.new()
@@ -507,8 +510,8 @@ func _rebuild_shop(career: CareerManager) -> void:
 		var p: PanelContainer = PanelContainer.new()
 		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var pst: StyleBoxFlat = StyleBoxFlat.new()
-		pst.bg_color = Color("#1E293B")
-		pst.border_color = Color("#334155")
+		pst.bg_color = UiPalette.RAISED
+		pst.border_color = UiPalette.LINE
 		pst.set_border_width_all(1)
 		pst.set_corner_radius_all(8)
 		pst.set_content_margin_all(14)
@@ -526,20 +529,20 @@ func _rebuild_shop(career: CareerManager) -> void:
 		n_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		n_lbl.text = str(item.get("name", item_id))
 		n_lbl.add_theme_font_size_override("font_size", 16)
-		n_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
+		n_lbl.add_theme_color_override("font_color", UiPalette.PAPER)
 		top_r.add_child(n_lbl)
 
 		var pr_lbl: Label = Label.new()
 		pr_lbl.text = "$%.2f" % price
 		pr_lbl.add_theme_font_size_override("font_size", 17)
-		pr_lbl.add_theme_color_override("font_color", Color("#4ADE80"))
+		pr_lbl.add_theme_color_override("font_color", UiPalette.MINT)
 		top_r.add_child(pr_lbl)
 
 		var desc_lbl: Label = Label.new()
 		desc_lbl.text = str(item.get("description", ""))
 		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		desc_lbl.add_theme_font_size_override("font_size", 12)
-		desc_lbl.add_theme_color_override("font_color", Color("#94A3B8"))
+		desc_lbl.add_theme_font_size_override("font_size", 14)
+		desc_lbl.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 		vb.add_child(desc_lbl)
 
 		var btn_buy: Button = Button.new()
@@ -560,8 +563,8 @@ func _rebuild_shop(career: CareerManager) -> void:
 		var up: PanelContainer = PanelContainer.new()
 		up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var ust: StyleBoxFlat = StyleBoxFlat.new()
-		ust.bg_color = Color("#132A23") if owned else Color("#1B1833")
-		ust.border_color = Color("#4ADE80") if owned else Color("#8B5CF6")
+		ust.bg_color = UiPalette.MINT_TINT if owned else UiPalette.UV_TINT
+		ust.border_color = UiPalette.MINT if owned else UiPalette.UV
 		ust.set_border_width_all(1)
 		ust.set_corner_radius_all(8)
 		ust.set_content_margin_all(14)
@@ -579,20 +582,20 @@ func _rebuild_shop(career: CareerManager) -> void:
 		un_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		un_lbl.text = str(upg.get("name", uid_s))
 		un_lbl.add_theme_font_size_override("font_size", 15)
-		un_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
+		un_lbl.add_theme_color_override("font_color", UiPalette.PAPER)
 		utop.add_child(un_lbl)
 
 		var up_lbl: Label = Label.new()
 		up_lbl.text = "INSTALADA ✓" if owned else "$%.2f" % u_price
 		up_lbl.add_theme_font_size_override("font_size", 15)
-		up_lbl.add_theme_color_override("font_color", Color("#4ADE80") if owned else Color("#FDE047"))
+		up_lbl.add_theme_color_override("font_color", UiPalette.MINT if owned else UiPalette.LAMP)
 		utop.add_child(up_lbl)
 
 		var ud_lbl: Label = Label.new()
 		ud_lbl.text = str(upg.get("description", ""))
 		ud_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		ud_lbl.add_theme_font_size_override("font_size", 12)
-		ud_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+		ud_lbl.add_theme_font_size_override("font_size", 14)
+		ud_lbl.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
 		uvb.add_child(ud_lbl)
 
 		var btn_u: Button = Button.new()
@@ -627,7 +630,7 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 	if entries.is_empty():
 		var e_lbl: Label = Label.new()
 		e_lbl.text = "Tu inventario está vacío."
-		e_lbl.add_theme_color_override("font_color", Color("#94A3B8"))
+		e_lbl.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 		_owned_sell_vbox.add_child(e_lbl)
 	else:
 		for entry: InventoryEntry in entries:
@@ -641,8 +644,8 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 
 			var rp: PanelContainer = PanelContainer.new()
 			var rst: StyleBoxFlat = StyleBoxFlat.new()
-			rst.bg_color = Color("#172554") if is_listed else Color("#1E293B")
-			rst.border_color = Color("#38BDF8") if is_listed else Color("#334155")
+			rst.bg_color = UiPalette.LAMP_TINT if is_listed else UiPalette.RAISED
+			rst.border_color = UiPalette.SKY if is_listed else UiPalette.LINE
 			rst.set_border_width_all(1)
 			rst.set_corner_radius_all(6)
 			rst.set_content_margin_all(8)
@@ -660,12 +663,12 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 			var lbl_n: Label = Label.new()
 			lbl_n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			lbl_n.text = "%s • %s" % [cdef.name if cdef != null else card.definition_id, badge]
-			lbl_n.add_theme_color_override("font_color", Color("#F8FAFC"))
+			lbl_n.add_theme_color_override("font_color", UiPalette.PAPER)
 			top.add_child(lbl_n)
 
 			var lbl_v: Label = Label.new()
 			lbl_v.text = "Mercado $%.2f" % val_usd
-			lbl_v.add_theme_color_override("font_color", Color("#4ADE80"))
+			lbl_v.add_theme_color_override("font_color", UiPalette.MINT)
 			top.add_child(lbl_v)
 
 			var act_row: HBoxContainer = HBoxContainer.new()
@@ -678,8 +681,8 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 				var tag_l: Label = Label.new()
 				tag_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				tag_l.text = "PUBLICADA a $%.2f — Esperando ofertas" % ask_p
-				tag_l.add_theme_font_size_override("font_size", 12)
-				tag_l.add_theme_color_override("font_color", Color("#7DD3FC"))
+				tag_l.add_theme_font_size_override("font_size", 14)
+				tag_l.add_theme_color_override("font_color", UiPalette.SKY)
 				act_row.add_child(tag_l)
 
 				var btn_un: Button = Button.new()
@@ -714,15 +717,15 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 		var no_off: Label = Label.new()
 		no_off.text = "Sin ofertas pendientes. Publica cartas/slabs a la izquierda (las cartas PCA 10, VGS Black Label, CGA Error y LGA 980+ atraen mejores ofertas)."
 		no_off.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		no_off.add_theme_color_override("font_color", Color("#94A3B8"))
+		no_off.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 		_offers_vbox.add_child(no_off)
 	else:
 		for off: Dictionary in career.buyer_offers:
 			var offer_id: String = str(off.get("offer_id", ""))
 			var op: PanelContainer = PanelContainer.new()
 			var ost: StyleBoxFlat = StyleBoxFlat.new()
-			ost.bg_color = Color("#132A23")
-			ost.border_color = Color("#4ADE80")
+			ost.bg_color = UiPalette.MINT_TINT
+			ost.border_color = UiPalette.MINT
 			ost.set_border_width_all(1)
 			ost.set_corner_radius_all(8)
 			ost.set_content_margin_all(10)
@@ -743,7 +746,7 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 				str(off.get("buyer_name", "Comprador")),
 				str(off.get("card_name", "")),
 			]
-			b_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
+			b_lbl.add_theme_color_override("font_color", UiPalette.PAPER)
 			top_o.add_child(b_lbl)
 
 			var off_usd: float = float(off.get("offered_usd", 0.0))
@@ -754,14 +757,14 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 			var o_amt: Label = Label.new()
 			o_amt.text = "$%.2f (%s%d%%)" % [off_usd, pct_sign, pct_vs_mkt]
 			o_amt.add_theme_font_size_override("font_size", 15)
-			o_amt.add_theme_color_override("font_color", Color("#4ADE80") if pct_vs_mkt >= 0 else Color("#FBBF24"))
+			o_amt.add_theme_color_override("font_color", UiPalette.MINT if pct_vs_mkt >= 0 else UiPalette.LAMP)
 			top_o.add_child(o_amt)
 
 			var r_lbl: Label = Label.new()
 			r_lbl.text = str(off.get("reason_note", ""))
 			r_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			r_lbl.add_theme_font_size_override("font_size", 12)
-			r_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+			r_lbl.add_theme_font_size_override("font_size", 14)
+			r_lbl.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
 			vb.add_child(r_lbl)
 
 			var b_row: HBoxContainer = HBoxContainer.new()
@@ -793,8 +796,8 @@ func _rebuild_raw_hunt(career: CareerManager) -> void:
 		var hp: PanelContainer = PanelContainer.new()
 		hp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var hst: StyleBoxFlat = StyleBoxFlat.new()
-		hst.bg_color = Color("#111827") if bought else Color("#1E293B")
-		hst.border_color = Color("#334155") if bought else Color("#F59E0B")
+		hst.bg_color = UiPalette.INK if bought else UiPalette.RAISED
+		hst.border_color = UiPalette.LINE if bought else UiPalette.LAMP
 		hst.set_border_width_all(1)
 		hst.set_corner_radius_all(8)
 		hst.set_content_margin_all(12)
@@ -829,20 +832,20 @@ func _rebuild_raw_hunt(career: CareerManager) -> void:
 			str(item.get("finish", "standard")).to_upper().replace("_", " "),
 		]
 		n_lbl.add_theme_font_size_override("font_size", 15)
-		n_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
+		n_lbl.add_theme_color_override("font_color", UiPalette.PAPER)
 		vb.add_child(n_lbl)
 
 		var s_lbl: Label = Label.new()
 		s_lbl.text = "%s — \"%s\"" % [str(item.get("seller_name", "")), str(item.get("pitch", ""))]
 		s_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		s_lbl.add_theme_font_size_override("font_size", 12)
-		s_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+		s_lbl.add_theme_font_size_override("font_size", 14)
+		s_lbl.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
 		vb.add_child(s_lbl)
 
 		var p_lbl: Label = Label.new()
 		p_lbl.text = "Precio pedido: $%.2f  (Ref. Raw: $%.2f)" % [ask, float(item.get("base_raw_usd", ask))]
 		p_lbl.add_theme_font_size_override("font_size", 13)
-		p_lbl.add_theme_color_override("font_color", Color("#FDE047"))
+		p_lbl.add_theme_color_override("font_color", UiPalette.LAMP)
 		vb.add_child(p_lbl)
 
 		var btn_row: HBoxContainer = HBoxContainer.new()
@@ -869,7 +872,7 @@ func _on_bulk_sell_dupes_pressed(max_unit_val: float) -> void:
 	if career == null:
 		return
 	var res: Dictionary = career.sell_duplicate_bulk(max_unit_val)
-	_set_feedback(str(res.get("reason", "")), Color("#4ADE80") if bool(res.get("ok", false)) else Color("#F87171"))
+	_set_feedback(str(res.get("reason", "")), UiPalette.MINT if bool(res.get("ok", false)) else UiPalette.BRICK)
 	refresh_view()
 
 
@@ -878,7 +881,7 @@ func _on_shop_buy_pressed(item_id: String) -> void:
 	if career == null:
 		return
 	var res: Dictionary = career.purchase_shop_item(item_id)
-	_set_feedback(str(res.get("reason", "")), Color("#4ADE80") if bool(res.get("ok", false)) else Color("#F87171"))
+	_set_feedback(str(res.get("reason", "")), UiPalette.MINT if bool(res.get("ok", false)) else UiPalette.BRICK)
 	refresh_view()
 
 
@@ -887,7 +890,7 @@ func _on_list_pressed(uid: String, price: float) -> void:
 	if career == null:
 		return
 	if career.list_card_for_sale(uid, price):
-		_set_feedback("Publicada en línea a $%.2f. Revisa las ofertas a la derecha o avanza un día." % price, Color("#38BDF8"))
+		_set_feedback("Publicada en línea a $%.2f. Revisa las ofertas a la derecha o avanza un día." % price, UiPalette.SKY)
 	refresh_view()
 
 
@@ -896,7 +899,7 @@ func _on_unlist_pressed(uid: String) -> void:
 	if career == null:
 		return
 	if career.unlist_card(uid):
-		_set_feedback("Carta retirada de la venta y devuelta a tu colección.", Color("#CBD5E1"))
+		_set_feedback("Carta retirada de la venta y devuelta a tu colección.", UiPalette.PAPER_DIM)
 	refresh_view()
 
 
@@ -905,7 +908,7 @@ func _on_accept_offer_pressed(offer_id: String) -> void:
 	if career == null:
 		return
 	var res: Dictionary = career.accept_buyer_offer(offer_id)
-	_set_feedback(str(res.get("reason", "")), Color("#4ADE80") if bool(res.get("ok", false)) else Color("#F87171"))
+	_set_feedback(str(res.get("reason", "")), UiPalette.MINT if bool(res.get("ok", false)) else UiPalette.BRICK)
 	refresh_view()
 
 
@@ -914,7 +917,7 @@ func _on_reject_offer_pressed(offer_id: String) -> void:
 	if career == null:
 		return
 	if career.reject_buyer_offer(offer_id):
-		_set_feedback("Oferta rechazada. La carta sigue publicada para nuevos compradores.", Color("#CBD5E1"))
+		_set_feedback("Oferta rechazada. La carta sigue publicada para nuevos compradores.", UiPalette.PAPER_DIM)
 	refresh_view()
 
 
@@ -924,7 +927,7 @@ func _on_buy_prospect_pressed(prospect_id: String) -> void:
 		return
 	var res: Dictionary = career.purchase_raw_prospect(prospect_id)
 	var ok_b: bool = bool(res.get("ok", false))
-	_set_feedback(str(res.get("reason", "")), Color("#4ADE80") if ok_b else Color("#F87171"))
+	_set_feedback(str(res.get("reason", "")), UiPalette.MINT if ok_b else UiPalette.BRICK)
 	if not ok_b:
 		_play_error_buzz()
 	refresh_view()
@@ -945,7 +948,7 @@ func accept_all_offers() -> int:
 			sold_cnt += 1
 			total_usd = snappedf(total_usd + float(res.get("payout_usd", 0.0)), 0.01)
 	if sold_cnt > 0:
-		_set_feedback("¡%d ventas completadas! Cobraste +$%.2f en total." % [sold_cnt, total_usd], Color("#4ADE80"))
+		_set_feedback("¡%d ventas completadas! Cobraste +$%.2f en total." % [sold_cnt, total_usd], UiPalette.MINT)
 	refresh_view()
 	return sold_cnt
 
@@ -963,16 +966,16 @@ func _rebuild_career_and_ledger(career: CareerManager) -> void:
 		var mp: PanelContainer = PanelContainer.new()
 		var mst: StyleBoxFlat = StyleBoxFlat.new()
 		if can_claim:
-			mst.bg_color = Color("#1B3B2B")
-			mst.border_color = Color("#FACC15")
+			mst.bg_color = UiPalette.MINT_TINT
+			mst.border_color = UiPalette.LAMP
 			mst.set_border_width_all(2)
 		elif claimed:
-			mst.bg_color = Color("#111827")
-			mst.border_color = Color("#334155")
+			mst.bg_color = UiPalette.INK
+			mst.border_color = UiPalette.LINE
 			mst.set_border_width_all(1)
 		else:
-			mst.bg_color = Color("#1E293B")
-			mst.border_color = Color("#334155")
+			mst.bg_color = UiPalette.RAISED
+			mst.border_color = UiPalette.LINE
 			mst.set_border_width_all(1)
 		mst.set_corner_radius_all(8)
 		mst.set_content_margin_all(10)
@@ -990,7 +993,7 @@ func _rebuild_career_and_ledger(career: CareerManager) -> void:
 		t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		t_lbl.text = "%s (%d/%d)" % [str(m.get("title", mid)), int(m.get("current_value", 0)), int(m.get("target", 1))]
 		t_lbl.add_theme_font_size_override("font_size", 14)
-		t_lbl.add_theme_color_override("font_color", Color("#FDE047") if can_claim else (Color("#94A3B8") if claimed else Color("#F8FAFC")))
+		t_lbl.add_theme_color_override("font_color", UiPalette.LAMP if can_claim else (UiPalette.PAPER_MUTED if claimed else UiPalette.PAPER))
 		top_r.add_child(t_lbl)
 
 		var rew_parts: Array[String] = []
@@ -1002,15 +1005,15 @@ func _rebuild_career_and_ledger(career: CareerManager) -> void:
 			rew_parts.append("+%d Sobres" % int(m.get("reward_packs", 0)))
 		var rew_lbl: Label = Label.new()
 		rew_lbl.text = " • ".join(rew_parts)
-		rew_lbl.add_theme_font_size_override("font_size", 12)
-		rew_lbl.add_theme_color_override("font_color", Color("#4ADE80"))
+		rew_lbl.add_theme_font_size_override("font_size", 14)
+		rew_lbl.add_theme_color_override("font_color", UiPalette.MINT)
 		top_r.add_child(rew_lbl)
 
 		var d_lbl: Label = Label.new()
 		d_lbl.text = str(m.get("description", ""))
 		d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		d_lbl.add_theme_font_size_override("font_size", 12)
-		d_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+		d_lbl.add_theme_font_size_override("font_size", 14)
+		d_lbl.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
 		vb.add_child(d_lbl)
 
 		var bar_row: HBoxContainer = HBoxContainer.new()
@@ -1034,7 +1037,7 @@ func _rebuild_career_and_ledger(career: CareerManager) -> void:
 		elif claimed:
 			var done_lbl: Label = Label.new()
 			done_lbl.text = "✓ Reclamada"
-			done_lbl.add_theme_color_override("font_color", Color("#4ADE80"))
+			done_lbl.add_theme_color_override("font_color", UiPalette.MINT)
 			bar_row.add_child(done_lbl)
 
 	# Patrimonio Neto + Libro Mayor
@@ -1055,7 +1058,7 @@ func _rebuild_career_and_ledger(career: CareerManager) -> void:
 		var empty_l: Label = Label.new()
 		empty_l.text = "Sin movimientos registrados todavía. Compra suministros, envía lotes o vende cartas para ver tu historial."
 		empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		empty_l.add_theme_color_override("font_color", Color("#94A3B8"))
+		empty_l.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 		_ledger_vbox.add_child(empty_l)
 	else:
 		var shown: int = 0
@@ -1072,24 +1075,24 @@ func _rebuild_career_and_ledger(career: CareerManager) -> void:
 			var day_l: Label = Label.new()
 			day_l.custom_minimum_size = Vector2(52.0, 0.0)
 			day_l.text = "Día %d" % int(entry_l.get("day", 1))
-			day_l.add_theme_font_size_override("font_size", 12)
-			day_l.add_theme_color_override("font_color", Color("#94A3B8"))
+			day_l.add_theme_font_size_override("font_size", 14)
+			day_l.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 			row_l.add_child(day_l)
 
 			var note_l: Label = Label.new()
 			note_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			note_l.clip_text = true
 			note_l.text = str(entry_l.get("note", str(entry_l.get("kind", ""))))
-			note_l.add_theme_font_size_override("font_size", 12)
-			note_l.add_theme_color_override("font_color", Color("#E2E8F0"))
+			note_l.add_theme_font_size_override("font_size", 14)
+			note_l.add_theme_color_override("font_color", UiPalette.PAPER)
 			row_l.add_child(note_l)
 
 			var amt_l: Label = Label.new()
 			amt_l.custom_minimum_size = Vector2(88.0, 0.0)
 			amt_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			amt_l.text = "%s$%.2f" % [sign_s, absf(amt)]
-			amt_l.add_theme_font_size_override("font_size", 12)
-			amt_l.add_theme_color_override("font_color", Color("#4ADE80") if amt >= 0.0 else Color("#F87171"))
+			amt_l.add_theme_font_size_override("font_size", 14)
+			amt_l.add_theme_color_override("font_color", UiPalette.MINT if amt >= 0.0 else UiPalette.BRICK)
 			row_l.add_child(amt_l)
 			shown += 1
 
@@ -1101,7 +1104,7 @@ func _on_claim_milestone_pressed(milestone_id: String) -> void:
 	var res: Dictionary = career.claim_milestone(milestone_id)
 	var ok_m: bool = bool(res.get("ok", false))
 	var msg: String = str(res.get("reason", ""))
-	_set_feedback(msg, Color("#FDE047") if ok_m else Color("#F87171"))
+	_set_feedback(msg, UiPalette.LAMP if ok_m else UiPalette.BRICK)
 	if ok_m:
 		milestone_claimed_feedback.emit(msg)
 	else:
@@ -1116,7 +1119,7 @@ func _on_upgrade_buy_pressed(upgrade_id: String) -> void:
 	var res: Dictionary = career.purchase_upgrade(upgrade_id)
 	var ok_u: bool = bool(res.get("ok", false))
 	var msg: String = str(res.get("reason", ""))
-	_set_feedback(msg, Color("#4ADE80") if ok_u else Color("#F87171"))
+	_set_feedback(msg, UiPalette.MINT if ok_u else UiPalette.BRICK)
 	if ok_u:
 		milestone_claimed_feedback.emit(msg)
 	else:
@@ -1139,8 +1142,8 @@ func _rebuild_vip_and_auctions(career: CareerManager) -> void:
 		var done: bool = bool(b.get("fulfilled", false))
 		var bp: PanelContainer = PanelContainer.new()
 		var bst: StyleBoxFlat = StyleBoxFlat.new()
-		bst.bg_color = Color("#132A23") if done else Color("#1E293B")
-		bst.border_color = Color("#4ADE80") if done else Color("#F59E0B")
+		bst.bg_color = UiPalette.MINT_TINT if done else UiPalette.RAISED
+		bst.border_color = UiPalette.MINT if done else UiPalette.LAMP
 		bst.set_border_width_all(1)
 		bst.set_corner_radius_all(8)
 		bst.set_content_margin_all(12)
@@ -1158,21 +1161,21 @@ func _rebuild_vip_and_auctions(career: CareerManager) -> void:
 		t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		t_lbl.text = str(b.get("title", "Encargo VIP"))
 		t_lbl.add_theme_font_size_override("font_size", 15)
-		t_lbl.add_theme_color_override("font_color", Color("#FDE047") if not done else Color("#4ADE80"))
+		t_lbl.add_theme_color_override("font_color", UiPalette.LAMP if not done else UiPalette.MINT)
 		top_r.add_child(t_lbl)
 
 		var days_left: int = maxi(0, int(b.get("expires_day", career.profile.current_day)) - career.profile.current_day)
 		var exp_lbl: Label = Label.new()
 		exp_lbl.text = "COMPLETADO ✓" if done else ("Expira hoy" if days_left <= 0 else "Expira en %d día(s)" % days_left)
-		exp_lbl.add_theme_font_size_override("font_size", 12)
-		exp_lbl.add_theme_color_override("font_color", Color("#4ADE80") if done else Color("#93C5FD"))
+		exp_lbl.add_theme_font_size_override("font_size", 14)
+		exp_lbl.add_theme_color_override("font_color", UiPalette.MINT if done else UiPalette.SKY)
 		top_r.add_child(exp_lbl)
 
 		var d_lbl: Label = Label.new()
 		d_lbl.text = "%s — %s" % [str(b.get("client_name", "VIP")), str(b.get("description", ""))]
 		d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		d_lbl.add_theme_font_size_override("font_size", 12)
-		d_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+		d_lbl.add_theme_font_size_override("font_size", 14)
+		d_lbl.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
 		vb.add_child(d_lbl)
 
 		if not done:
@@ -1211,8 +1214,8 @@ func _rebuild_vip_and_auctions(career: CareerManager) -> void:
 			else:
 				var none_l: Label = Label.new()
 				none_l.text = "Ningún Slab disponible cumple todavía • Grado mínimo %.1f+" % float(b.get("min_grade_score", 9.0))
-				none_l.add_theme_font_size_override("font_size", 12)
-				none_l.add_theme_color_override("font_color", Color("#94A3B8"))
+				none_l.add_theme_font_size_override("font_size", 14)
+				none_l.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 				vb.add_child(none_l)
 
 	for lot: Dictionary in career.daily_auctions:
@@ -1225,8 +1228,8 @@ func _rebuild_vip_and_auctions(career: CareerManager) -> void:
 
 		var ap: PanelContainer = PanelContainer.new()
 		var ast: StyleBoxFlat = StyleBoxFlat.new()
-		ast.bg_color = Color("#132A23") if st_lot == "won" else (Color("#27161B") if st_lot == "lost" else Color("#1B1833"))
-		ast.border_color = Color("#4ADE80") if st_lot == "won" else (Color("#EF4444") if st_lot == "lost" else Color("#A78BFA"))
+		ast.bg_color = UiPalette.MINT_TINT if st_lot == "won" else (UiPalette.BRICK_TINT if st_lot == "lost" else UiPalette.UV_TINT)
+		ast.border_color = UiPalette.MINT if st_lot == "won" else (UiPalette.BRICK if st_lot == "lost" else UiPalette.UV)
 		ast.set_border_width_all(1)
 		ast.set_corner_radius_all(8)
 		ast.set_content_margin_all(12)
@@ -1244,26 +1247,26 @@ func _rebuild_vip_and_auctions(career: CareerManager) -> void:
 		albl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		albl.text = str(lot.get("title", "Lote"))
 		albl.add_theme_font_size_override("font_size", 15)
-		albl.add_theme_color_override("font_color", Color("#F8FAFC"))
+		albl.add_theme_color_override("font_color", UiPalette.PAPER)
 		atop.add_child(albl)
 
 		var st_lbl: Label = Label.new()
 		if st_lot == "won":
 			st_lbl.text = "¡GANADO! ($%.2f)" % cur_bid
-			st_lbl.add_theme_color_override("font_color", Color("#4ADE80"))
+			st_lbl.add_theme_color_override("font_color", UiPalette.MINT)
 		elif st_lot == "lost":
 			st_lbl.text = "CERRADO ($%.2f)" % cur_bid
-			st_lbl.add_theme_color_override("font_color", Color("#F87171"))
+			st_lbl.add_theme_color_override("font_color", UiPalette.BRICK)
 		else:
 			st_lbl.text = "Puja actual: $%.2f • %d rondas" % [cur_bid, int(lot.get("rounds_left", 1))]
-			st_lbl.add_theme_color_override("font_color", Color("#FDE047"))
+			st_lbl.add_theme_color_override("font_color", UiPalette.LAMP)
 		atop.add_child(st_lbl)
 
 		var sub_l: Label = Label.new()
 		sub_l.text = "%s\nRival: %s" % [str(lot.get("subtitle", "")), str(lot.get("rival_name", "Rival"))]
 		sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		sub_l.add_theme_font_size_override("font_size", 12)
-		sub_l.add_theme_color_override("font_color", Color("#CBD5E1"))
+		sub_l.add_theme_font_size_override("font_size", 14)
+		sub_l.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
 		avb.add_child(sub_l)
 
 		var a_row: HBoxContainer = HBoxContainer.new()
@@ -1304,7 +1307,7 @@ func _on_fulfill_bounty_pressed(bounty_id: String, card_uid: String) -> void:
 	var res: Dictionary = career.fulfill_vip_bounty(bounty_id, card_uid)
 	var ok_f: bool = bool(res.get("ok", false))
 	var msg: String = str(res.get("reason", ""))
-	_set_feedback(msg, Color("#FDE047") if ok_f else Color("#F87171"))
+	_set_feedback(msg, UiPalette.LAMP if ok_f else UiPalette.BRICK)
 	if ok_f:
 		milestone_claimed_feedback.emit(msg)
 	else:
@@ -1319,7 +1322,7 @@ func _on_bid_auction_pressed(lot_id: String) -> void:
 	var res: Dictionary = career.bid_on_auction(lot_id)
 	var st: String = str(res.get("status", ""))
 	var msg: String = str(res.get("reason", ""))
-	var col: Color = Color("#4ADE80") if st == "won" else (Color("#F87171") if st == "lost" or not bool(res.get("ok", false)) else Color("#FDE047"))
+	var col: Color = UiPalette.MINT if st == "won" else (UiPalette.BRICK if st == "lost" or not bool(res.get("ok", false)) else UiPalette.LAMP)
 	_set_feedback(msg, col)
 	if st == "won":
 		milestone_claimed_feedback.emit(msg)

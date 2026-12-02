@@ -1,7 +1,7 @@
 class_name PackSummaryOverlay
 extends Control
-## Resumen táctil post-apertura de sobre (estilo TCG Card Shop Simulator / Rip It!):
-## muestra las 5 cartas reveladas, valor vs. costo (ROI), nuevas en Set Dex y acciones rápidas en 1 clic.
+## Resumen tras abrir un sobre: valor total como protagonista, balance frente al costo, las 5 cartas
+## reveladas (clic para inspeccionar) y acciones rápidas (otro sobre, enfundar hits, vender repetidas).
 
 signal close_requested()
 signal open_next_pack_requested()
@@ -15,13 +15,14 @@ var _pack_uids: Array[String] = []
 
 var _title_label: Label = null
 var _roi_label: Label = null
+var _net_label: Label = null
 var _meta_label: Label = null
 var _cards_hbox: HBoxContainer = null
-var _btn_next_pack: Button = null
-var _btn_cycle_set: Button = null
-var _btn_sleeve_hits: Button = null
-var _btn_sell_dupes: Button = null
-var _btn_close: Button = null
+var _btn_next_pack: HudKeyButton = null
+var _btn_cycle_set: HudKeyButton = null
+var _btn_sleeve_hits: HudKeyButton = null
+var _btn_sell_dupes: HudKeyButton = null
+var _btn_close: HudKeyButton = null
 
 
 func _ready() -> void:
@@ -82,17 +83,18 @@ func refresh_view() -> void:
 	var new_cnt: int = int(_last_summary.get("new_dex_count", 0))
 
 	if _title_label != null:
-		_title_label.text = "RESUMEN DE APERTURA — %s   •   🔥 Racha x%d" % [set_name.to_upper(), streak]
+		_title_label.text = ("Sobre abierto · %s%s" % [set_name, "  ·  racha ×%d" % streak if streak > 1 else ""]).to_upper()
 	if _roi_label != null:
-		var sign_txt: String = "+" if net_usd >= 0.0 else ""
-		var verdict_txt: String = "¡GANANCIA!" if net_usd >= 0.0 else "BAJO COSTO"
-		_roi_label.text = "VALOR DEL SOBRE: $%.2f   (Costo $%.2f → %s$%.2f %s)" % [
-			total_val, pack_cost, sign_txt, net_usd, verdict_txt
-		]
-		_roi_label.add_theme_color_override("font_color", Color("#4ADE80") if net_usd >= 0.0 else Color("#FBBF24"))
+		_roi_label.text = "$%.2f" % total_val
+	if _net_label != null:
+		var sign_txt: String = "+" if net_usd >= 0.0 else "−"
+		_net_label.text = "%s$%.2f sobre el costo de $%.2f" % [sign_txt, absf(net_usd), pack_cost]
+		_net_label.add_theme_color_override("font_color", UiPalette.MINT if net_usd >= 0.0 else UiPalette.BRICK)
 	if _meta_label != null:
-		var dex_txt: String = "★ +%d nueva(s) descubierta(s) en Set Dex" % new_cnt if new_cnt > 0 else "Todas las cartas de este sobre ya estaban en tu Set Dex"
-		_meta_label.text = "%s  •  Haz clic en cualquier carta para inspeccionarla en 360°" % dex_txt
+		_meta_label.text = (
+			"%d nueva(s) para tu Set Dex" % new_cnt if new_cnt > 0 else "Nada nuevo para el Set Dex"
+		) + "  ·  Clic en una carta para inspeccionarla"
+		_meta_label.add_theme_color_override("font_color", UiPalette.LAMP if new_cnt > 0 else UiPalette.PAPER_MUTED)
 
 	var raw_cards: Variant = _last_summary.get("cards", [])
 	if raw_cards is Array:
@@ -109,16 +111,17 @@ func refresh_view() -> void:
 		var is_sb: bool = career.profile.sandbox_free_mode
 
 		if _btn_next_pack != null:
-			_btn_next_pack.text = "[Espacio / P] Abrir Otro Sobre (%s)" % ("∞ Sandbox" if is_sb else "%d disp." % packs_left)
+			_btn_next_pack.set_badge("∞" if is_sb else "×%d" % packs_left)
 			_btn_next_pack.disabled = (not is_sb) and (packs_left <= 0)
 		if _btn_cycle_set != null:
-			_btn_cycle_set.text = "Set: %s (%d)" % [active_code, packs_left]
+			_btn_cycle_set.set_label("Set %s" % active_code)
 
 		var dupes_prev: Dictionary = career.preview_duplicate_bulk(12.0, _pack_uids)
 		var dupes_cnt: int = int(dupes_prev.get("count", 0))
 		var dupes_pay: float = float(dupes_prev.get("payout_usd", 0.0))
 		if _btn_sell_dupes != null:
-			_btn_sell_dupes.text = "Vender Repes del Sobre (+$%.2f • %d)" % [dupes_pay, dupes_cnt] if dupes_cnt > 0 else "Sin Repes Vendibles"
+			_btn_sell_dupes.set_label("Vender repetidas" if dupes_cnt > 0 else "Sin repetidas")
+			_btn_sell_dupes.set_badge("+$%.2f" % dupes_pay if dupes_cnt > 0 else "", UiPalette.MINT if dupes_cnt > 0 else Color(0, 0, 0, 0))
 			_btn_sell_dupes.disabled = dupes_cnt <= 0
 
 		var raw_hits_cnt: int = 0
@@ -128,14 +131,15 @@ func refresh_view() -> void:
 				if career.estimate_entry_value(e) >= 4.0:
 					raw_hits_cnt += 1
 		if _btn_sleeve_hits != null:
-			_btn_sleeve_hits.text = "Enfundar Hits ≥$4 (%d)" % raw_hits_cnt if raw_hits_cnt > 0 else "Hits Enfundados ✓"
+			_btn_sleeve_hits.set_label("Enfundar hits $4+" if raw_hits_cnt > 0 else "Hits enfundados")
+			_btn_sleeve_hits.set_badge("×%d" % raw_hits_cnt if raw_hits_cnt > 0 else "")
 			_btn_sleeve_hits.disabled = raw_hits_cnt <= 0
 
 
 func _build_ui() -> void:
 	var backdrop: ColorRect = ColorRect.new()
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.02, 0.04, 0.08, 0.72)
+	backdrop.color = Color(UiPalette.INK, 0.72)
 	add_child(backdrop)
 
 	var margin: MarginContainer = MarginContainer.new()
@@ -148,10 +152,12 @@ func _build_ui() -> void:
 
 	var panel: PanelContainer = PanelContainer.new()
 	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color(0.05, 0.08, 0.14, 0.96)
-	st.border_color = Color("#E5B84B")
-	st.set_border_width_all(2)
-	st.set_corner_radius_all(14)
+	st.bg_color = UiPalette.PANEL
+	st.border_color = UiPalette.LINE
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(8)
+	st.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	st.shadow_size = 18
 	st.set_content_margin_all(20)
 	panel.add_theme_stylebox_override("panel", st)
 	margin.add_child(panel)
@@ -160,24 +166,26 @@ func _build_ui() -> void:
 	root_vb.add_theme_constant_override("separation", 12)
 	panel.add_child(root_vb)
 
-	_title_label = Label.new()
+	# Cabecera: rótulo del sobre, valor total grande (protagonista) y balance frente al costo.
+	var head: VBoxContainer = VBoxContainer.new()
+	head.add_theme_constant_override("separation", 2)
+	root_vb.add_child(head)
+
+	_title_label = HudStyle.make_caption("Sobre abierto")
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_label.add_theme_font_size_override("font_size", 20)
-	_title_label.add_theme_color_override("font_color", Color("#FDE047"))
-	root_vb.add_child(_title_label)
+	head.add_child(_title_label)
 
-	_roi_label = Label.new()
+	_roi_label = HudStyle.make_display("$0.00", 44, UiPalette.PAPER)
 	_roi_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_roi_label.add_theme_font_size_override("font_size", 18)
-	root_vb.add_child(_roi_label)
+	head.add_child(_roi_label)
 
-	_meta_label = Label.new()
+	_net_label = HudStyle.make_label("", 16, UiPalette.MINT, true, UiPalette.font_semibold())
+	_net_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	head.add_child(_net_label)
+
+	_meta_label = HudStyle.make_label("", 14, UiPalette.PAPER_MUTED, true)
 	_meta_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_meta_label.add_theme_font_size_override("font_size", 12)
-	_meta_label.add_theme_color_override("font_color", Color("#93C5FD"))
-	root_vb.add_child(_meta_label)
-
-	root_vb.add_child(HSeparator.new())
+	head.add_child(_meta_label)
 
 	_cards_hbox = HBoxContainer.new()
 	_cards_hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -185,40 +193,38 @@ func _build_ui() -> void:
 	_cards_hbox.add_theme_constant_override("separation", 12)
 	root_vb.add_child(_cards_hbox)
 
-	root_vb.add_child(HSeparator.new())
-
 	var actions_hb: HBoxContainer = HBoxContainer.new()
 	actions_hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	actions_hb.add_theme_constant_override("separation", 10)
+	actions_hb.add_theme_constant_override("separation", 8)
 	root_vb.add_child(actions_hb)
 
-	_btn_next_pack = Button.new()
-	_btn_next_pack.text = "[Espacio / P] Abrir Otro Sobre"
-	_btn_next_pack.custom_minimum_size = Vector2(240.0, 42.0)
+	_btn_next_pack = HudKeyButton.new("P", "Abrir otro", "primary")
 	_btn_next_pack.pressed.connect(_on_next_pack_pressed)
 	actions_hb.add_child(_btn_next_pack)
 
-	_btn_cycle_set = Button.new()
-	_btn_cycle_set.text = "Set: GPR"
-	_btn_cycle_set.custom_minimum_size = Vector2(120.0, 42.0)
+	_btn_cycle_set = HudKeyButton.new("", "Set GPR")
 	_btn_cycle_set.pressed.connect(_on_cycle_set_pressed)
 	actions_hb.add_child(_btn_cycle_set)
 
-	_btn_sleeve_hits = Button.new()
-	_btn_sleeve_hits.text = "Enfundar Hits ≥$4"
-	_btn_sleeve_hits.custom_minimum_size = Vector2(180.0, 42.0)
+	var sep: VSeparator = VSeparator.new()
+	sep.custom_minimum_size = Vector2(12.0, 26.0)
+	sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	actions_hb.add_child(sep)
+
+	_btn_sleeve_hits = HudKeyButton.new("", "Enfundar hits $4+")
 	_btn_sleeve_hits.pressed.connect(_on_sleeve_hits_pressed)
 	actions_hb.add_child(_btn_sleeve_hits)
 
-	_btn_sell_dupes = Button.new()
-	_btn_sell_dupes.text = "Vender Repes del Sobre"
-	_btn_sell_dupes.custom_minimum_size = Vector2(230.0, 42.0)
+	_btn_sell_dupes = HudKeyButton.new("", "Vender repetidas")
 	_btn_sell_dupes.pressed.connect(_on_sell_dupes_pressed)
 	actions_hb.add_child(_btn_sell_dupes)
 
-	_btn_close = Button.new()
-	_btn_close.text = "[Esc] Ir al Tapete"
-	_btn_close.custom_minimum_size = Vector2(150.0, 42.0)
+	var sep2: VSeparator = VSeparator.new()
+	sep2.custom_minimum_size = Vector2(12.0, 26.0)
+	sep2.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	actions_hb.add_child(sep2)
+
+	_btn_close = HudKeyButton.new("Esc", "Al tapete", "quiet")
 	_btn_close.pressed.connect(close_summary)
 	actions_hb.add_child(_btn_close)
 
@@ -236,38 +242,61 @@ func _build_card_tile(info: Dictionary, career: CareerManager, card_db: Node) ->
 	var still_owned: bool = (entry != null and entry.card != null)
 	var prot: String = entry.card.protection if still_owned else str(info.get("protection", "raw"))
 
+	var accent: Color = UiPalette.rarity_color(rarity)
 	var tile: PanelContainer = PanelContainer.new()
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tile.mouse_filter = Control.MOUSE_FILTER_STOP
+	tile.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if still_owned else Control.CURSOR_ARROW
 	var tst: StyleBoxFlat = StyleBoxFlat.new()
-	tst.bg_color = Color("#131E33") if still_owned else Color("#111827")
-	tst.border_color = _rarity_accent_color(rarity, finish) if still_owned else Color("#334155")
-	tst.set_border_width_all(2)
-	tst.set_corner_radius_all(10)
-	tst.set_content_margin_all(10)
+	tst.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	tst.set_content_margin_all(4)
 	tile.add_theme_stylebox_override("panel", tst)
+	if still_owned:
+		tile.gui_input.connect(func(ev: InputEvent) -> void:
+			var mb: InputEventMouseButton = ev as InputEventMouseButton
+			if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+				close_summary()
+				inspect_pulled_card_requested.emit(uid)
+		)
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 5)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_theme_constant_override("separation", 8)
 	tile.add_child(vb)
 
-	var badge_lbl: Label = Label.new()
-	badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	badge_lbl.add_theme_font_size_override("font_size", 12)
+	# Sello superior: NUEVA (ámbar) / repetida (discreto) / vendida
+	var stamp_row: HBoxContainer = HBoxContainer.new()
+	stamp_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stamp_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(stamp_row)
+	var stamp: PanelContainer = PanelContainer.new()
+	stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sst: StyleBoxFlat = StyleBoxFlat.new()
+	sst.set_corner_radius_all(3)
+	sst.content_margin_left = 8.0
+	sst.content_margin_right = 8.0
+	sst.content_margin_top = 2.0
+	sst.content_margin_bottom = 2.0
+	var stamp_txt: String = ""
+	var stamp_col: Color = UiPalette.PAPER_MUTED
 	if not still_owned:
-		badge_lbl.text = "VENDIDA ✓"
-		badge_lbl.add_theme_color_override("font_color", Color("#94A3B8"))
+		stamp_txt = "VENDIDA"
+		sst.bg_color = UiPalette.RAISED
 	elif is_new:
-		badge_lbl.text = "★ ¡NUEVA EN DEX!"
-		badge_lbl.add_theme_color_override("font_color", Color("#FDE047"))
+		stamp_txt = "NUEVA EN DEX"
+		sst.bg_color = UiPalette.LAMP
+		stamp_col = UiPalette.INK
 	else:
-		badge_lbl.text = "REPETIDA (x%d)" % copy_cnt
-		badge_lbl.add_theme_color_override("font_color", Color("#94A3B8"))
-	vb.add_child(badge_lbl)
+		stamp_txt = "REPETIDA ×%d" % copy_cnt
+		sst.bg_color = UiPalette.RAISED
+	stamp.add_theme_stylebox_override("panel", sst)
+	stamp.add_child(HudStyle.make_label(stamp_txt, UiPalette.FS_CAPTION, stamp_col, true, UiPalette.font_caption()))
+	stamp_row.add_child(stamp)
 
 	var thumb: TextureRect = TextureRect.new()
-	thumb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	thumb.custom_minimum_size = Vector2(140.0, 196.0)
+	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	thumb.custom_minimum_size = Vector2(196.0, 274.0)
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	if still_owned and card_db != null:
@@ -278,65 +307,48 @@ func _build_card_tile(info: Dictionary, career: CareerManager, card_db: Node) ->
 		thumb.modulate = Color(0.55, 0.55, 0.55, 0.65)
 	vb.add_child(thumb)
 
-	var name_lbl: Label = Label.new()
-	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Etiqueta crema estilo slab: rareza, nombre, acabado y valor.
+	var ticket: PanelContainer = PanelContainer.new()
+	ticket.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tk_st: StyleBoxFlat = HudStyle.make_ticket_style(accent if still_owned else UiPalette.LINE, 10, 8)
+	if not still_owned:
+		tk_st.bg_color = UiPalette.PAPER_MUTED
+	ticket.add_theme_stylebox_override("panel", tk_st)
+	vb.add_child(ticket)
+
+	var tvb: VBoxContainer = VBoxContainer.new()
+	tvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tvb.add_theme_constant_override("separation", 0)
+	ticket.add_child(tvb)
+
+	var head_txt: String = UiPalette.rarity_label(rarity)
+	if prot == "sleeved":
+		head_txt += " · funda"
+	elif prot == "toploader":
+		head_txt += " · toploader"
+	tvb.add_child(HudStyle.make_label(head_txt.to_upper(), 11, Color(UiPalette.INK, 0.6), true, UiPalette.font_caption()))
+
+	var name_lbl: Label = HudStyle.make_label(str(info.get("name", "Carta")), 17, UiPalette.INK, true, UiPalette.font_bold())
 	name_lbl.clip_text = true
-	name_lbl.text = str(info.get("name", "Carta"))
-	name_lbl.add_theme_font_size_override("font_size", 14)
-	name_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
-	vb.add_child(name_lbl)
+	tvb.add_child(name_lbl)
 
-	var fin_lbl: Label = Label.new()
-	fin_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var val_row: HBoxContainer = HBoxContainer.new()
+	val_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tvb.add_child(val_row)
+	var fin_lbl: Label = HudStyle.make_label(finish.replace("_", " ").capitalize(), 13, Color(UiPalette.INK, 0.62), true)
+	fin_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fin_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	fin_lbl.clip_text = true
-	var fin_tag: String = finish.to_upper().replace("_", " ")
-	var prot_tag: String = " • SLEEVE ✓" if prot == "sleeved" else (" • TOPLOADER" if prot == "toploader" else "")
-	fin_lbl.text = "%s%s" % [fin_tag, prot_tag]
-	fin_lbl.add_theme_font_size_override("font_size", 11)
-	fin_lbl.add_theme_color_override("font_color", _rarity_accent_color(rarity, finish))
-	vb.add_child(fin_lbl)
+	val_row.add_child(fin_lbl)
+	val_row.add_child(HudStyle.make_label("$%.2f" % val_usd, 20, UiPalette.INK, true, UiPalette.font_bold()))
 
-	var cond_lbl: Label = Label.new()
-	cond_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cond_lbl.add_theme_font_size_override("font_size", 11)
 	if is_gem and still_owned:
-		cond_lbl.text = "✦ Candidata PCA 10 (~$%.0f)" % float(info.get("projected_pca10_usd", val_usd * 5.0))
-		cond_lbl.add_theme_color_override("font_color", Color("#34D399"))
-	else:
-		cond_lbl.text = "Pack Fresh • #%s" % str(info.get("collector_number", ""))
-		cond_lbl.add_theme_color_override("font_color", Color("#94A3B8"))
-	vb.add_child(cond_lbl)
-
-	var val_lbl: Label = Label.new()
-	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	val_lbl.text = "$%.2f" % val_usd
-	val_lbl.add_theme_font_size_override("font_size", 17)
-	val_lbl.add_theme_color_override("font_color", Color("#4ADE80") if still_owned else Color("#64748B"))
-	vb.add_child(val_lbl)
-
-	var btn_insp: Button = Button.new()
-	btn_insp.text = "Inspeccionar 360°" if still_owned else "Vendida"
-	btn_insp.disabled = not still_owned
-	btn_insp.custom_minimum_size = Vector2(0.0, 30.0)
-	btn_insp.pressed.connect(func() -> void:
-		close_summary()
-		inspect_pulled_card_requested.emit(uid)
-	)
-	vb.add_child(btn_insp)
-
+		var gem: Label = HudStyle.make_label(
+			"Candidata a 10 · ~$%.0f" % float(info.get("projected_pca10_usd", val_usd * 5.0)),
+			12, Color("#2F6B47"), true, UiPalette.font_semibold()
+		)
+		tvb.add_child(gem)
 	return tile
-
-
-func _rarity_accent_color(rarity: String, finish: String) -> Color:
-	if rarity == "secret_rare" or finish == "gold_etched":
-		return Color("#FDE047")
-	if rarity == "illustration_rare" or finish == "cosmos_holo":
-		return Color("#38BDF8")
-	if rarity == "ultra_rare" or rarity == "holo_rare" or finish == "full_art_holo":
-		return Color("#C084FC")
-	if finish == "reverse_holo":
-		return Color("#2DD4BF")
-	return Color("#64748B")
 
 
 func _on_next_pack_pressed() -> void:

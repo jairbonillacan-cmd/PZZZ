@@ -25,6 +25,7 @@ PZZZ/
 │   ├── packs/              # Articulated wrapper & stack reveal
 │   ├── interactables/      # World interactables
 │   └── ui/                 # HUD, overlays, and runtime graphics settings modal
+│       └── hud/            # Self-contained HUD widgets (toasts, loupe, dashboard, bars) orchestrated by DeskHUD
 ├── scenes/                 # 3D scenes (.tscn)
 ├── shaders/                # Spatial shaders (.gdshader)
 ├── tests/                  # Automated headless test suite (run_tests.gd)

@@ -808,6 +808,13 @@ func switch_save_slot(slot_index: int, start_fresh: bool = false) -> bool:
 	return load_from_path(_active_save_path)
 
 
+## Herramientas de desarrollo (capturas, demos): aísla la sesión para que nunca escriba sobre las ranuras del jugador.
+func isolate_from_player_saves(scratch_path: String = "user://_dev_isolated_session.json") -> void:
+	auto_persist_enabled = false
+	_has_restorable_session = false
+	_active_save_path = scratch_path
+
+
 func delete_save_slot(slot_index: int) -> bool:
 	var clamped: int = clampi(slot_index, 1, SaveService.MAX_SLOTS)
 	var path: String = SaveService.get_slot_path(clamped)

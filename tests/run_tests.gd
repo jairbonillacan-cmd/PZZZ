@@ -50,6 +50,8 @@ func _initialize() -> void:
 	StudioPropsBuilder.clear_caches()
 	ConventionBoothBuilder.clear_caches()
 	StudioThemeBuilder.clear_caches()
+	UiPalette.clear_caches()
+	HudStyle.clear_caches()
 	print("=== RESUMEN: %d PASS, %d FAIL ===" % [_passed, _failed])
 	if _failed > 0:
 		quit(1)

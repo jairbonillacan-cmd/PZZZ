@@ -184,7 +184,7 @@ func refresh_view() -> void:
 func _build_ui() -> void:
 	var backdrop: ColorRect = ColorRect.new()
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.02, 0.03, 0.06, 0.78)
+	backdrop.color = Color(UiPalette.INK, 0.78)
 	add_child(backdrop)
 
 	var center: CenterContainer = CenterContainer.new()
@@ -194,10 +194,12 @@ func _build_ui() -> void:
 	var panel: PanelContainer = PanelContainer.new()
 	panel.custom_minimum_size = Vector2(1380.0, 860.0)
 	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color("#111827")
-	style.border_color = Color("#E5B84B")
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(10)
+	style.bg_color = UiPalette.PANEL
+	style.border_color = UiPalette.LINE
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	style.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	style.shadow_size = 18
 	style.set_content_margin_all(18)
 	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
@@ -214,14 +216,15 @@ func _build_ui() -> void:
 	var title_lbl: Label = Label.new()
 	title_lbl.text = "ÁLBUM Y BÓVEDA DE SLABS — DEKIMON TCG"
 	title_lbl.add_theme_font_size_override("font_size", 20)
-	title_lbl.add_theme_color_override("font_color", Color("#FDE047"))
+	title_lbl.add_theme_color_override("font_color", UiPalette.PAPER)
+	title_lbl.add_theme_font_override("font", UiPalette.font_bold())
 	top_hbox.add_child(title_lbl)
 
 	_header_stats_label = Label.new()
 	_header_stats_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_header_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_header_stats_label.add_theme_font_size_override("font_size", 14)
-	_header_stats_label.add_theme_color_override("font_color", Color("#E2E8F0"))
+	_header_stats_label.add_theme_color_override("font_color", UiPalette.PAPER)
 	top_hbox.add_child(_header_stats_label)
 
 	# Barra Set Dex
@@ -231,7 +234,7 @@ func _build_ui() -> void:
 
 	_dex_progress_label = Label.new()
 	_dex_progress_label.add_theme_font_size_override("font_size", 13)
-	_dex_progress_label.add_theme_color_override("font_color", Color("#CBD5E1"))
+	_dex_progress_label.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
 	dex_row.add_child(_dex_progress_label)
 
 	_dex_progress_bar = ProgressBar.new()
@@ -241,12 +244,12 @@ func _build_ui() -> void:
 	_dex_progress_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_dex_progress_bar.custom_minimum_size = Vector2(200.0, 14.0)
 	var bar_bg: StyleBoxFlat = StyleBoxFlat.new()
-	bar_bg.bg_color = Color("#1E293B")
-	bar_bg.border_color = Color("#334155")
+	bar_bg.bg_color = UiPalette.RAISED
+	bar_bg.border_color = UiPalette.LINE
 	bar_bg.set_border_width_all(1)
 	bar_bg.set_corner_radius_all(6)
 	var bar_fill: StyleBoxFlat = StyleBoxFlat.new()
-	bar_fill.bg_color = Color("#E5B84B")
+	bar_fill.bg_color = UiPalette.LAMP
 	bar_fill.set_corner_radius_all(6)
 	_dex_progress_bar.add_theme_stylebox_override("background", bar_bg)
 	_dex_progress_bar.add_theme_stylebox_override("fill", bar_fill)
@@ -334,7 +337,7 @@ func _build_ui() -> void:
 	_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_empty_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_empty_label.add_theme_color_override("font_color", Color("#94A3B8"))
+	_empty_label.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 	_empty_label.visible = false
 	_collection_pane.add_child(_empty_label)
 
@@ -392,8 +395,8 @@ func _build_ui() -> void:
 	_inspector_panel.custom_minimum_size = Vector2(360.0, 0.0)
 	_inspector_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var insp_style: StyleBoxFlat = StyleBoxFlat.new()
-	insp_style.bg_color = Color("#0B1120")
-	insp_style.border_color = Color("#334155")
+	insp_style.bg_color = UiPalette.INK
+	insp_style.border_color = UiPalette.LINE
 	insp_style.set_border_width_all(1)
 	insp_style.set_corner_radius_all(8)
 	insp_style.set_content_margin_all(14)
@@ -416,20 +419,20 @@ func _build_ui() -> void:
 	_detail_title = Label.new()
 	_detail_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_detail_title.add_theme_font_size_override("font_size", 17)
-	_detail_title.add_theme_color_override("font_color", Color("#FDE047"))
+	_detail_title.add_theme_color_override("font_color", UiPalette.LAMP)
 	insp_vbox.add_child(_detail_title)
 
 	_detail_subtitle = Label.new()
 	_detail_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_detail_subtitle.add_theme_font_size_override("font_size", 13)
-	_detail_subtitle.add_theme_color_override("font_color", Color("#93C5FD"))
+	_detail_subtitle.add_theme_color_override("font_color", UiPalette.SKY)
 	insp_vbox.add_child(_detail_subtitle)
 
 	_detail_body = Label.new()
 	_detail_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_detail_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail_body.add_theme_font_size_override("font_size", 13)
-	_detail_body.add_theme_color_override("font_color", Color("#E2E8F0"))
+	_detail_body.add_theme_color_override("font_color", UiPalette.PAPER)
 	insp_vbox.add_child(_detail_body)
 
 	_btn_to_mat = Button.new()
@@ -535,8 +538,8 @@ func _create_pocket_widget(slot_idx: int) -> Dictionary:
 	p.custom_minimum_size = Vector2(280.0, 178.0)
 
 	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color("#1E293B")
-	st.border_color = Color("#334155")
+	st.bg_color = UiPalette.RAISED
+	st.border_color = UiPalette.LINE
 	st.set_border_width_all(2)
 	st.set_corner_radius_all(8)
 	st.set_content_margin_all(10)
@@ -559,32 +562,32 @@ func _create_pocket_widget(slot_idx: int) -> Dictionary:
 
 	var lbl_name: Label = Label.new()
 	lbl_name.add_theme_font_size_override("font_size", 15)
-	lbl_name.add_theme_color_override("font_color", Color("#F8FAFC"))
+	lbl_name.add_theme_color_override("font_color", UiPalette.PAPER)
 	lbl_name.clip_text = true
 	vbox.add_child(lbl_name)
 
 	var lbl_meta: Label = Label.new()
-	lbl_meta.add_theme_font_size_override("font_size", 12)
-	lbl_meta.add_theme_color_override("font_color", Color("#CBD5E1"))
+	lbl_meta.add_theme_font_size_override("font_size", 14)
+	lbl_meta.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
 	lbl_meta.clip_text = true
 	vbox.add_child(lbl_meta)
 
 	var lbl_badge: Label = Label.new()
-	lbl_badge.add_theme_font_size_override("font_size", 12)
-	lbl_badge.add_theme_color_override("font_color", Color("#FDE047"))
+	lbl_badge.add_theme_font_size_override("font_size", 14)
+	lbl_badge.add_theme_color_override("font_color", UiPalette.LAMP)
 	lbl_badge.clip_text = true
 	vbox.add_child(lbl_badge)
 
 	var lbl_loc: Label = Label.new()
-	lbl_loc.add_theme_font_size_override("font_size", 12)
-	lbl_loc.add_theme_color_override("font_color", Color("#93C5FD"))
+	lbl_loc.add_theme_font_size_override("font_size", 14)
+	lbl_loc.add_theme_color_override("font_color", UiPalette.SKY)
 	vbox.add_child(lbl_loc)
 
 	var lbl_val: Label = Label.new()
 	lbl_val.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lbl_val.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	lbl_val.add_theme_font_size_override("font_size", 15)
-	lbl_val.add_theme_color_override("font_color", Color("#4ADE80"))
+	lbl_val.add_theme_color_override("font_color", UiPalette.MINT)
 	vbox.add_child(lbl_val)
 
 	var btn_select: Button = Button.new()
@@ -644,8 +647,8 @@ func _render_binder_page(career: CareerManager, total_pages: int) -> void:
 
 		var is_sel: bool = (entry.get_uid() == _selected_uid)
 		var st: StyleBoxFlat = slot["style"] as StyleBoxFlat
-		st.border_color = Color("#FDE047") if is_sel else (Color("#64748B") if card.is_graded else Color("#334155"))
-		st.bg_color = Color("#1E3A5F") if is_sel else Color("#1E293B")
+		st.border_color = UiPalette.LAMP if is_sel else (UiPalette.PAPER_MUTED if card.is_graded else UiPalette.LINE)
+		st.bg_color = UiPalette.RAISED if is_sel else UiPalette.RAISED
 
 		var star_prefix: String = "★ " if entry.is_favorite else ""
 		var dupe_suffix: String = "  [x%d]" % v_copies if v_copies >= 2 else ""
@@ -658,16 +661,16 @@ func _render_binder_page(career: CareerManager, total_pages: int) -> void:
 			var co: String = card.grading_company if not card.grading_company.is_empty() else "PCA"
 			badge_lbl.text = "%s %s" % [co, card.grade_label]
 			if card.is_black_label:
-				badge_lbl.add_theme_color_override("font_color", Color("#FACC15"))
+				badge_lbl.add_theme_color_override("font_color", UiPalette.LAMP)
 			elif card.is_error_certified:
-				badge_lbl.add_theme_color_override("font_color", Color("#34D399"))
+				badge_lbl.add_theme_color_override("font_color", UiPalette.MINT)
 			else:
-				badge_lbl.add_theme_color_override("font_color", Color("#FDE047"))
+				badge_lbl.add_theme_color_override("font_color", UiPalette.LAMP)
 		else:
 			var prot_txt: String = card.protection.to_upper()
 			var mp: String = card.condition.detect_misprint_kind() if card.condition != null else ""
 			badge_lbl.text = "%s • POSIBLE ERROR" % prot_txt if not mp.is_empty() else prot_txt
-			badge_lbl.add_theme_color_override("font_color", Color("#34D399") if not mp.is_empty() else Color("#94A3B8"))
+			badge_lbl.add_theme_color_override("font_color", UiPalette.MINT if not mp.is_empty() else UiPalette.PAPER_MUTED)
 
 		(slot["loc"] as Label).text = "Ubicación: %s" % _format_location(entry.location)
 		(slot["val"] as Label).text = "$%.2f" % est_val
@@ -801,8 +804,8 @@ func _rebuild_set_dex_grid(career: CareerManager) -> void:
 		var card_panel: PanelContainer = PanelContainer.new()
 		card_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var st: StyleBoxFlat = StyleBoxFlat.new()
-		st.bg_color = Color("#1E293B") if is_seen else Color("#0F172A")
-		st.border_color = Color("#E5B84B") if is_seen else Color("#334155")
+		st.bg_color = UiPalette.RAISED if is_seen else UiPalette.INK
+		st.border_color = UiPalette.LAMP if is_seen else UiPalette.LINE
 		st.set_border_width_all(1)
 		st.set_corner_radius_all(8)
 		st.set_content_margin_all(12)
@@ -814,7 +817,7 @@ func _rebuild_set_dex_grid(career: CareerManager) -> void:
 
 		var badge_col: ColorRect = ColorRect.new()
 		badge_col.custom_minimum_size = Vector2(10.0, 62.0)
-		badge_col.color = cdef.palette_primary if is_seen else Color("#334155")
+		badge_col.color = cdef.palette_primary if is_seen else UiPalette.LINE
 		row.add_child(badge_col)
 
 		var info_v: VBoxContainer = VBoxContainer.new()
@@ -828,7 +831,7 @@ func _rebuild_set_dex_grid(career: CareerManager) -> void:
 			cdef.rarity.to_upper().replace("_", " "),
 		]
 		head_l.add_theme_font_size_override("font_size", 15)
-		head_l.add_theme_color_override("font_color", Color("#F8FAFC") if is_seen else Color("#64748B"))
+		head_l.add_theme_color_override("font_color", UiPalette.PAPER if is_seen else UiPalette.PAPER_MUTED)
 		info_v.add_child(head_l)
 
 		var fin_parts: Array[String] = []
@@ -837,8 +840,8 @@ func _rebuild_set_dex_grid(career: CareerManager) -> void:
 			fin_parts.append("%s %s ($%.2f)" % [mark, fin.to_upper().replace("_", " "), cdef.get_base_price(fin)])
 		var fin_l: Label = Label.new()
 		fin_l.text = "  |  ".join(fin_parts)
-		fin_l.add_theme_font_size_override("font_size", 12)
-		fin_l.add_theme_color_override("font_color", Color("#93C5FD") if is_seen else Color("#475569"))
+		fin_l.add_theme_font_size_override("font_size", 14)
+		fin_l.add_theme_color_override("font_color", UiPalette.SKY if is_seen else UiPalette.LINE_STRONG)
 		info_v.add_child(fin_l)
 
 		_dex_grid.add_child(card_panel)
