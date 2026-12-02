@@ -452,7 +452,8 @@ func _rebuild_submit_tab(career: CareerManager) -> void:
 			var uid: String = e.get_uid()
 			var card: CardInstance = e.card
 			var cdef: CardDefinition = card_db.call("get_card_def", card.definition_id) as CardDefinition if card_db != null else null
-			var est_val: float = career.estimate_entry_value(e)
+			# Escanear para saber: solo se muestra el precio de Coleqtr si la variante ya está en tu portafolio.
+			var app_px: float = career.get_known_app_price(card)
 
 			var row_panel: PanelContainer = PanelContainer.new()
 			var rst: StyleBoxFlat = StyleBoxFlat.new()
@@ -504,8 +505,10 @@ func _rebuild_submit_tab(career: CareerManager) -> void:
 			var val_lbl: Label = Label.new()
 			val_lbl.custom_minimum_size = Vector2(82.0, 0.0)
 			val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			val_lbl.text = "$%.2f" % est_val
-			val_lbl.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
+			val_lbl.text = "$%.2f" % app_px if app_px >= 0.0 else "—"
+			val_lbl.tooltip_text = "" if app_px >= 0.0 else "Sin escanear en %s" % career.get_price_app_name()
+			val_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+			val_lbl.add_theme_color_override("font_color", UiPalette.PAPER_DIM if app_px >= 0.0 else UiPalette.PAPER_MUTED)
 			row.add_child(val_lbl)
 
 	var sel_count: int = _selected_uids.size()
