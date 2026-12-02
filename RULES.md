@@ -45,7 +45,9 @@ PZZZ/
 1. **Explicit static typing required** on all member variables, parameters, and return types.
 2. **No `:=` on `Variant` expressions:** Never use `:=` with `JSON.parse_string()`, `dict.get()`, `dict[key]`, or `array[i]`. Always type explicitly (`var raw: Variant = ...`).
 3. **Naming:** `snake_case` files/scenes, `PascalCase` `class_name`, `UPPER_SNAKE_CASE` constants/enums.
-4. **Headless hygiene:** Guard `Input.set_mouse_mode(...)`, `DisplayServer.window_set_icon(...)`, `RenderingServer.*` quality tweaks, and audio playback with `DisplayServer.get_name() != "headless"`. Free manually instantiated nodes before `quit()`.
+4. **Typed autoload access:** Fetch autoloads with their class (ar db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager; likewise CareerManager, AppSettingsManager, DeskAudioManager) and call methods directly. Do not use 
+ode.call("method", ...): a renamed method must fail at parse time, not silently.
+5. **Headless hygiene:** Guard `Input.set_mouse_mode(...)`, `DisplayServer.window_set_icon(...)`, `RenderingServer.*` quality tweaks, and audio playback with `DisplayServer.get_name() != "headless"`. Free manually instantiated nodes before `quit()`.
 
 ---
 
@@ -55,3 +57,10 @@ On Windows, always invoke the console binary (`Godot_v4.7.2-stable_win64_console
 powershell -ExecutionPolicy Bypass -File tools/verify.ps1
 ```
 The script runs `--headless --import` followed by `--headless -s res://tests/run_tests.gd`. Exit code must be `0` with `0 FAIL` and zero leaked `ObjectDB`/RID instances.
+
+---
+
+## 4. Economy & Saves
+1. **Balance check:** after changing card prices, hit weights, buyer/seller multipliers, fees, prospects or convention rules, run `tools/balance_sim.gd` (`--headless -s res://tools/balance_sim.gd -- 45 6 out.csv`). Targets: each pack worth ~75–85% of its price, and the `dealer` strategy must clearly beat `idle`, `ripper` and `blind` (including its worst seed).
+2. **Save format changes:** bump `SaveService.SAVE_VERSION` and add a step to `SaveService.migrate()`; never make an older save unreadable. The first migration of a file leaves a `.v<N>.bak` copy.
+3. **Dev tools never touch player saves:** scripts under `tools/` that run the game must call `CareerData.isolate_from_player_saves()` before changing career state.
