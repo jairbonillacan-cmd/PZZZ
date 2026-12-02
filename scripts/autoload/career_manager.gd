@@ -526,6 +526,7 @@ func list_card_for_sale(uid: String, asking_price_usd: float) -> bool:
 	var ok: bool = MarketService.list_card_for_sale(inventory, active_listings, uid, asking_price_usd, profile.current_day)
 	if not ok:
 		return false
+	profile.cards_listed_total += 1
 	_emit_card_removed_from_world(uid)
 
 	var card_db: Node = get_node_or_null("/root/CardDatabase")
@@ -1053,6 +1054,10 @@ func get_next_pinned_milestone() -> Dictionary:
 	for m: Dictionary in all_m:
 		if bool(m.get("can_claim", false)):
 			return m
+	# Primer día guiado: las metas tutorial se fijan en orden hasta reclamarlas todas.
+	for m: Dictionary in all_m:
+		if bool(m.get("is_tutorial", false)) and not bool(m.get("is_claimed", false)):
+			return m
 	var best: Dictionary = {}
 	var best_ratio: float = -1.0
 	for m: Dictionary in all_m:
@@ -1395,6 +1400,7 @@ func scan_card_price(card: CardInstance) -> Dictionary:
 		return q
 	var key: String = str(q.get("variant_key", ""))
 	var first_time: bool = profile.record_price_scan(key)
+	profile.price_checks_total += 1
 	q["first_scan"] = first_time
 	var events: Node = get_node_or_null("/root/GameEvents")
 	if events != null and events.has_signal("price_scanned"):

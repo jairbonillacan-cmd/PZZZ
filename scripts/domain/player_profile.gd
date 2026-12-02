@@ -17,6 +17,9 @@ var packs_opened_total: int = 0
 var cards_graded_total: int = 0
 var cards_sold_total: int = 0
 var conventions_completed: int = 0
+## Contadores del primer día guiado (metas tutorial).
+var price_checks_total: int = 0
+var cards_listed_total: int = 0
 var reputation_points: int = 0
 var sandbox_free_mode: bool = false
 var discovered_finishes_by_card: Dictionary = {}
@@ -304,6 +307,8 @@ func to_dict() -> Dictionary:
 		"cards_graded_total": cards_graded_total,
 		"cards_sold_total": cards_sold_total,
 		"conventions_completed": conventions_completed,
+		"price_checks_total": price_checks_total,
+		"cards_listed_total": cards_listed_total,
 		"reputation_points": reputation_points,
 		"sandbox_free_mode": sandbox_free_mode,
 		"discovered_finishes_by_card": dex_copy,
@@ -347,6 +352,8 @@ static func from_dict(data: Dictionary, career_cfg: Dictionary = {}) -> PlayerPr
 	profile.cards_graded_total = maxi(0, int(data.get("cards_graded_total", 0)))
 	profile.cards_sold_total = maxi(0, int(data.get("cards_sold_total", 0)))
 	profile.conventions_completed = maxi(0, int(data.get("conventions_completed", 0)))
+	profile.price_checks_total = maxi(0, int(data.get("price_checks_total", 0)))
+	profile.cards_listed_total = maxi(0, int(data.get("cards_listed_total", 0)))
 	profile.reputation_points = maxi(0, int(data.get("reputation_points", 0)))
 	profile.sandbox_free_mode = bool(data.get("sandbox_free_mode", false))
 

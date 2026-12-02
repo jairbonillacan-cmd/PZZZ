@@ -38,6 +38,7 @@ func _initialize() -> void:
 	_test_pack_fresh_vs_used_profiles()
 	await _test_tcg_shop_and_rip_it_gameplay_ux()
 	await _test_coleqtr_price_app_and_dealer_conventions()
+	_test_guided_first_day_tutorial_milestones()
 	await _test_audit_fixes_and_regressions()
 	await _test_3d_lifecycle_and_ui_state_regressions()
 
@@ -2263,8 +2264,8 @@ func _test_comprehensive_polish_milestones_loupe_and_ux() -> void:
 	var miles_cfg: Dictionary = card_db.call("get_milestones_config")
 	var raw_ml: Variant = miles_cfg.get("milestones", [])
 	_assert_true(
-		raw_ml is Array and (raw_ml as Array).size() == 8,
-		"milestones_config.json cargado con las 8 metas progresivas de carrera"
+		raw_ml is Array and (raw_ml as Array).size() == 12,
+		"milestones_config.json cargado con 4 metas tutorial del primer día y 8 metas progresivas de carrera"
 	)
 
 	career.reset_career(false)
@@ -3632,3 +3633,41 @@ func _test_3d_lifecycle_and_ui_state_regressions() -> void:
 	career.enforce_costs_in_headless = false
 	career.reset_career(false)
 	await process_frame
+
+
+func _test_guided_first_day_tutorial_milestones() -> void:
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if career == null:
+		return
+	career.reset_career(false)
+	career.enforce_costs_in_headless = true
+
+	var pin0: Dictionary = career.get_next_pinned_milestone()
+	var first_is_open: bool = str(pin0.get("id", "")) == "tut_open_pack" and not str(pin0.get("hint", "")).is_empty()
+
+	career.profile.packs_opened_total = 1
+	var pin1: Dictionary = career.get_next_pinned_milestone()
+	var ready_to_claim: bool = str(pin1.get("id", "")) == "tut_open_pack" and bool(pin1.get("can_claim", false))
+	var cash_pre: float = career.profile.cash_usd
+	var claim1: Dictionary = career.claim_milestone("tut_open_pack")
+	var pin2: Dictionary = career.get_next_pinned_milestone()
+
+	var card: CardInstance = CardInstance.create_new("tut_card", "gpr_008", "set_01_origins", "holo_foil", CardCondition.create_from_params(9901, 0.50, 0.50, 0.0, 0.0, 0.0))
+	career.inventory.register_new_card(card, InventoryEntry.LOC_BINDER, -1, 1)
+	career.scan_card_price(card)
+	var listed: bool = career.list_card_for_sale("tut_card", 5.0)
+	var restored: PlayerProfile = PlayerProfile.from_dict(career.profile.to_dict())
+
+	_assert_true(
+		first_is_open and ready_to_claim and bool(claim1.get("ok", false))
+		and is_equal_approx(career.profile.cash_usd, cash_pre + 5.0)
+		and str(pin2.get("id", "")) == "tut_price_check"
+		and listed and career.profile.price_checks_total == 1 and career.profile.cards_listed_total == 1
+		and restored.price_checks_total == 1 and restored.cards_listed_total == 1
+		and str(career.get_next_pinned_milestone().get("id", "")) == "tut_price_check"
+		and bool(career.get_next_pinned_milestone().get("can_claim", false)),
+		"Primer día guiado: metas tutorial fijadas en orden con pista, contadores de escaneo/publicación y persistencia",
+		"pin0=%s pin1=%s pin2=%s checks=%d listed=%d" % [str(pin0.get("id", "")), str(pin1.get("id", "")), str(pin2.get("id", "")), career.profile.price_checks_total, career.profile.cards_listed_total]
+	)
+	career.enforce_costs_in_headless = false
+	career.reset_career(false)

@@ -13,6 +13,7 @@ var _sandbox_tag: Label = null
 var _goal_caption: Label = null
 var _goal_label: Label = null
 var _goal_bar: ProgressBar = null
+var _goal_hint: Label = null
 var _claim_btn: HudKeyButton = null
 var _delta_root: Control = null
 var _pinned_milestone_id: String = ""
@@ -107,6 +108,12 @@ func _build() -> void:
 	_claim_btn.pressed.connect(_on_claim_pressed)
 	goal_row.add_child(_claim_btn)
 
+	# Pista de las metas tutorial del primer día: qué tecla pulsar ahora.
+	_goal_hint = HudStyle.make_label("", 13, UiPalette.LAMP, true)
+	_goal_hint.name = "CollectorGoalHint"
+	_goal_hint.visible = false
+	vb.add_child(_goal_hint)
+
 
 ## Capa de popups +/- efectivo como hermana del panel (sigue visible aunque el panel se oculte).
 func create_delta_popup_root() -> Control:
@@ -160,6 +167,7 @@ func sync_from_career(career: CareerManager) -> void:
 		_goal_label.text = "Todas completadas"
 		_goal_bar.value = 1.0
 		_claim_btn.visible = false
+		_goal_hint.visible = false
 		return
 
 	var title: String = str(pinned.get("title", "Meta"))
@@ -178,6 +186,9 @@ func sync_from_career(career: CareerManager) -> void:
 		_goal_label.text = "%s  %d/%d" % [title, cur_v, tgt_v]
 	_goal_bar.value = clampf(float(pinned.get("progress_ratio", 0.0)), 0.0, 1.0)
 	_claim_btn.visible = can_claim
+	var hint: String = str(pinned.get("hint", ""))
+	_goal_hint.text = "→ " + hint if not hint.is_empty() else ""
+	_goal_hint.visible = not hint.is_empty() and not can_claim
 
 
 func _format_money(v: float) -> String:

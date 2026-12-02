@@ -1,6 +1,53 @@
 {
   "milestones": [
     {
+      "id": "tut_open_pack",
+      "title": "Rompe tu primer sobre",
+      "description": "Siéntate en el escritorio y abre uno de tus 5 sobres iniciales.",
+      "hint": "Acércate al escritorio (E) y pulsa P",
+      "tutorial": true,
+      "metric": "packs_opened_total",
+      "target": 1,
+      "reward_cash_usd": 5.0,
+      "reward_rep": 1,
+      "reward_packs": 0
+    },
+    {
+      "id": "tut_price_check",
+      "title": "Consulta un precio",
+      "description": "Los dealers nunca ofrecen sin revisar el precio. Escanea una carta con Coleqtr.",
+      "hint": "Cursor sobre una carta y saca el cel con Tab",
+      "tutorial": true,
+      "metric": "price_checks_total",
+      "target": 1,
+      "reward_cash_usd": 5.0,
+      "reward_rep": 1,
+      "reward_packs": 0
+    },
+    {
+      "id": "tut_first_listing",
+      "title": "Pon una carta a la venta",
+      "description": "Publica una carta en el mercado en línea; los compradores ofertan al pasar el día.",
+      "hint": "Inspecciónala (F), escanéala (Tab) y publícala con I",
+      "tutorial": true,
+      "metric": "cards_listed_total",
+      "target": 1,
+      "reward_cash_usd": 10.0,
+      "reward_rep": 1,
+      "reward_packs": 0
+    },
+    {
+      "id": "tut_first_sale",
+      "title": "Tu primera venta",
+      "description": "Acepta una oferta de un comprador. El marketplace se queda con una comisión.",
+      "hint": "Avanza el día y revisa las ofertas en el Mercado (M)",
+      "tutorial": true,
+      "metric": "cards_sold_total",
+      "target": 1,
+      "reward_cash_usd": 10.0,
+      "reward_rep": 2,
+      "reward_packs": 0
+    },    {
       "id": "first_slab",
       "title": "Primer Encapsulado",
       "description": "Certifica tu primera carta en cualquier empresa (PCA, VGS, CGA o LGA).",

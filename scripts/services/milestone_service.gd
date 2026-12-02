@@ -48,6 +48,8 @@ static func evaluate_milestones(
 			"reward_cash_usd": snappedf(float(item.get("reward_cash_usd", 0.0)), 0.01),
 			"reward_rep": maxi(0, int(item.get("reward_rep", 0))),
 			"reward_packs": maxi(0, int(item.get("reward_packs", 0))),
+			"hint": str(item.get("hint", "")),
+			"is_tutorial": bool(item.get("tutorial", false)),
 		})
 
 	return results
@@ -126,6 +128,10 @@ static func _read_metric_value(
 			return discovered_species
 		"has_grail_slab":
 			return grail_count
+		"price_checks_total":
+			return profile.price_checks_total
+		"cards_listed_total":
+			return profile.cards_listed_total
 	return 0
 
 
