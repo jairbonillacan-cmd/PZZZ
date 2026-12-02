@@ -1,0 +1,105 @@
+{
+  "schema_version": "1.0.0",
+  "phase": 10,
+  "domain": "set01_trainers_and_energies_design",
+  "design_note": "37 entrenadores (16 objetos incl. 1 RELIC SPEC + 11 partidarios + 6 herramientas + 4 estadios) y 3 energías especiales para Génesis Prismática (GPR). Nombres y efectos 100% originales, derivados de la taxonomía funcional de la Fase 7. Efectos escritos con números cerrados para implementación directa.",
+  "schema_extension_required": {
+    "reason": "CardDefinition actual (card_definition.gd) es solo-criatura; los entrenadores/energías requieren campos OPCIONALES nuevos (from_dict ignora claves desconocidas, así que la extensión es retro-compatible)",
+    "new_fields": {
+      "supertype": { "default": "creature", "values": ["creature", "trainer", "energy"] },
+      "trainer_subtype": { "values": ["item", "supporter", "tool", "stadium"], "applies_to": "trainer" },
+      "effect_text": { "applies_to": ["trainer", "energy"], "note": "texto de regla completo" },
+      "effect_tag": { "note": "reutiliza el sistema existente de tags de implementación (ej. draw_2, search_basic, heal_30)" },
+      "provides_energy": { "applies_to": "energy", "type": "string[]", "example": ["any"] }
+    },
+    "loader_change": "en _load_set_file, aceptar cartas sin element/stage/hp cuando supertype != creature (valores por defecto ya lo permiten)"
+  },
+  "id_convention": "siguen la numeración de GPR: gpr_011 … gpr_047 (entrenadores) + gpr_148/149/150 (energías especiales; 136-150 reservadas a secretas según Fase 4)",
+  "items_16": [
+    { "id": "gpr_011", "name": "Lupa del Cartógrafo", "trainer_subtype": "item", "role": "search", "rarity": "uncommon", "effect": "Mira las 5 cartas superiores de tu mazo. Revela 1 criatura básica que encuentres y ponla en tu mano. Baraja el resto.", "effect_tag": "search_top5_basic" },
+    { "id": "gpr_012", "name": "Red de Investigación", "trainer_subtype": "item", "role": "search", "rarity": "rare", "effect": "Busca en tu mazo 1 criatura y ponla en tu mano. Baraja tu mazo.", "effect_tag": "search_any_creature" },
+    { "id": "gpr_013", "name": "Brújula de Piedra", "trainer_subtype": "item", "role": "acceleration", "rarity": "uncommon", "effect": "Busca en tu mazo 1 carta de energía básica y únela a 1 de tus criaturas. Baraja tu mazo.", "effect_tag": "search_energy_attach" },
+    { "id": "gpr_014", "name": "Cuaderno de Campo", "trainer_subtype": "item", "role": "draw", "rarity": "uncommon", "effect": "Roba 2 cartas. Luego, descarta 1 carta de tu mano.", "effect_tag": "draw_2_discard_1" },
+    { "id": "gpr_015", "name": "Termo de Yerbas", "trainer_subtype": "item", "role": "draw", "rarity": "common", "effect": "Lanza 1 moneda: cara, roba 3 cartas; sello, roba 1.", "effect_tag": "draw_flip_3_1" },
+    { "id": "gpr_016", "name": "Tizana del Mercado", "trainer_subtype": "item", "role": "healing", "rarity": "uncommon", "effect": "Cura 30 de daño a tu criatura activa y retira 1 condición especial de ella.", "effect_tag": "heal_30_remove_condition" },
+    { "id": "gpr_017", "name": "Ungüento de Musgo", "trainer_subtype": "item", "role": "healing", "rarity": "uncommon", "effect": "Cura 50 de daño a 1 de tus criaturas en banca.", "effect_tag": "heal_bench_50" },
+    { "id": "gpr_018", "name": "Trenza Veloz", "trainer_subtype": "item", "role": "switching", "rarity": "common", "effect": "Cambia tu criatura activa por 1 de tus criaturas en banca.", "effect_tag": "switch" },
+    { "id": "gpr_019", "name": "Cuerda de Escalada", "trainer_subtype": "item", "role": "switching", "rarity": "rare", "effect": "Retira tu criatura activa sin pagar su coste de retirada y elige tu nueva criatura activa.", "effect_tag": "free_retreat" },
+    { "id": "gpr_020", "name": "Campana de Regreso", "trainer_subtype": "item", "role": "recovery", "rarity": "uncommon", "effect": "Pon 1 criatura básica de tu pila de descartes en tu banca.", "effect_tag": "revive_basic" },
+    { "id": "gpr_021", "name": "Carbón de Ceniza", "trainer_subtype": "item", "role": "acceleration", "rarity": "rare", "effect": "Une 1 carta de energía de tu mano a 1 de tus criaturas en banca.", "effect_tag": "attach_from_hand_bench" },
+    { "id": "gpr_022", "name": "Espejo Pulido", "trainer_subtype": "item", "role": "protection", "rarity": "uncommon", "effect": "Previene todos los efectos que tu rival haga sobre 1 de tus criaturas durante este turno.", "effect_tag": "prevent_effects_1" },
+    { "id": "gpr_023", "name": "Campanilla Tramposa", "trainer_subtype": "item", "role": "disruption", "rarity": "uncommon", "effect": "Tu rival descarta 1 carta al azar de su mano.", "effect_tag": "random_discard_1" },
+    { "id": "gpr_024", "name": "Carpetas del Coleccionista", "trainer_subtype": "item", "role": "tech_conditional", "rarity": "uncommon", "effect": "Mira la carta superior de tu mazo: si es una criatura, ponla en tu banca; si no, ponla en la parte inferior de tu mazo.", "effect_tag": "top_card_fixer" },
+    { "id": "gpr_025", "name": "Selladora de Sobre", "trainer_subtype": "item", "role": "draw", "rarity": "common", "effect": "Baraja 2 cartas de tu mano en tu mazo y roba 1 carta.", "effect_tag": "shuffle_2_draw_1" },
+    { "id": "gpr_026", "name": "Orbe del Primer Alba", "trainer_subtype": "item", "role": "relic_spec_draw_engine", "rarity": "relic_spec", "effect": "RELIC SPEC. Una vez durante tu turno (antes de tu ataque), puedes robar hasta 3 cartas. (Máx. 1 RELIC SPEC en cada mazo.)", "effect_tag": "relic_draw_3" }
+  ],
+  "supporters_11": [
+    { "id": "gpr_027", "name": "Investigadora Naela", "trainer_subtype": "supporter", "role": "draw", "rarity": "rare", "effect": "Roba 3 cartas.", "effect_tag": "supporter_draw_3" },
+    { "id": "gpr_028", "name": "Cartógrafo Bex", "trainer_subtype": "supporter", "role": "draw", "rarity": "rare", "effect": "Descarta tu mano y roba 5 cartas.", "effect_tag": "supporter_hand_reset" },
+    { "id": "gpr_029", "name": "Guardabosques Irune", "trainer_subtype": "supporter", "role": "search", "rarity": "rare", "effect": "Busca en tu mazo hasta 2 criaturas y ponlas en tu mano.", "effect_tag": "supporter_search_2_creatures" },
+    { "id": "gpr_030", "name": "Criadora Sol", "trainer_subtype": "supporter", "role": "search_acceleration", "rarity": "uncommon", "effect": "Pon 1 criatura básica de tu mazo en tu banca y une 1 energía básica de tu mano a ella.", "effect_tag": "supporter_basic_plus_energy" },
+    { "id": "gpr_031", "name": "Armera Tov", "trainer_subtype": "supporter", "role": "acceleration", "rarity": "rare", "effect": "Une hasta 2 cartas de energía básica de tu pila de descartes a tus criaturas en banca.", "effect_tag": "supporter_energy_from_discard" },
+    { "id": "gpr_032", "name": "Docente Marlo", "trainer_subtype": "supporter", "role": "healing", "rarity": "uncommon", "effect": "Cura 60 de daño a tu criatura activa y retira todas sus condiciones especiales.", "effect_tag": "supporter_heal_60_clean" },
+    { "id": "gpr_033", "name": "Contrabandista Yugo", "trainer_subtype": "supporter", "role": "disruption", "rarity": "rare", "effect": "Tu rival revela su mano. Elige 1 carta de ella y barájala en su mazo.", "effect_tag": "supporter_hand_shuffle_pick" },
+    { "id": "gpr_034", "name": "Adivina Vess", "trainer_subtype": "supporter", "role": "disruption", "rarity": "rare", "effect": "Tu rival roba 2 cartas. Después, si su mano tiene más de 6 cartas, descarta al azar hasta dejar 6.", "effect_tag": "supporter_hand_limit" },
+    { "id": "gpr_035", "name": "Cocinera Brama", "trainer_subtype": "supporter", "role": "draw_healing", "rarity": "uncommon", "effect": "Cura 30 de daño a tu criatura activa y roba 2 cartas.", "effect_tag": "supporter_heal_draw" },
+    { "id": "gpr_036", "name": "Reclutador Kipp", "trainer_subtype": "supporter", "role": "recovery", "rarity": "uncommon", "effect": "Pon hasta 2 cartas de tu pila de descartes en la parte inferior de tu mazo. Roba 1 carta.", "effect_tag": "supporter_recycle_draw" },
+    { "id": "gpr_037", "name": "Campeón Dex", "trainer_subtype": "supporter", "role": "tech_conditional_finisher", "rarity": "rare", "effect": "Solo puedes jugar esta carta cuando te quedan 2 cartas de premio o menos. Roba 3 cartas. Durante este turno, los ataques de tus criaturas hacen 30 de daño adicional.", "effect_tag": "supporter_lategame_boost" }
+  ],
+  "tools_6": [
+    { "id": "gpr_038", "name": "Peto de Corteza", "trainer_subtype": "tool", "role": "protection", "rarity": "uncommon", "effect": "La criatura equipada con esta carta recibe 20 menos de daño de cada ataque.", "effect_tag": "tool_damage_reduce_20" },
+    { "id": "gpr_039", "name": "Foco de Brío", "trainer_subtype": "tool", "role": "mobility", "rarity": "uncommon", "effect": "El coste de retirada de la criatura equipada se reduce en 1.", "effect_tag": "tool_retreat_minus_1" },
+    { "id": "gpr_040", "name": "Amuleto Salina", "trainer_subtype": "tool", "role": "protection", "rarity": "rare", "effect": "La criatura equipada evita todos los efectos de las habilidades de las criaturas de tu rival.", "effect_tag": "tool_ability_shield" },
+    { "id": "gpr_041", "name": "Cascabel de Trineo", "trainer_subtype": "tool", "role": "mobility", "rarity": "common", "effect": "Si la criatura equipada tiene al menos 1 energía unida, su coste de retirada se reduce en 2 más.", "effect_tag": "tool_retreat_minus_2_conditional" },
+    { "id": "gpr_042", "name": "Dado del Viajero", "trainer_subtype": "tool", "role": "protection", "rarity": "uncommon", "effect": "Mientras la criatura equipada esté en tu banca, evita todo el daño hecho por ataques del rival.", "effect_tag": "tool_bench_protect" },
+    { "id": "gpr_043", "name": "Gafas del Comisario", "trainer_subtype": "tool", "role": "offense_utility", "rarity": "uncommon", "effect": "Los ataques de la criatura equipada ignoran la Resistencia de sus objetivos.", "effect_tag": "tool_ignore_resistance" }
+  ],
+  "stadiums_4": [
+    { "id": "gpr_044", "name": "Plaza del Alba", "trainer_subtype": "stadium", "role": "draw", "rarity": "rare", "effect": "Una vez por turno, el jugador activo puede robar 1 carta adicional al inicio de su turno. Este estadio permanece en juego solo mientras haya otra carta de Estadio que no lo reemplace... (regla estándar: solo 1 estadio en juego; jugar uno nuevo descarta el anterior).", "effect_tag": "stadium_draw_1", "clean_effect": "Entre turnos, el jugador activo puede robar 1 carta adicional al inicio de su turno." },
+    { "id": "gpr_045", "name": "Feria Nocturna", "trainer_subtype": "stadium", "role": "disruption", "rarity": "uncommon", "effect": "Los ataques de las criaturas básicas hacen 10 menos de daño.", "effect_tag": "stadium_basic_damage_minus_10" },
+    { "id": "gpr_046", "name": "Arrecife de Salyx", "trainer_subtype": "stadium", "role": "disruption", "rarity": "rare", "effect": "Las criaturas con coste de retirada de 3 o más no pueden retirarse.", "effect_tag": "stadium_retreat_lock_3" },
+    { "id": "gpr_047", "name": "Mercado Flotante", "trainer_subtype": "stadium", "role": "tech_conditional", "rarity": "uncommon", "effect": "Siempre que la criatura activa de un jugador sea derrotada, ese jugador roba 1 carta.", "effect_tag": "stadium_ko_draw" }
+  ],
+  "special_energies_3": [
+    { "id": "gpr_148", "name": "Energía Prisma", "rarity": "rare", "provides": ["any"], "effect": "Energía especial. Provee 1 unidad de energía de cualquier tipo. La criatura no puede beneficiarse de más de 1 Energía Prisma a la vez.", "effect_tag": "energy_any_1" },
+    { "id": "gpr_149", "name": "Energía Doble Férrea", "rarity": "rare", "provides": ["metal", "metal"], "effect": "Energía especial. Provee 2 unidades de energía Metálico.", "effect_tag": "energy_double_metal" },
+    { "id": "gpr_150", "name": "Energía Refugio", "rarity": "uncommon", "provides": ["colorless"], "effect": "Energía especial. Provee 1 unidad de energía Incoloro. La criatura a la que está unida recibe 20 menos de daño de cada ataque.", "effect_tag": "energy_shield_20" }
+  ],
+  "validation": { "items": 16, "supporters": 11, "tools": 6, "stadiums": 4, "trainers_total": 37, "special_energies": 3, "target_from_phase4": { "trainers": 37, "energies": 3 }, "rarity_spread_trainers": { "common": 4, "uncommon": 17, "rare": 16, "relic_spec": 1, "note": "los entrenadores consumen parte del presupuesto C32/U32/R20 del set; ajustar con las criaturas al montar las 150" } },
+  "implementation_examples_full_json": [
+    {
+      "id": "gpr_026",
+      "collector_number": "026/150",
+      "name": "Orbe del Primer Alba",
+      "supertype": "trainer",
+      "trainer_subtype": "item",
+      "rarity": "relic_spec",
+      "art_layout": "standard_frame",
+      "palette_primary": "#7B5CFF",
+      "palette_secondary": "#C9B8FF",
+      "supported_finishes": ["standard", "reverse_holo", "textured_etched"],
+      "effect_text": "RELIC SPEC. Una vez durante tu turno (antes de tu ataque), puedes robar hasta 3 cartas. (Máx. 1 RELIC SPEC en cada mazo.)",
+      "effect_tag": "relic_draw_3",
+      "illustrator": "K. Morimoto",
+      "flavor_text": "El primer orbe que emergió de las ruinas de Arvella. Los coleccionistas juran que late.",
+      "market_prices_usd": { "standard": 32.0, "reverse_holo": 48.0, "textured_etched": 65.0 }
+    },
+    {
+      "id": "gpr_148",
+      "collector_number": "148/150",
+      "name": "Energía Prisma",
+      "supertype": "energy",
+      "rarity": "rare",
+      "art_layout": "standard_frame",
+      "palette_primary": "#4FB3BF",
+      "palette_secondary": "#BFF7F2",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "effect_text": "Energía especial. Provee 1 unidad de energía de cualquier tipo. La criatura no puede beneficiarse de más de 1 Energía Prisma a la vez.",
+      "effect_tag": "energy_any_1",
+      "provides_energy": ["any"],
+      "illustrator": "M. Aoki",
+      "flavor_text": "Un fragmento del Prisma Génesis, pulido por mil manos de coleccionista.",
+      "market_prices_usd": { "standard": 2.5, "reverse_holo": 5.5 }
+    }
+  ]
+}

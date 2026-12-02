@@ -1,0 +1,79 @@
+{
+  "schema_version": "1.0.0",
+  "phase": 9,
+  "domain": "official_dekimon_naming_canon",
+  "alignment_note": "Este documento RATIFICA el canon ya existente en el juego (data/sets/*.json) y nombra los huecos del roadmap Año 1. Los nombres marcados 'ratificado' ya están en producción; los marcados 'propuesto' esperan tu veto.",
+  "existing_canon_ratified": {
+    "set_01": { "slug": "set_01_origins", "name": "Génesis Prismática", "code": "GPR", "release_order": 1, "roadmap_month": 3 },
+    "set_02": { "slug": "set_02_abyss", "name": "Eclipse Abisal", "code": "EAB", "release_order": 2, "roadmap_month": 9, "signature_finish": "cosmos_holo" },
+    "vintage_set": { "slug": "set_vintage_1999", "note": "set retro de la tienda" },
+    "grading_companies": { "PCA": "análogo de PSA", "VGS": "análogo de BGS", "CGA": "análogo de CGC", "LGA": "análogo de casas modernas" },
+    "starter_creatures": ["Pyrokit", "Aquafin", "Sylvaling", "Voltrix"]
+  },
+  "era_naming": {
+    "era_1": { "name": "Serie Génesis", "regulation_marks": ["A", "B", "C", "D"], "duration_months": 36, "note": "La era toma su nombre del set base GPR; las marcas de regulación A-D controlan la rotación estándar" },
+    "era_2_placeholder": { "name": "(se nombra al cerrar la Era 1, patrón del sector: cada ~3 años)" }
+  },
+  "year1_roadmap_naming": [
+    { "month": 0, "slug_proposed": "set_00_starter_lab", "name_proposed": "Starter Lab", "code_proposed": "DLM", "type": "demo", "cards": 45, "alternates": ["Cuna Salvaje (DSC)", "Semillero (SEM)"], "purpose": "Onboarding gratuito; 45 criaturas del corpus Fase 5" },
+    { "month": 3, "slug_existing": "set_01_origins", "name_existing": "Génesis Prismática", "code_existing": "GPR", "type": "main_base", "cards": 150, "note": "ampliar de 10 a 150 cartas según Fase 4" },
+    { "month": 6, "slug_proposed": "set_special_reliquias", "name_proposed": "Reliquias del Orbe", "code_proposed": "DRO", "type": "special", "cards": 80, "alternates": ["Fragmentos del Alba (FDA)", "Vaultos Antiguos (VAN)"], "theme": "set especial denso en hits; casa natal del RELIC SPEC" },
+    { "month": 9, "slug_existing": "set_02_abyss", "name_existing": "Eclipse Abisal", "code_existing": "EAB", "type": "main", "cards": 150, "note": "ampliar a 150; marca de regulación B" },
+    { "month": 12, "slug_proposed": "set_dual_coronas", "name_proposed": "Coronas Solar y Lunar", "code_proposed": "DCS / DCL", "type": "dual_special", "cards": 80, "alternates": ["Sol de Bravo / Ola de Sal (SBV/OLS)"], "theme": "aniversario año 1; dos mitades espejo como los duales del sector" }
+  ],
+  "release_order_proposal": { "DLM": 0, "GPR": 1, "DRO": 2, "EAB": 3, "DCS_DCL": 4, "note": "renumerar release_order al integrar el roadmap (EAB pasa de 2 a 3)" },
+  "products_naming": {
+    "ratified": [
+      { "product": "sobre", "name": "Sobre <SET> (COD)", "cards": 5, "guaranteed": "1 Reverse Holo + 1 Hit" },
+      { "product": "bundle", "name": "Bundle 6 Sobres <SET> (-10%)", "packs": 6 },
+      { "product": "booster_box", "name": "Booster Box 20 Sobres <SET> (-18%)", "packs": 20, "note": "El juego usa cajas de 20 (pacing digital); opcional añadir 'Display 36' premium" }
+    ],
+    "proposed": [
+      { "product": "tin", "name": "Lata <Tema> (<SET>)", "packs": { "min": 4, "max": 6 }, "extras": "1 promo exclusiva DKP" },
+      { "product": "etb", "name": "Caja de Élite <SET>", "packs": 9, "extras": "sleeves, dado, promo, guía" },
+      { "product": "upc", "name": "Caja Ultra-Premium <ERA>", "packs": { "min": 16, "max": 18 } },
+      { "product": "build_and_battle", "name": "Kit de Escaramuza", "packs": 4, "timing": "14 días antes de cada set principal" }
+    ]
+  },
+  "rarity_codes_mapping": {
+    "note": "Códigos de la investigación (Fase 2) vs claves ya usadas en hit_slot_weights del juego",
+    "mapping": {
+      "C": "common",
+      "U": "uncommon",
+      "R": "rare",
+      "rare_holo": "holo_rare",
+      "RR": "double_rare_ex",
+      "UR": "ultra_rare",
+      "IR": "illustration_rare",
+      "SAR": "special_illustration_rare",
+      "HR": "hyper_rare_gold",
+      "RELIC": "relic_spec (nuevo; análogo ACE SPEC)"
+    }
+  },
+  "finishes_mapping": {
+    "existing": ["standard", "reverse_holo", "cosmos_holo"],
+    "to_add": ["textured_etched (UR/IR/SAR)", "gold_etched (HR)", "capture_pattern_supreme (análogo Master Ball, ~5%)", "first_edition_stamp (solo set vintage)"]
+  },
+  "mechanics_naming": {
+    "prizes_2": "Dekimon X",
+    "prizes_3": "X ULTRA / Deka-Omega",
+    "unique_item": "RELIC SPEC",
+    "max_foil_pattern": "Patrón Captura Suprema"
+  },
+  "conditions_es": ["Dormido", "Paralizado", "Confuso", "Quemado", "Envenenado"],
+  "promo_series": { "prefix": "DKP", "examples": ["DKP-001", "DKP-002"], "sources": "eventos, latas, logros, convenciones" },
+  "world_naming": {
+    "region_proposed": "Arvella",
+    "alternates_region": ["Vessa", "Terralba"],
+    "professor_proposed": "Profesora Ravel",
+    "alternates_professor": ["Profesor Hallan", "Profesora Odette"],
+    "rival_proposed": "Kiro",
+    "merchant_npc_proposed": "Doña Tiple",
+    "currency_note": "El juego usa USD reales en data/config/economy_config.json; opcional añadir nombre de fantasía para UI ('Sello', símbolo ₴) sin tocar la economía"
+  },
+  "naming_rules_reminder": {
+    "creatures": "2-4 sílabas + sufijo (-eko, -aru, -za, -ling, -or, -ux, -ade); prohibido '-mon' por criatura",
+    "sets": "nombre evocador + código de 3 letras único",
+    "veto": "Todo lo 'propuesto' queda sujeto a tu aprobación"
+  }
+}
