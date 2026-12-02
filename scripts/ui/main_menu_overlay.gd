@@ -9,6 +9,7 @@ signal menu_closed()
 var _slots_hbox: HBoxContainer = null
 var _status_label: Label = null
 var _delete_armed_slot: int = -1
+var _overwrite_armed_slot: int = -1
 
 
 func _ready() -> void:
@@ -21,6 +22,7 @@ func _ready() -> void:
 
 func open_menu() -> void:
 	_delete_armed_slot = -1
+	_overwrite_armed_slot = -1
 	visible = true
 	refresh_slots()
 	var events: Node = get_node_or_null("/root/GameEvents")
@@ -121,11 +123,9 @@ func refresh_slots() -> void:
 			vb.add_child(sub_row)
 
 			var btn_new: Button = Button.new()
-			btn_new.text = "Nueva Carrera"
+			btn_new.text = "¿Sobrescribir?" if _overwrite_armed_slot == slot_idx else "Nueva Carrera"
 			btn_new.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			btn_new.pressed.connect(func() -> void:
-				slot_selected.emit(slot_idx, true, false)
-			)
+			btn_new.pressed.connect(_on_overwrite_slot_pressed.bind(slot_idx))
 			sub_row.add_child(btn_new)
 
 			var btn_del: Button = Button.new()
@@ -233,9 +233,22 @@ func _build_ui() -> void:
 	foot.add_child(btn_quit)
 
 
+func _on_overwrite_slot_pressed(slot_idx: int) -> void:
+	if _overwrite_armed_slot != slot_idx:
+		_overwrite_armed_slot = slot_idx
+		_delete_armed_slot = -1
+		if _status_label != null:
+			_status_label.text = "Haz clic de nuevo en «¿Sobrescribir?» para empezar una Nueva Carrera en la Ranura %d (se perderá la partida actual)." % slot_idx
+		refresh_slots()
+		return
+	_overwrite_armed_slot = -1
+	slot_selected.emit(slot_idx, true, false)
+
+
 func _on_delete_slot_pressed(slot_idx: int) -> void:
 	if _delete_armed_slot != slot_idx:
 		_delete_armed_slot = slot_idx
+		_overwrite_armed_slot = -1
 		if _status_label != null:
 			_status_label.text = "Haz clic de nuevo en «¿Confirmar?» para borrar permanentemente la Ranura %d." % slot_idx
 		refresh_slots()

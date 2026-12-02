@@ -523,6 +523,29 @@ static func _evaluate_cga(condition: CardCondition, config: Dictionary) -> Dicti
 # 4. LGA — Criterio real TAG (Escaneo fotométrico 1000 pts DIG, corte exacto)
 # =============================================================================
 
+static func _score_lga_centering_axis(
+	ratio: float,
+	t_prist: float,
+	t_10: float,
+	t_9: float,
+	t_8: float,
+	t_7: float
+) -> float:
+	if ratio <= 0.50:
+		return 10.0
+	if ratio <= t_prist:
+		return lerpf(10.0, 9.90, (ratio - 0.50) / maxf(t_prist - 0.50, 0.001))
+	if ratio <= t_10:
+		return lerpf(9.90, 9.52, (ratio - t_prist) / maxf(t_10 - t_prist, 0.001))
+	if ratio <= t_9:
+		return lerpf(9.45, 8.92, (ratio - t_10) / maxf(t_9 - t_10, 0.001))
+	if ratio <= t_8:
+		return lerpf(8.85, 7.92, (ratio - t_9) / maxf(t_8 - t_9, 0.001))
+	if ratio <= t_7:
+		return lerpf(7.85, 6.92, (ratio - t_8) / maxf(t_7 - t_8, 0.001))
+	return clampf(6.85 - (ratio - t_7) * 28.0, 1.0, 6.85)
+
+
 static func _evaluate_lga(condition: CardCondition, config: Dictionary) -> Dictionary:
 	var company_code: String = str(config.get("company_code", "LGA"))
 	var raw_thresh: Variant = config.get("centering_thresholds", {})
@@ -542,10 +565,23 @@ static func _evaluate_lga(condition: CardCondition, config: Dictionary) -> Dicti
 	var surface_slope: float = float(strict.get("surface_wear_slope", 10.2))
 	var misprint_pen: float = float(strict.get("misprint_penalty", 2.0)) if (condition.misprint_type == "holo_shift" or condition.misprint_type == "ink_error") else 0.0
 
-	# Centrado algorítmico continuo (frente + reverso) sin redondeo subjetivo humano
-	var front_dev: float = maxf(0.0, worst_front - 0.50)
-	var back_dev: float = maxf(0.0, worst_back - 0.50)
-	var centering_exact: float = clampf(10.0 - (front_dev * 10.0 + back_dev * 2.2), 1.0, 10.0)
+	# Cortes algorítmicos estrictos de TAG (cero margen de "ojo humano") alineados con grading_config.json
+	var p990_f: float = float(thresh.get("pristine_990_max_front", 0.515))
+	var p990_b: float = float(thresh.get("pristine_990_max_back", 0.55))
+	var g10_f: float = float(thresh.get("grade_10_max_centering", 0.55))
+	var g10_b: float = float(thresh.get("grade_10_max_back_centering", 0.75))
+	var g9_f: float = float(thresh.get("grade_9_max_centering", 0.60))
+	var g9_b: float = float(thresh.get("grade_9_max_back_centering", 0.80))
+	var g85_f: float = float(thresh.get("grade_8_5_max_centering", 0.625))
+	var g8_f: float = float(thresh.get("grade_8_max_centering", 0.65))
+	var g75_f: float = float(thresh.get("grade_7_5_max_centering", 0.675))
+	var g7_f: float = float(thresh.get("grade_7_max_centering", 0.70))
+	var g6_f: float = float(thresh.get("grade_6_max_centering", 0.78))
+
+	# Centrado algorítmico continuo por tramos alineado a los umbrales de grading_config.json
+	var front_ctr: float = _score_lga_centering_axis(worst_front, p990_f, g10_f, g9_f, g8_f, g7_f)
+	var back_ctr: float = _score_lga_centering_axis(worst_back, p990_b, g10_b, g9_b, minf(0.90, g9_b + 0.06), minf(0.95, g9_b + 0.12))
+	var centering_exact: float = minf(front_ctr, back_ctr)
 
 	# Escaneo individual de simetría de 4 esquinas (TL, TR, BL, BR)
 	var eff_corner: float = condition.corner_wear * (1.0 - corner_w_single) + max_single_corner * corner_w_single
@@ -568,16 +604,6 @@ static func _evaluate_lga(condition: CardCondition, config: Dictionary) -> Dicti
 	var capped_exact: float = minf(weighted_exact, lowest_exact + 0.85)
 	var score_1000: int = clampi(roundi(capped_exact * 100.0), 100, 1000)
 
-	# Cortes algorítmicos estrictos de TAG (cero margen de "ojo humano")
-	var p990_f: float = float(thresh.get("pristine_990_max_front", 0.515))
-	var p990_b: float = float(thresh.get("pristine_990_max_back", 0.55))
-	var g10_f: float = float(thresh.get("grade_10_max_centering", 0.55))
-	var g10_b: float = float(thresh.get("grade_10_max_back_centering", 0.75))
-	var g9_f: float = float(thresh.get("grade_9_max_centering", 0.60))
-	var g9_b: float = float(thresh.get("grade_9_max_back_centering", 0.80))
-	var g85_f: float = float(thresh.get("grade_8_5_max_centering", 0.625))
-	var g8_f: float = float(thresh.get("grade_8_max_centering", 0.65))
-
 	if worst_front > p990_f or worst_back > p990_b or max_scratch_sev > 0.02 or lowest_exact < 9.85 or misprint_pen > 0.0:
 		score_1000 = mini(score_1000, 989)
 	if worst_front > g10_f or worst_back > g10_b or max_scratch_sev >= 0.18 or lowest_exact < 9.48 or misprint_pen > 0.0:
@@ -588,6 +614,12 @@ static func _evaluate_lga(condition: CardCondition, config: Dictionary) -> Dicti
 		score_1000 = mini(score_1000, 839)
 	if worst_front > g8_f:
 		score_1000 = mini(score_1000, 789)
+	if worst_front > g75_f:
+		score_1000 = mini(score_1000, 739)
+	if worst_front > g7_f:
+		score_1000 = mini(score_1000, 689)
+	if worst_front > g6_f:
+		score_1000 = mini(score_1000, 589)
 
 	# Tabla oficial de conversión 1000 pts -> nota TAG (sin 9.5; medias notas desde 8.5 hacia abajo)
 	var b_prist: int = int(bands.get("pristine_10", 990))
@@ -1243,9 +1275,8 @@ static func build_loupe_observation(
 			eligible_10.append("VGS Sub-10")
 		elif worst_f <= 0.535 and worst_b <= 0.62:
 			eligible_10.append("VGS 9.5")
-		if worst_f <= 0.525 and worst_b <= 0.60:
-			eligible_10.append("LGA 10")
 		if worst_f <= 0.55 and worst_b <= 0.75:
+			eligible_10.append("LGA 10")
 			eligible_10.append("PCA 10")
 			eligible_10.append("CGA 10")
 

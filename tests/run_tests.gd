@@ -3411,6 +3411,44 @@ func _test_audit_fixes_and_regressions() -> void:
 		"Regresión Mercado: oferta rechazada no reaparece idéntica el mismo día"
 	)
 
+	# 7. Curva LGA alineada a grading_config.json (Pristine 990 en 51.5/55, Gem 10 en 55/75, techo 7.5/7) + poda de órdenes viejas
+	var lga_prist_cond: CardCondition = CardCondition.create_from_params(5501, 0.515, 0.50, 0.0, 0.0, 0.0, [], "", 0.55, 0.50)
+	var lga_gem_cond: CardCondition = CardCondition.create_from_params(5502, 0.55, 0.50, 0.0, 0.0, 0.0, [], "", 0.75, 0.50)
+	var lga_low_cond: CardCondition = CardCondition.create_from_params(5503, 0.68, 0.50, 0.0, 0.0, 0.0, [], "", 0.50, 0.50)
+	var r_lga_prist: Dictionary = GradingService.evaluate_condition(lga_prist_cond, lga_cfg)
+	var r_lga_gem: Dictionary = GradingService.evaluate_condition(lga_gem_cond, lga_cfg)
+	var r_lga_low: Dictionary = GradingService.evaluate_condition(lga_low_cond, lga_cfg)
+
+	career.reset_career(false)
+	for oi: int in range(25):
+		var old_o: GradingOrder = GradingOrder.new()
+		old_o.order_id = "unb_%d" % oi
+		old_o.status = GradingOrder.STATUS_UNBOXED
+		career.grading_orders.append(old_o)
+	var active_o: GradingOrder = GradingOrder.new()
+	active_o.order_id = "act_1"
+	active_o.status = GradingOrder.STATUS_IN_TRANSIT
+	career.grading_orders.append(active_o)
+	career._prune_old_unboxed_orders(20)
+	var active_kept: bool = false
+	for ok_o: GradingOrder in career.grading_orders:
+		if ok_o.order_id == "act_1":
+			active_kept = true
+
+	_assert_true(
+		bool(r_lga_prist.get("is_pristine", false)) and int(r_lga_prist.get("score_1000", 0)) >= 990
+		and int(r_lga_gem.get("grade", 0)) == 10 and int(r_lga_gem.get("score_1000", 0)) >= 950
+		and int(r_lga_low.get("score_1000", 999)) <= 739
+		and career.grading_orders.size() == 21 and active_kept,
+		"Regresión LGA alineada a JSON (Pristine 990, Gem 10 en 55/75, corte 67.5%) y poda de órdenes unboxeadas",
+		"prist=%d gem=%d low=%d orders=%d" % [
+			int(r_lga_prist.get("score_1000", 0)),
+			int(r_lga_gem.get("score_1000", 0)),
+			int(r_lga_low.get("score_1000", 0)),
+			career.grading_orders.size(),
+		]
+	)
+
 	career.enforce_costs_in_headless = false
 	career.reset_career(false)
 	await process_frame

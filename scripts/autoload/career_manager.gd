@@ -22,6 +22,7 @@ var _active_save_path: String = SaveService.DEFAULT_SAVE_PATH
 var _order_seq: int = 1
 var _prospects_day: int = 0
 var _auctions_day: int = 0
+var _auto_save_pending: bool = false
 
 
 func _ready() -> void:
@@ -290,16 +291,23 @@ func register_opened_pack(cards: Array[CardInstance]) -> Array[bool]:
 
 
 func get_pack_unit_cost_usd(set_id: String) -> float:
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db != null and card_db.has_method("get_set_pack_config"):
+		var raw_pcfg: Variant = card_db.call("get_set_pack_config", set_id)
+		if raw_pcfg is Dictionary:
+			var msrp: float = float((raw_pcfg as Dictionary).get("pack_msrp_usd", 0.0))
+			if msrp > 0.0:
+				return msrp
 	var econ_cfg: Dictionary = _get_economy_config()
 	var items: Array[Dictionary] = EconomyService.get_shop_catalog(econ_cfg)
 	for it: Dictionary in items:
 		if str(it.get("kind", "")) == "packs" and str(it.get("set_id", "")) == set_id and int(it.get("amount", 0)) == 1:
-			return float(it.get("price_usd", 4.50))
+			return float(it.get("price_usd", 4.99))
 	if set_id == "set_vintage_1999":
-		return 35.0
+		return 38.0
 	if set_id == "set_02_abyss":
-		return 6.0
-	return 4.50
+		return 5.99
+	return 4.99
 
 
 func place_card_on_playmat(card: CardInstance, slot_idx: int) -> void:
@@ -872,6 +880,8 @@ func save_now() -> bool:
 func save_to_path(path: String) -> bool:
 	if profile == null or inventory == null:
 		return false
+	_auto_save_pending = false
+	_prune_old_unboxed_orders()
 	var orders_arr: Array[Dictionary] = []
 	for o: GradingOrder in grading_orders:
 		if o != null:
@@ -1493,7 +1503,30 @@ func get_price_movers(limit: int = 5) -> Dictionary:
 	return {"up": up, "down": down, "trend": get_daily_market_trend()}
 
 
+func _prune_old_unboxed_orders(max_unboxed: int = 20) -> void:
+	var unboxed_indices: Array[int] = []
+	for i: int in range(grading_orders.size()):
+		var o: GradingOrder = grading_orders[i]
+		if o != null and o.status == GradingOrder.STATUS_UNBOXED:
+			unboxed_indices.append(i)
+	var excess: int = unboxed_indices.size() - max_unboxed
+	if excess <= 0:
+		return
+	for k: int in range(excess - 1, -1, -1):
+		grading_orders.remove_at(unboxed_indices[k])
+
+
 func _auto_save_if_enabled() -> void:
+	if auto_persist_enabled and DisplayServer.get_name() != "headless":
+		if not _auto_save_pending:
+			_auto_save_pending = true
+			call_deferred("_flush_deferred_auto_save")
+
+
+func _flush_deferred_auto_save() -> void:
+	if not _auto_save_pending:
+		return
+	_auto_save_pending = false
 	if auto_persist_enabled and DisplayServer.get_name() != "headless":
 		save_now()
 

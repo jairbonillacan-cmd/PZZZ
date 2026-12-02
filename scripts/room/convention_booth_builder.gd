@@ -66,6 +66,12 @@ func populate_neighbor_booth(booth_idx: int, booth_data: Dictionary) -> void:
 		return
 	var items_arr: Array = raw_items
 	var center: Vector3 = _neighbor_table_centers[booth_idx]
+	var unsold_count: int = 0
+	for it_cnt: Variant in items_arr:
+		if it_cnt is Dictionary and not bool((it_cnt as Dictionary).get("sold", false)):
+			var k_cnt: String = str((it_cnt as Dictionary).get("kind", ""))
+			if k_cnt == "sealed_pack" or k_cnt == "card":
+				unsold_count += 1
 	var slot_idx: int = 0
 	for it_var: Variant in items_arr:
 		if not (it_var is Dictionary):
@@ -74,10 +80,11 @@ func populate_neighbor_booth(booth_idx: int, booth_data: Dictionary) -> void:
 		if bool(item.get("sold", false)):
 			continue
 		var item_kind: String = str(item.get("kind", ""))
-		var x_off: float = (float(slot_idx) - 0.5) * 0.24
+		var x_off: float = (float(slot_idx) - float(maxi(1, unsold_count) - 1) * 0.5) * 0.24
 		if item_kind == "sealed_pack":
 			var pack_node: BoosterPack3D = BoosterPack3D.new()
 			pack_node.name = "NeighborPack_%d_%d" % [booth_idx, slot_idx]
+			pack_node.set_id = str(item.get("set_id", "set_01_origins"))
 			_neighbor_showcase_root.add_child(pack_node)
 			pack_node.position = center + Vector3(x_off, 0.062, 0.0)
 			pack_node.rotation = Vector3(-0.78, 0.0, 0.0)

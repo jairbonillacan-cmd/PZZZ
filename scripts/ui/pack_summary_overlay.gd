@@ -41,9 +41,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("open_pack"):
-		_on_next_pack_pressed()
+		if _btn_next_pack == null or not _btn_next_pack.disabled:
+			_on_next_pack_pressed()
 		get_viewport().set_input_as_handled()
 		return
+	if event is InputEventKey:
+		get_viewport().set_input_as_handled()
 
 
 func open_summary(summary: Dictionary) -> void:

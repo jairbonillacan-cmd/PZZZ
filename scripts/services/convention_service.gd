@@ -167,6 +167,8 @@ static func start_session(
 		return {"ok": false, "session": {}, "reason": "Efectivo insuficiente para pagar la mesa."}
 
 	var hype: Dictionary = compute_booth_hype(entries, defs_by_id, grading_companies, profile.has_upgrade("wall_display_case"))
+	var raw_ew: Variant = conv_cfg.get("encounter_weights", {})
+	var enc_weights: Dictionary = (raw_ew as Dictionary).duplicate(true) if raw_ew is Dictionary else {}
 	var session: Dictionary = {
 		"active": true,
 		"tier_id": tier_id,
@@ -177,6 +179,7 @@ static func start_session(
 		"current_turn": 0,
 		"budget_mult": float(tier.get("budget_mult", 1.0)) * float(hype.get("budget_bonus_mult", 1.0)),
 		"hype": hype,
+		"encounter_weights": enc_weights,
 		"showcase_uids": valid_uids,
 		"gross_sales_usd": 0.0,
 		"spent_on_buys_usd": 0.0,
@@ -232,10 +235,16 @@ static func generate_next_encounter(
 		elif turn_idx == 4:
 			enc_type = "live_trade"
 		else:
-			var r: float = rng.randf()
-			if r < 0.52:
+			var raw_ew: Variant = session.get("encounter_weights", {})
+			var ew: Dictionary = raw_ew if raw_ew is Dictionary else {}
+			var w_buy: float = maxf(0.0, float(ew.get("buy_haggle", 0.50)))
+			var w_walk: float = maxf(0.0, float(ew.get("walkup_sell", 0.28)))
+			var w_trade: float = maxf(0.0, float(ew.get("live_trade", 0.22)))
+			var w_tot: float = maxf(0.001, w_buy + w_walk + w_trade)
+			var r: float = rng.randf() * w_tot
+			if r < w_buy:
 				enc_type = "buy_haggle"
-			elif r < 0.78:
+			elif r < w_buy + w_walk:
 				enc_type = "walkup_sell"
 			else:
 				enc_type = "live_trade"

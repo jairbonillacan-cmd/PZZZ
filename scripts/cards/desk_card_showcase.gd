@@ -21,6 +21,12 @@ func _ready() -> void:
 		spawn_initial_showcase()
 
 
+func _exit_tree() -> void:
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and events.is_connected("card_removed_from_world_requested", remove_and_free_card_by_uid):
+		events.disconnect("card_removed_from_world_requested", remove_and_free_card_by_uid)
+
+
 func spawn_initial_showcase() -> void:
 	_clear_spawned_cards()
 
@@ -210,9 +216,11 @@ func stow_all_to_collection() -> int:
 	var moved: int = 0
 	for card: Card3D in _spawned_cards:
 		if is_instance_valid(card) and card.card_inst != null:
-			if career != null:
-				career.stow_card_instance(card.card_inst)
+			if career != null and not career.inventory.has_uid(card.card_inst.instance_uid):
+				career.inventory.register_new_card(card.card_inst, InventoryEntry.LOC_PLAYMAT, -1, career.profile.current_day)
 			moved += 1
+	if career != null and moved > 0:
+		career.stow_all_playmat_cards()
 	_clear_spawned_cards()
 	if moved > 0:
 		_emit_summary("%d cartas archivadas de forma segura en tu Álbum / Bóveda." % moved)

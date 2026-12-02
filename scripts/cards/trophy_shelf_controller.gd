@@ -21,6 +21,12 @@ func _ready() -> void:
 		restore_from_career()
 
 
+func _exit_tree() -> void:
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and events.is_connected("card_removed_from_world_requested", remove_and_free_card_by_uid):
+		events.disconnect("card_removed_from_world_requested", remove_and_free_card_by_uid)
+
+
 func restore_from_career() -> void:
 	_clear_all_shelf_nodes()
 	var card_db: Node = get_node_or_null("/root/CardDatabase")
