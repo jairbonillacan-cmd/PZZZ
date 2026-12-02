@@ -686,33 +686,8 @@ class FrontCanvas extends Control:
 		draw_circle(center, base_r * 1.15, Color(c2.r, c2.g, c2.b, 0.24))
 		draw_arc(center, base_r * 1.28, 0.0, TAU, 36, Color(1.0, 1.0, 1.0, 0.32), 2.5)
 
-		# Silueta estilizada propia de la criatura según su elemento e ID
-		var body_col: Color = c1.lightened(0.15)
-		var accent_col: Color = c2.lightened(0.35)
-		var outline_col: Color = Color("#0F172A")
-
-		var poly: PackedVector2Array = PackedVector2Array()
-		var spikes: int = 6 + (seed_val % 5)
-		for k: int in range(spikes * 2):
-			var a: float = (float(k) / float(spikes * 2)) * TAU - PI * 0.5
-			var rad: float = base_r * (0.95 if k % 2 == 0 else 0.56)
-			if card_def.element == "dragon" and k % 4 == 0:
-				rad *= 1.28
-			poly.append(center + Vector2(cos(a), sin(a) * 0.9) * rad)
-
-		draw_colored_polygon(poly, body_col)
-		var closed_poly: PackedVector2Array = poly.duplicate()
-		closed_poly.append(poly[0])
-		draw_polyline(closed_poly, outline_col, 3.0)
-
-		# Núcleo / pecho y ojos brillantes de la criatura
-		draw_circle(center + Vector2(0.0, base_r * 0.08), base_r * 0.42, accent_col)
-		var eye_y: float = center.y - base_r * 0.14
-		var eye_dx: float = base_r * 0.20
-		draw_circle(Vector2(center.x - eye_dx, eye_y), base_r * 0.10, Color("#0F172A"))
-		draw_circle(Vector2(center.x + eye_dx, eye_y), base_r * 0.10, Color("#0F172A"))
-		draw_circle(Vector2(center.x - eye_dx, eye_y), base_r * 0.045, Color("#FFFFFF"))
-		draw_circle(Vector2(center.x + eye_dx, eye_y), base_r * 0.045, Color("#FFFFFF"))
+		# Silueta propia por elemento, con variaciones deterministas por ID y tamaño por etapa
+		_draw_creature_body(center, base_r * _stage_scale(card_def.stage), card_def, rng)
 
 		# Partículas luminosas deterministas
 		for _p: int in range(18):
@@ -720,6 +695,193 @@ class FrontCanvas extends Control:
 			var py: float = rect.position.y + rng.randf_range(16.0, rect.size.y - 16.0)
 			var pr: float = rng.randf_range(2.0, 5.5)
 			draw_circle(Vector2(px, py), pr, Color(1.0, 0.98, 0.88, rng.randf_range(0.35, 0.8)))
+
+
+	# -----------------------------------------------------------------------
+	# Criaturas procedurales: un arquetipo de silueta por elemento
+	# -----------------------------------------------------------------------
+
+	func _stage_scale(stage: String) -> float:
+		var s: String = stage.to_lower()
+		if s.contains("apex"):
+			return 1.12
+		if s.contains("ex") or s.contains("stage 2"):
+			return 1.06
+		if s.contains("stage 1"):
+			return 0.97
+		return 0.86
+
+	func _ellipse(c: Vector2, rx: float, ry: float, rot: float = 0.0, n: int = 28) -> PackedVector2Array:
+		var pts: PackedVector2Array = PackedVector2Array()
+		for i: int in range(n):
+			var a: float = TAU * float(i) / float(n)
+			pts.append(c + Vector2(cos(a) * rx, sin(a) * ry).rotated(rot))
+		return pts
+
+	func _shape(pts: PackedVector2Array, fill: Color, outline: Color = Color("#0F172A"), width: float = 3.0) -> void:
+		if pts.size() < 3:
+			return
+		draw_colored_polygon(pts, fill)
+		if width <= 0.0 or outline.a <= 0.0:
+			return
+		var closed: PackedVector2Array = pts.duplicate()
+		closed.append(pts[0])
+		draw_polyline(closed, outline, width, true)
+
+	func _tri(a: Vector2, b: Vector2, c: Vector2, fill: Color) -> void:
+		_shape(PackedVector2Array([a, b, c]), fill)
+
+	func _draw_eyes(c: Vector2, r: float, rng: RandomNumberGenerator, style: String = "round") -> void:
+		var eye_dx: float = r * rng.randf_range(0.18, 0.26)
+		var eye_y: float = c.y - r * rng.randf_range(0.08, 0.2)
+		var er: float = r * rng.randf_range(0.085, 0.12)
+		var ink: Color = Color("#0F172A")
+		for sx: float in [-1.0, 1.0]:
+			var ep: Vector2 = Vector2(c.x + eye_dx * sx, eye_y)
+			if style == "visor":
+				draw_rect(Rect2(ep - Vector2(er * 1.3, er * 0.45), Vector2(er * 2.6, er * 0.9)), Color("#67E8F9"), true)
+				continue
+			if style == "sharp":
+				_tri(ep + Vector2(-er * 1.2, -er * 0.2 * sx), ep + Vector2(er * 1.2, er * 0.2 * sx), ep + Vector2(0.0, er), ink)
+				continue
+			draw_circle(ep, er, ink)
+			draw_circle(ep + Vector2(-er * 0.3, -er * 0.3), er * 0.42, Color.WHITE)
+
+	func _draw_creature_body(c: Vector2, r: float, card_def: CardDefinition, rng: RandomNumberGenerator) -> void:
+		var body: Color = card_def.palette_primary.lightened(0.15)
+		var accent: Color = card_def.palette_secondary.lightened(0.35)
+		var deep: Color = card_def.palette_primary.darkened(0.25)
+		var squash: float = rng.randf_range(0.86, 1.12)
+		var is_big: bool = _stage_scale(card_def.stage) >= 1.06
+		# Rasgo distintivo por carta (dos criaturas del mismo elemento no deben verse iguales)
+		var marking: int = absi(card_def.id.hash() / 7) % 5
+		if card_def.element != "dragon" and marking == 4:
+			# Cresta trasera
+			for k: int in range(4):
+				var a: float = -PI * 0.5 + (float(k) - 1.5) * 0.32
+				var tip: Vector2 = c + Vector2(cos(a), sin(a)) * r * 1.02
+				_tri(c + Vector2(cos(a - 0.14), sin(a - 0.14)) * r * 0.55, tip, c + Vector2(cos(a + 0.14), sin(a + 0.14)) * r * 0.55, deep)
+
+		if is_big:
+			# Aura de las cartas poderosas (Stage 2, EX, Apex)
+			for k: int in range(3):
+				draw_arc(c, r * (1.32 + 0.1 * float(k)), 0.0, TAU, 40, Color(accent.r, accent.g, accent.b, 0.22 - 0.06 * float(k)), 3.0, true)
+
+		match card_def.element:
+			"fire":
+				# Zorro de brasa: orejas, cola de llama
+				var tail_dir: float = 1.0 if rng.randf() < 0.5 else -1.0
+				for i: int in range(3):
+					var off: float = float(i) * 0.18
+					_tri(c + Vector2(r * 0.55 * tail_dir, r * 0.35), c + Vector2(r * (1.25 - off) * tail_dir, r * (-0.55 + off)), c + Vector2(r * 0.85 * tail_dir, r * 0.55), accent if i % 2 == 0 else deep)
+				var ear: float = rng.randf_range(0.45, 0.7)
+				_tri(c + Vector2(-r * 0.55, -r * 0.35), c + Vector2(-r * 0.35, -r * (0.75 + ear)), c + Vector2(-r * 0.08, -r * 0.55), body)
+				_tri(c + Vector2(r * 0.55, -r * 0.35), c + Vector2(r * 0.35, -r * (0.75 + ear)), c + Vector2(r * 0.08, -r * 0.55), body)
+				_shape(_ellipse(c, r * 0.72, r * 0.68 * squash), body)
+				draw_circle(c + Vector2(0.0, r * 0.25), r * 0.3, accent)
+				_draw_eyes(c, r, rng, "sharp" if is_big else "round")
+			"water":
+				# Pez/foca: aletas laterales y cola
+				_tri(c + Vector2(-r * 0.6, 0.0), c + Vector2(-r * 1.15, -r * 0.35), c + Vector2(-r * 1.05, r * 0.4), accent)
+				_tri(c + Vector2(r * 0.6, 0.0), c + Vector2(r * 1.15, -r * 0.35), c + Vector2(r * 1.05, r * 0.4), accent)
+				_tri(c + Vector2(0.0, -r * 0.6), c + Vector2(-r * 0.25, -r * 1.05), c + Vector2(r * 0.3, -r * 0.62), deep)
+				_shape(_ellipse(c, r * 0.8 * squash, r * 0.62), body)
+				_shape(_ellipse(c + Vector2(0.0, r * 0.2), r * 0.45, r * 0.25), accent, Color(0, 0, 0, 0), 0.0)
+				for b: int in range(3):
+					draw_arc(c + Vector2(r * (0.95 + 0.2 * float(b)), -r * (0.7 + 0.25 * float(b))), r * (0.08 + 0.03 * float(b)), 0.0, TAU, 16, Color(1, 1, 1, 0.7), 2.0, true)
+				_draw_eyes(c, r, rng)
+			"grass":
+				# Bulbo con hojas y brote
+				var leaves: int = 2 + rng.randi_range(0, 2)
+				for i: int in range(leaves):
+					var a: float = -PI * 0.5 + (float(i) - float(leaves - 1) * 0.5) * 0.6
+					var lc: Vector2 = c + Vector2(cos(a), sin(a)) * r * 0.85
+					_shape(_ellipse(lc, r * 0.42, r * 0.17, a, 18), accent if i % 2 == 0 else deep)
+				_shape(_ellipse(c + Vector2(0.0, r * 0.08), r * 0.74 * squash, r * 0.66), body)
+				draw_line(c + Vector2(0.0, -r * 0.55), c + Vector2(r * 0.1, -r * 0.95), deep, 4.0, true)
+				_shape(_ellipse(c + Vector2(r * 0.22, -r * 1.0), r * 0.16, r * 0.08, -0.5, 14), accent)
+				_draw_eyes(c, r, rng)
+			"electric":
+				# Cuerpo anguloso con antenas en zigzag
+				for sx: float in [-1.0, 1.0]:
+					var zz: PackedVector2Array = PackedVector2Array([
+						c + Vector2(r * 0.25 * sx, -r * 0.55),
+						c + Vector2(r * 0.45 * sx, -r * 0.85),
+						c + Vector2(r * 0.3 * sx, -r * 0.95),
+						c + Vector2(r * 0.6 * sx, -r * 1.3),
+					])
+					draw_polyline(zz, Color("#0F172A"), 6.0, true)
+					draw_polyline(zz, accent, 3.0, true)
+				var dia: PackedVector2Array = PackedVector2Array([
+					c + Vector2(0.0, -r * 0.75), c + Vector2(r * 0.78 * squash, -r * 0.05),
+					c + Vector2(r * 0.45, r * 0.7), c + Vector2(-r * 0.45, r * 0.7),
+					c + Vector2(-r * 0.78 * squash, -r * 0.05),
+				])
+				_shape(dia, body)
+				var bolt: PackedVector2Array = PackedVector2Array([
+					c + Vector2(r * 0.05, r * 0.05), c + Vector2(-r * 0.12, r * 0.35), c + Vector2(r * 0.02, r * 0.32),
+					c + Vector2(-r * 0.08, r * 0.6), c + Vector2(r * 0.16, r * 0.25), c + Vector2(r * 0.02, r * 0.28),
+				])
+				_shape(bolt, accent, Color(0, 0, 0, 0), 0.0)
+				_draw_eyes(c, r, rng, "sharp")
+			"psychic":
+				# Polilla/orbe: alas grandes y tercer ojo
+				for sx: float in [-1.0, 1.0]:
+					_shape(_ellipse(c + Vector2(r * 0.72 * sx, -r * 0.2), r * 0.62, r * 0.4, 0.5 * sx, 22), Color(accent.r, accent.g, accent.b, 0.85))
+					_shape(_ellipse(c + Vector2(r * 0.6 * sx, r * 0.35), r * 0.38, r * 0.24, -0.4 * sx, 18), Color(accent.r, accent.g, accent.b, 0.7))
+				_shape(_ellipse(c, r * 0.5, r * 0.66 * squash), body)
+				draw_circle(c + Vector2(0.0, -r * 0.42), r * 0.1, accent.lightened(0.4))
+				draw_circle(c + Vector2(0.0, -r * 0.42), r * 0.05, Color("#0F172A"))
+				_draw_eyes(c, r * 0.9, rng)
+			"metal":
+				# Robot/escudo: caja redondeada, tornillos y visor
+				var box: PackedVector2Array = PackedVector2Array()
+				var hw: float = r * 0.72 * squash
+				var hh: float = r * 0.66
+				var cr: float = r * 0.18
+				for corner: Vector2 in [Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1)]:
+					var cc: Vector2 = c + Vector2((hw - cr) * corner.x, (hh - cr) * corner.y)
+					var start: float = atan2(corner.y, corner.x) - PI * 0.25
+					for s: int in range(5):
+						var a: float = start + PI * 0.5 * float(s) / 4.0
+						box.append(cc + Vector2(cos(a), sin(a)) * cr)
+				_shape(box, body)
+				draw_line(c + Vector2(0.0, -hh), c + Vector2(0.0, -hh - r * 0.35), Color("#0F172A"), 4.0, true)
+				draw_circle(c + Vector2(0.0, -hh - r * 0.38), r * 0.08, accent)
+				for bolt_pos: Vector2 in [Vector2(-0.55, 0.45), Vector2(0.55, 0.45), Vector2(-0.55, -0.45), Vector2(0.55, -0.45)]:
+					draw_circle(c + Vector2(bolt_pos.x * hw, bolt_pos.y * hh), r * 0.05, deep)
+				_draw_eyes(c, r, rng, "visor")
+			_:
+				# Dragón (y por defecto): cuerpo estrellado con cuernos y alas
+				for sx: float in [-1.0, 1.0]:
+					_tri(c + Vector2(r * 0.4 * sx, -r * 0.1), c + Vector2(r * 1.3 * sx, -r * 0.85), c + Vector2(r * 1.05 * sx, r * 0.3), deep)
+					_tri(c + Vector2(r * 0.25 * sx, -r * 0.55), c + Vector2(r * 0.45 * sx, -r * 1.15), c + Vector2(r * 0.05 * sx, -r * 0.6), accent)
+				var poly: PackedVector2Array = PackedVector2Array()
+				var spikes: int = 6 + rng.randi_range(0, 4)
+				for k: int in range(spikes * 2):
+					var a2: float = (float(k) / float(spikes * 2)) * TAU - PI * 0.5
+					var rad: float = r * (0.85 if k % 2 == 0 else 0.6)
+					poly.append(c + Vector2(cos(a2), sin(a2) * 0.92 * squash) * rad)
+				_shape(poly, body)
+				draw_circle(c + Vector2(0.0, r * 0.15), r * 0.32, accent)
+				_draw_eyes(c, r, rng, "sharp")
+
+		# Marcas en la parte baja del cuerpo (debajo de los ojos)
+		var mark_col: Color = Color(deep.r, deep.g, deep.b, 0.75)
+		match marking:
+			0:
+				for k: int in range(3 + rng.randi_range(0, 2)):
+					var sp: Vector2 = c + Vector2(rng.randf_range(-0.38, 0.38), rng.randf_range(0.18, 0.48)) * r
+					draw_circle(sp, r * rng.randf_range(0.05, 0.09), mark_col)
+			1:
+				for k: int in range(3):
+					var yy: float = c.y + r * (0.2 + 0.12 * float(k))
+					draw_line(Vector2(c.x - r * 0.3, yy), Vector2(c.x + r * 0.3, yy), mark_col, 3.0, true)
+			2:
+				for sx: float in [-1.0, 1.0]:
+					draw_circle(c + Vector2(r * 0.36 * sx, r * 0.08), r * 0.09, Color(1.0, 0.45, 0.55, 0.55))
+			3:
+				draw_arc(c + Vector2(0.0, r * 0.16), r * 0.14, 0.15 * PI, 0.85 * PI, 12, Color("#0F172A"), 2.5, true)
 
 
 class BackCanvas extends Control:
