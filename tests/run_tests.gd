@@ -2599,7 +2599,7 @@ func _test_block3_multi_set_expansions_and_cosmos_holo() -> void:
 	career.reset_career(false)
 
 	_assert_true(
-		set_ids.size() == 3 and eab_cards.size() == 14 and ori_cards.size() == 6
+		set_ids.size() == 3 and eab_cards.size() == 14 and ori_cards.size() == 12
 		and cosmos_mode == 5
 		and eab_pack.size() == 5 and eab_pack[4].set_id == "set_02_abyss"
 		and ori_pack.size() == 5 and ori_pack[4].set_id == "set_vintage_1999"

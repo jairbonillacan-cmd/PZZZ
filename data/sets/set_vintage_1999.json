@@ -5,7 +5,7 @@
   "release_year": 1999,
   "release_order": 0,
   "out_of_print": true,
-  "total_base_cards": 6,
+  "total_base_cards": 10,
   "pack_config": {
     "cards_per_pack": 5,
     "pack_msrp_usd": 38.00,
@@ -20,7 +20,7 @@
   "cards": [
     {
       "id": "ori_001",
-      "collector_number": "001/006",
+      "collector_number": "001/010",
       "name": "Pyrokit (1999)",
       "title": "Chispa Primordial 1.ª Ed.",
       "element": "fire",
@@ -51,7 +51,7 @@
     },
     {
       "id": "ori_002",
-      "collector_number": "002/006",
+      "collector_number": "005/010",
       "name": "Aquafin (1999)",
       "title": "Aleta Antigua 1.ª Ed.",
       "element": "water",
@@ -82,7 +82,7 @@
     },
     {
       "id": "ori_003",
-      "collector_number": "003/006",
+      "collector_number": "008/010",
       "name": "Voltrix Holo (1999)",
       "title": "Relámpago 1.ª Ed.",
       "element": "electric",
@@ -113,7 +113,7 @@
     },
     {
       "id": "ori_004",
-      "collector_number": "004/006",
+      "collector_number": "010/010",
       "name": "Drakovyr Clásico (1999)",
       "title": "Dragón Ancestral 1.ª Ed.",
       "element": "dragon",
@@ -143,7 +143,7 @@
     },
     {
       "id": "ori_005",
-      "collector_number": "005/006",
+      "collector_number": "011/010",
       "name": "Solarix Prototipo (1999)",
       "title": "Estrella Perdida 1.ª Ed.",
       "element": "psychic",
@@ -173,7 +173,7 @@
     },
     {
       "id": "ori_006",
-      "collector_number": "006/006",
+      "collector_number": "012/010",
       "name": "Aetherion Alfa 1999",
       "title": "El Mito de Primera Edición",
       "element": "dragon",
@@ -200,6 +200,192 @@
       "market_prices_usd": {
         "gold_etched": 225.00,
         "cosmos_holo": 190.00
+      }
+    },
+    {
+      "id": "ori_007",
+      "collector_number": "002/010",
+      "name": "Sylvaling (1999)",
+      "title": "Brote Primigenio 1.ª Ed.",
+      "element": "grass",
+      "stage": "Basic",
+      "hp": 50,
+      "rarity": "common",
+      "art_layout": "standard_frame",
+      "palette_primary": "#15803D",
+      "palette_secondary": "#BBF7D0",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Látigo de Brote",
+          "energy_cost": ["grass"],
+          "damage": 10,
+          "effect_tag": "none",
+          "description": "Un latigazo con la hoja más tierna."
+        }
+      ],
+      "weakness": "fire",
+      "retreat_cost": 1,
+      "illustrator": "M. Aoki (1999)",
+      "flavor_text": "El primer arte de Sylvaling tenía una hoja de más; la imprenta la corrigió en 2026.",
+      "market_prices_usd": {
+        "standard": 1.00,
+        "reverse_holo": 2.40
+      }
+    },
+    {
+      "id": "ori_008",
+      "collector_number": "003/010",
+      "name": "Burbulín (1999)",
+      "title": "Burbuja Fundadora 1.ª Ed.",
+      "element": "water",
+      "stage": "Basic",
+      "hp": 50,
+      "rarity": "common",
+      "art_layout": "standard_frame",
+      "palette_primary": "#0369A1",
+      "palette_secondary": "#7DD3FC",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Burbuja",
+          "energy_cost": ["water"],
+          "damage": 10,
+          "effect_tag": "none",
+          "description": "Una sola burbuja, perfectamente redonda."
+        }
+      ],
+      "weakness": "electric",
+      "retreat_cost": 1,
+      "illustrator": "S. Takahashi (1999)",
+      "flavor_text": "Las copias de 1999 se reconocen por el brillo amarillento del cartón.",
+      "market_prices_usd": {
+        "standard": 0.95,
+        "reverse_holo": 2.30
+      }
+    },
+    {
+      "id": "ori_009",
+      "collector_number": "004/010",
+      "name": "Brasito (1999)",
+      "title": "Brasa Original 1.ª Ed.",
+      "element": "fire",
+      "stage": "Basic",
+      "hp": 40,
+      "rarity": "common",
+      "art_layout": "standard_frame",
+      "palette_primary": "#9A3412",
+      "palette_secondary": "#FDBA74",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Brasa",
+          "energy_cost": ["fire"],
+          "damage": 10,
+          "effect_tag": "burn_chance_10",
+          "description": "Deja una marca de hollín en la carta rival."
+        }
+      ],
+      "weakness": "water",
+      "retreat_cost": 1,
+      "illustrator": "R. Ishiguro (1999)",
+      "flavor_text": "En los patios de 1999 se cambiaba por tres comunes cualquiera.",
+      "market_prices_usd": {
+        "standard": 1.05,
+        "reverse_holo": 2.50
+      }
+    },
+    {
+      "id": "ori_010",
+      "collector_number": "006/010",
+      "name": "Nebulynx (1999)",
+      "title": "Mirada Antigua 1.ª Ed.",
+      "element": "psychic",
+      "stage": "Stage 1",
+      "hp": 80,
+      "rarity": "uncommon",
+      "art_layout": "standard_frame",
+      "palette_primary": "#6D28D9",
+      "palette_secondary": "#E9D5FF",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Mirada Fija",
+          "energy_cost": ["psychic", "colorless"],
+          "damage": 30,
+          "effect_tag": "confuse_chance_10",
+          "description": "Clava sus ojos en el rival hasta que pierde el turno."
+        }
+      ],
+      "weakness": "metal",
+      "retreat_cost": 1,
+      "illustrator": "Y. Himeno (1999)",
+      "flavor_text": "Su versión de 1999 tiene las pupilas impresas fuera de registro en casi todas las copias.",
+      "market_prices_usd": {
+        "standard": 1.80,
+        "reverse_holo": 4.10
+      }
+    },
+    {
+      "id": "ori_011",
+      "collector_number": "007/010",
+      "name": "Ferroguard (1999)",
+      "title": "Bastión de Hierro 1.ª Ed.",
+      "element": "metal",
+      "stage": "Stage 1",
+      "hp": 100,
+      "rarity": "uncommon",
+      "art_layout": "standard_frame",
+      "palette_primary": "#374151",
+      "palette_secondary": "#D1D5DB",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Muro Férreo",
+          "energy_cost": ["metal", "colorless"],
+          "damage": 20,
+          "effect_tag": "reduce_damage_20",
+          "description": "Levanta un escudo y aguanta el siguiente golpe."
+        }
+      ],
+      "weakness": "fire",
+      "retreat_cost": 3,
+      "illustrator": "T. Shibata (1999)",
+      "flavor_text": "Los coleccionistas veteranos la usaban de separador en sus carpetas.",
+      "market_prices_usd": {
+        "standard": 1.60,
+        "reverse_holo": 3.80
+      }
+    },
+    {
+      "id": "ori_012",
+      "collector_number": "009/010",
+      "name": "Fulgorax Holo (1999)",
+      "title": "Tormenta Fundadora 1.ª Ed.",
+      "element": "electric",
+      "stage": "Stage 2",
+      "hp": 130,
+      "rarity": "holo_rare",
+      "art_layout": "holo_frame",
+      "palette_primary": "#A16207",
+      "palette_secondary": "#FDE68A",
+      "supported_finishes": ["cosmos_holo", "holo_foil"],
+      "attacks": [
+        {
+          "name": "Cadena Eléctrica",
+          "energy_cost": ["electric", "electric", "colorless"],
+          "damage": 100,
+          "effect_tag": "none",
+          "description": "El rayo original, antes de que lo encadenaran."
+        }
+      ],
+      "weakness": "metal",
+      "retreat_cost": 2,
+      "illustrator": "S. Takahashi (1999)",
+      "flavor_text": "Su holo de 1999 tiene un patrón de rayos que no se volvió a imprimir.",
+      "market_prices_usd": {
+        "cosmos_holo": 13.00,
+        "holo_foil": 9.50
       }
     }
   ]
