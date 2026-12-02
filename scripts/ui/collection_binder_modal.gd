@@ -10,6 +10,8 @@ signal stow_all_mat_requested()
 signal send_to_grading_requested(card_uid: String)
 signal open_in_market_requested(card_uid: String)
 signal slab_cracked(card_uid: String, message: String)
+signal bulk_action_feedback(message: String, is_positive: bool)
+signal playmat_cards_mutated()
 
 const PAGE_SIZE: int = 9
 
@@ -54,7 +56,10 @@ var _btn_favorite: Button = null
 var _btn_send_grade: Button = null
 var _btn_open_market: Button = null
 var _btn_crack_slab: Button = null
+var _btn_quick_sell: Button = null
 var _btn_stow_all: Button = null
+var _btn_sell_dupes: Button = null
+var _btn_auto_sleeve: Button = null
 
 
 func _ready() -> void:
@@ -115,6 +120,17 @@ func refresh_view() -> void:
 		var mat_c: int = int(stats.get("playmat_count", 0))
 		_btn_stow_all.disabled = mat_c <= 0
 		_btn_stow_all.text = "Guardar Tapete en Álbum (%d)" % mat_c
+
+	if _btn_sell_dupes != null:
+		var prev_d: Dictionary = career.preview_duplicate_bulk(8.0)
+		var d_cnt: int = int(prev_d.get("count", 0))
+		var d_pay: float = float(prev_d.get("payout_usd", 0.0))
+		_btn_sell_dupes.disabled = d_cnt <= 0
+		_btn_sell_dupes.text = "Vender Repes <$8 (+$%.2f • %d)" % [d_pay, d_cnt] if d_cnt > 0 else "Sin Repes (<$8)"
+
+	if _btn_auto_sleeve != null:
+		_btn_auto_sleeve.text = "Enfundar Hits ≥$4 (Slv: %d)" % career.profile.penny_sleeves
+		_btn_auto_sleeve.disabled = (not career.profile.sandbox_free_mode) and (career.profile.penny_sleeves <= 0)
 
 	_refresh_tab_highlights()
 
@@ -244,6 +260,7 @@ func _build_ui() -> void:
 	var tabs: Array[Dictionary] = [
 		{"id": "all", "label": "Todo"},
 		{"id": "binder", "label": "Álbum (Raw)"},
+		{"id": "dupes", "label": "Repetidas"},
 		{"id": "slab_vault", "label": "Bóveda Slabs"},
 		{"id": "active_desk", "label": "En Mesa / Repisa"},
 		{"id": "favorites", "label": "★ Favoritas"},
@@ -472,18 +489,33 @@ func _build_ui() -> void:
 	_btn_crack_slab.pressed.connect(_on_crack_slab_pressed)
 	insp_vbox.add_child(_btn_crack_slab)
 
+	_btn_quick_sell = Button.new()
+	_btn_quick_sell.text = "Venta Directa Mayorista"
+	_btn_quick_sell.pressed.connect(_on_quick_sell_selected_pressed)
+	insp_vbox.add_child(_btn_quick_sell)
+
 	# 4. Pie de página
 	var sep_bot: HSeparator = HSeparator.new()
 	root_vbox.add_child(sep_bot)
 
 	var footer_hbox: HBoxContainer = HBoxContainer.new()
-	footer_hbox.add_theme_constant_override("separation", 12)
+	footer_hbox.add_theme_constant_override("separation", 10)
 	root_vbox.add_child(footer_hbox)
 
 	_btn_stow_all = Button.new()
 	_btn_stow_all.text = "Guardar Tapete en Álbum"
 	_btn_stow_all.pressed.connect(func() -> void: stow_all_mat_requested.emit())
 	footer_hbox.add_child(_btn_stow_all)
+
+	_btn_sell_dupes = Button.new()
+	_btn_sell_dupes.text = "Vender Repes <$8"
+	_btn_sell_dupes.pressed.connect(_on_sell_dupes_pressed)
+	footer_hbox.add_child(_btn_sell_dupes)
+
+	_btn_auto_sleeve = Button.new()
+	_btn_auto_sleeve.text = "Enfundar Hits ≥$4"
+	_btn_auto_sleeve.pressed.connect(_on_auto_sleeve_pressed)
+	footer_hbox.add_child(_btn_auto_sleeve)
 
 	var foot_spacer: Control = Control.new()
 	foot_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -591,6 +623,7 @@ func _render_binder_page(career: CareerManager, total_pages: int) -> void:
 	if _btn_next_page != null:
 		_btn_next_page.disabled = (_current_page >= total_pages - 1)
 
+	var copy_counts: Dictionary = career.get_variant_copy_counts()
 	for i: int in range(PAGE_SIZE):
 		var slot: Dictionary = _pocket_slots[i]
 		var panel: PanelContainer = slot["panel"] as PanelContainer
@@ -604,6 +637,7 @@ func _render_binder_page(career: CareerManager, total_pages: int) -> void:
 		var card: CardInstance = entry.card
 		var card_def: CardDefinition = card_db.call("get_card_def", card.definition_id) as CardDefinition if card_db != null else null
 		var est_val: float = career.estimate_entry_value(entry)
+		var v_copies: int = maxi(1, int(copy_counts.get("%s|%s" % [card.definition_id, card.finish], 1)))
 
 		panel.visible = true
 		slot["uid"] = entry.get_uid()
@@ -614,7 +648,8 @@ func _render_binder_page(career: CareerManager, total_pages: int) -> void:
 		st.bg_color = Color("#1E3A5F") if is_sel else Color("#1E293B")
 
 		var star_prefix: String = "★ " if entry.is_favorite else ""
-		(slot["name"] as Label).text = "%s%s" % [star_prefix, card_def.name if card_def != null else card.definition_id]
+		var dupe_suffix: String = "  [x%d]" % v_copies if v_copies >= 2 else ""
+		(slot["name"] as Label).text = "%s%s%s" % [star_prefix, card_def.name if card_def != null else card.definition_id, dupe_suffix]
 		var col_num: String = card_def.collector_number if card_def != null else ""
 		(slot["meta"] as Label).text = "#%s • %s" % [col_num, card.finish.to_upper().replace("_", " ")]
 
@@ -661,6 +696,9 @@ func _render_inspector(career: CareerManager) -> void:
 			_btn_open_market.disabled = true
 		if _btn_crack_slab != null:
 			_btn_crack_slab.visible = false
+		if _btn_quick_sell != null:
+			_btn_quick_sell.disabled = true
+			_btn_quick_sell.text = "Venta Directa Mayorista"
 		return
 
 	var card: CardInstance = entry.card
@@ -696,9 +734,11 @@ func _render_inspector(career: CareerManager) -> void:
 		lines += "\nValor Estimado Slab: $%.2f" % est_val
 	else:
 		var base_raw: float = card_def.get_base_price(card.finish) if card_def != null else est_val
-		lines += "\nProtección: %s\nValor Mercado Raw: $%.2f\n\nSácala al tapete para inspeccionar centrado, esquinas y superficie bajo la lámpara antes de gradear." % [
+		var base_note: String = "  (Base NM: $%.2f)" % base_raw if absf(est_val - base_raw) >= 0.05 else ""
+		lines += "\nProtección: %s\nValor Mercado Raw: $%.2f%s\n\nSácala al tapete para inspeccionar centrado, esquinas y superficie bajo la lámpara antes de gradear." % [
 			card.protection.to_upper(),
-			base_raw,
+			est_val,
+			base_note,
 		]
 
 	_detail_body.text = lines
@@ -719,6 +759,16 @@ func _render_inspector(career: CareerManager) -> void:
 		_btn_crack_slab.disabled = not can_crack
 		var has_tool: bool = career.profile != null and career.profile.has_upgrade("slab_cracker_pro")
 		_btn_crack_slab.text = "Romper Slab (0% daño ✓)" if has_tool else "Romper Slab (25% riesgo)"
+	if _btn_quick_sell != null:
+		var can_qs: bool = (
+			entry.location != InventoryEntry.LOC_IN_GRADING
+			and entry.location != InventoryEntry.LOC_LISTED_FOR_SALE
+			and est_val > 0.0
+		)
+		var q_rate: float = 0.87 if (career.profile != null and career.profile.has_upgrade("wall_display_case")) else 0.82
+		var q_pay: float = snappedf(maxf(0.25, est_val * q_rate), 0.01)
+		_btn_quick_sell.disabled = not can_qs
+		_btn_quick_sell.text = "Venta Directa (+$%.2f)" % q_pay if can_qs else "No vendible directo"
 
 
 func _rebuild_set_dex_grid(career: CareerManager) -> void:
@@ -901,4 +951,37 @@ func _on_crack_slab_pressed() -> void:
 			if audio != null and audio.has_method("play_slab_crack"):
 				audio.call("play_slab_crack")
 		slab_cracked.emit(_selected_uid, str(res.get("reason", "Slab abierto.")))
+	refresh_view()
+
+
+func _on_sell_dupes_pressed() -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	var res: Dictionary = career.sell_duplicate_bulk(8.0)
+	bulk_action_feedback.emit(str(res.get("reason", "")), bool(res.get("ok", false)))
+	refresh_view()
+
+
+func _on_auto_sleeve_pressed() -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	var res: Dictionary = career.auto_sleeve_hits(4.0, false)
+	if bool(res.get("ok", false)):
+		playmat_cards_mutated.emit()
+	bulk_action_feedback.emit(str(res.get("reason", "")), bool(res.get("ok", false)))
+	refresh_view()
+
+
+func _on_quick_sell_selected_pressed() -> void:
+	if _selected_uid.is_empty():
+		return
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	var res: Dictionary = career.quick_sell_card_direct(_selected_uid)
+	if bool(res.get("ok", false)):
+		_selected_uid = ""
+	bulk_action_feedback.emit(str(res.get("reason", "")), bool(res.get("ok", false)))
 	refresh_view()

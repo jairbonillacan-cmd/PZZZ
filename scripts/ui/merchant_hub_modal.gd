@@ -27,6 +27,8 @@ var _sell_pane: HBoxContainer = null
 var _owned_sell_vbox: VBoxContainer = null
 var _offers_vbox: VBoxContainer = null
 var _btn_accept_all_offers: Button = null
+var _btn_bulk_dupes_8: Button = null
+var _btn_bulk_dupes_25: Button = null
 
 var _hunt_pane: ScrollContainer = null
 var _hunt_grid: GridContainer = null
@@ -301,6 +303,22 @@ func _build_ui() -> void:
 	l_title.add_theme_font_size_override("font_size", 15)
 	l_title.add_theme_color_override("font_color", Color("#FDE047"))
 	left_sell.add_child(l_title)
+
+	var bulk_row: HBoxContainer = HBoxContainer.new()
+	bulk_row.add_theme_constant_override("separation", 6)
+	left_sell.add_child(bulk_row)
+
+	_btn_bulk_dupes_8 = Button.new()
+	_btn_bulk_dupes_8.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_bulk_dupes_8.text = "Liquidar Repes <$8"
+	_btn_bulk_dupes_8.pressed.connect(_on_bulk_sell_dupes_pressed.bind(8.0))
+	bulk_row.add_child(_btn_bulk_dupes_8)
+
+	_btn_bulk_dupes_25 = Button.new()
+	_btn_bulk_dupes_25.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_bulk_dupes_25.text = "Liquidar Repes <$25"
+	_btn_bulk_dupes_25.pressed.connect(_on_bulk_sell_dupes_pressed.bind(25.0))
+	bulk_row.add_child(_btn_bulk_dupes_25)
 
 	var sc_own: ScrollContainer = ScrollContainer.new()
 	sc_own.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -590,6 +608,19 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 	_clear_children(_owned_sell_vbox)
 	_clear_children(_offers_vbox)
 
+	if _btn_bulk_dupes_8 != null:
+		var p8: Dictionary = career.preview_duplicate_bulk(8.0)
+		var c8: int = int(p8.get("count", 0))
+		var pay8: float = float(p8.get("payout_usd", 0.0))
+		_btn_bulk_dupes_8.disabled = c8 <= 0
+		_btn_bulk_dupes_8.text = "Repes <$8 (+$%.2f • %d)" % [pay8, c8] if c8 > 0 else "Sin Repes <$8"
+	if _btn_bulk_dupes_25 != null:
+		var p25: Dictionary = career.preview_duplicate_bulk(25.0)
+		var c25: int = int(p25.get("count", 0))
+		var pay25: float = float(p25.get("payout_usd", 0.0))
+		_btn_bulk_dupes_25.disabled = c25 <= 0
+		_btn_bulk_dupes_25.text = "Repes <$25 (+$%.2f • %d)" % [pay25, c25] if c25 > 0 else "Sin Repes <$25"
+
 	var card_db: Node = get_node_or_null("/root/CardDatabase")
 	var entries: Array[InventoryEntry] = career.query_collection({"tab": "all", "sort_by": "value_desc"})
 
@@ -831,6 +862,15 @@ func _rebuild_raw_hunt(career: CareerManager) -> void:
 		btn_buy.disabled = not can_buy
 		btn_buy.pressed.connect(_on_buy_prospect_pressed.bind(pid))
 		btn_row.add_child(btn_buy)
+
+
+func _on_bulk_sell_dupes_pressed(max_unit_val: float) -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	var res: Dictionary = career.sell_duplicate_bulk(max_unit_val)
+	_set_feedback(str(res.get("reason", "")), Color("#4ADE80") if bool(res.get("ok", false)) else Color("#F87171"))
+	refresh_view()
 
 
 func _on_shop_buy_pressed(item_id: String) -> void:

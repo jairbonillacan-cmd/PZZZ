@@ -206,6 +206,9 @@ func handle_inspection_input(event: InputEvent) -> bool:
 	if event.is_action_pressed("toggle_binder"):
 		_card_inspection.stow_inspected_card_to_collection()
 		return true
+	if event.is_action_pressed("quick_list_card"):
+		_card_inspection.quick_list_inspected_card()
+		return true
 	if event is InputEventMouseButton or event is InputEventMouseMotion:
 		_card_inspection.handle_inspection_input(event)
 		return true
@@ -215,6 +218,9 @@ func handle_inspection_input(event: InputEvent) -> bool:
 func handle_pack_input(event: InputEvent, camera: Camera3D) -> bool:
 	if not is_pack_active():
 		return false
+	if event.is_action_pressed("fast_rip"):
+		_pack_opening.reveal_all_remaining_fast()
+		return true
 	if event.is_action_pressed("open_pack") or event.is_action_pressed("interact"):
 		if _pack_opening.current_state == PackOpeningController.State.PACK_READY or _pack_opening.current_state == PackOpeningController.State.TEARING:
 			_pack_opening.complete_pack_tear()
@@ -246,10 +252,13 @@ func update_hover(camera: Camera3D, screen_pos: Vector2, exclude_rid: RID) -> vo
 	var card: Card3D = collider
 	var on_shelf: bool = (_trophy_shelf != null and _trophy_shelf.has_card(card))
 	if on_shelf:
-		clear_hovered_card()
+		if _hovered_card != null and is_instance_valid(_hovered_card):
+			_hovered_card.clear_hover_tilt()
+		_hovered_card = null
 		var events_s: Node = get_node_or_null("/root/GameEvents")
 		if events_s != null:
 			events_s.emit_signal("card_summary_changed", "[Repisa] %s — Clic para inspeccionar" % card.get_summary_text())
+			_emit_hover_telemetry(card, true)
 		return
 
 	if _hovered_card != null and _hovered_card != card and is_instance_valid(_hovered_card):
@@ -263,6 +272,7 @@ func update_hover(camera: Camera3D, screen_pos: Vector2, exclude_rid: RID) -> vo
 		var events: Node = get_node_or_null("/root/GameEvents")
 		if events != null:
 			events.emit_signal("card_summary_changed", card.get_summary_text())
+		_emit_hover_telemetry(card, false)
 
 	var hit_pos_var: Variant = hit.get("position", card.global_position)
 	var hit_pos: Vector3 = hit_pos_var if hit_pos_var is Vector3 else card.global_position
@@ -277,6 +287,66 @@ func clear_hovered_card() -> void:
 	if _hovered_card != null and is_instance_valid(_hovered_card):
 		_hovered_card.clear_hover_tilt()
 	_hovered_card = null
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and events.has_signal("card_hover_telemetry_changed"):
+		events.emit_signal("card_hover_telemetry_changed", false, {})
+
+
+func _emit_hover_telemetry(card: Card3D, on_shelf: bool) -> void:
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events == null or not events.has_signal("card_hover_telemetry_changed"):
+		return
+	if card == null or card.card_inst == null or card.card_def == null:
+		events.emit_signal("card_hover_telemetry_changed", false, {})
+		return
+	var inst: CardInstance = card.card_inst
+	var cdef: CardDefinition = card.card_def
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	var co_code: String = inst.grading_company.to_upper() if (inst.is_graded and not inst.grading_company.is_empty()) else "PCA"
+	var co_cfg: Dictionary = card_db.call("get_grading_config", co_code) if card_db != null else {}
+	var mkt_val: float = GradingService.estimate_value_usd(inst, cdef, co_cfg)
+	var proj_10: float = snappedf(cdef.get_base_price(inst.finish) * 5.0, 0.01)
+	var set_code: String = str(card_db.call("get_set_code", inst.set_id)) if (card_db != null and card_db.has_method("get_set_code")) else "GPR"
+	var is_hot: bool = false
+	var hot_pct: int = 0
+	var is_fav: bool = false
+	var copy_cnt: int = 1
+	if career != null:
+		var trend: Dictionary = career.get_daily_market_trend()
+		if cdef.element == str(trend.get("hot_element", "")):
+			is_hot = true
+			var mult: float = float(trend.get("hot_bonus_mult", 1.12))
+			hot_pct = roundi((mult - 1.0) * 100.0)
+			mkt_val = snappedf(mkt_val * mult, 0.01)
+		var entry: InventoryEntry = career.inventory.get_entry(inst.instance_uid)
+		if entry != null:
+			is_fav = entry.is_favorite
+		var counts: Dictionary = career.get_variant_copy_counts()
+		copy_cnt = maxi(1, int(counts.get("%s|%s" % [inst.definition_id, inst.finish], 1)))
+
+	var grade_badge: String = "%s %s" % [inst.grading_company, inst.grade_label] if inst.is_graded else inst.protection.to_upper()
+	var has_dust: bool = inst.condition != null and inst.condition.surface_dust >= 0.01
+	events.emit_signal("card_hover_telemetry_changed", true, {
+		"uid": inst.instance_uid,
+		"world_pos": card.global_position,
+		"name": cdef.name,
+		"collector_number": cdef.collector_number,
+		"set_code": set_code,
+		"rarity": cdef.rarity,
+		"finish": inst.finish,
+		"protection": inst.protection,
+		"is_graded": inst.is_graded,
+		"grade_badge": grade_badge,
+		"market_value_usd": mkt_val,
+		"projected_pca10_usd": proj_10,
+		"is_hot_trend": is_hot,
+		"hot_bonus_pct": hot_pct,
+		"has_dust": has_dust,
+		"is_favorite": is_fav,
+		"copy_count": copy_cnt,
+		"on_shelf": on_shelf,
+	})
 
 
 func handle_left_click(

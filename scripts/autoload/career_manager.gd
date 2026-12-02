@@ -266,18 +266,35 @@ func purchase_shop_item(item_id: String) -> Dictionary:
 	return res
 
 
-func register_opened_pack(cards: Array[CardInstance]) -> void:
+func register_opened_pack(cards: Array[CardInstance]) -> Array[bool]:
 	profile.packs_opened_total += 1
+	var new_flags: Array[bool] = []
 	for i: int in range(cards.size()):
 		var inst: CardInstance = cards[i]
 		if inst == null:
+			new_flags.append(false)
 			continue
 		inventory.register_new_card(inst, InventoryEntry.LOC_PLAYMAT, i, profile.current_day)
-		profile.record_card_discovered(inst.definition_id, inst.finish)
+		var is_new: bool = profile.record_card_discovered(inst.definition_id, inst.finish)
+		new_flags.append(is_new)
 	if auto_persist_enabled:
 		_has_restorable_session = true
 	_emit_career_changed()
 	_auto_save_if_enabled()
+	return new_flags
+
+
+func get_pack_unit_cost_usd(set_id: String) -> float:
+	var econ_cfg: Dictionary = _get_economy_config()
+	var items: Array[Dictionary] = EconomyService.get_shop_catalog(econ_cfg)
+	for it: Dictionary in items:
+		if str(it.get("kind", "")) == "packs" and str(it.get("set_id", "")) == set_id and int(it.get("amount", 0)) == 1:
+			return float(it.get("price_usd", 4.50))
+	if set_id == "set_vintage_1999":
+		return 35.0
+	if set_id == "set_02_abyss":
+		return 6.0
+	return 4.50
 
 
 func place_card_on_playmat(card: CardInstance, slot_idx: int) -> void:
@@ -961,6 +978,159 @@ func get_claimable_milestones_count() -> int:
 		if bool(m.get("can_claim", false)):
 			cnt += 1
 	return cnt
+
+
+func get_next_pinned_milestone() -> Dictionary:
+	var all_m: Array[Dictionary] = get_milestones_status()
+	for m: Dictionary in all_m:
+		if bool(m.get("can_claim", false)):
+			return m
+	var best: Dictionary = {}
+	var best_ratio: float = -1.0
+	for m: Dictionary in all_m:
+		if bool(m.get("is_claimed", false)):
+			continue
+		var r: float = float(m.get("progress_ratio", 0.0))
+		if r > best_ratio:
+			best_ratio = r
+			best = m
+	return best
+
+
+func get_variant_copy_counts() -> Dictionary:
+	if inventory == null:
+		return {}
+	return inventory.get_variant_copy_counts()
+
+
+func preview_duplicate_bulk(max_unit_value_usd: float = 8.0, only_uids: Array[String] = []) -> Dictionary:
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db == null or inventory == null or profile == null:
+		return {"count": 0, "sellable_uids": [], "raw_total_usd": 0.0, "payout_usd": 0.0, "payout_rate": 0.82}
+	var defs_map: Dictionary = card_db.call("get_cards_by_id_map")
+	var companies: Dictionary = card_db.call("get_all_grading_companies")
+	var rate: float = 0.87 if profile.has_upgrade("wall_display_case") else 0.82
+	return inventory.preview_duplicate_bulk_sale(defs_map, companies, max_unit_value_usd, rate, only_uids, "PCA")
+
+
+func sell_duplicate_bulk(max_unit_value_usd: float = 8.0, only_uids: Array[String] = []) -> Dictionary:
+	var prev: Dictionary = preview_duplicate_bulk(max_unit_value_usd, only_uids)
+	var raw_uids: Variant = prev.get("sellable_uids", [])
+	var uids: Array[String] = []
+	if raw_uids is Array:
+		for u_v: Variant in (raw_uids as Array):
+			uids.append(str(u_v))
+	if uids.is_empty():
+		return {
+			"ok": false,
+			"count": 0,
+			"payout_usd": 0.0,
+			"sold_uids": [],
+			"reason": "Sin copias repetidas elegibles (se conserva siempre 1 copia para tu Set Dex).",
+		}
+
+	var payout: float = float(prev.get("payout_usd", 0.0))
+	for uid: String in uids:
+		inventory.remove_card(uid)
+		_emit_card_removed_from_world(uid)
+
+	profile.add_cash(payout, "bulk_dupes_sale", "Liquidación Bulk (%d repes)" % uids.size())
+	profile.cards_sold_total += uids.size()
+	if DisplayServer.get_name() != "headless":
+		var audio: Node = get_node_or_null("/root/DeskAudio")
+		if audio != null and audio.has_method("play_cash_register"):
+			audio.call("play_cash_register")
+	_emit_career_changed()
+	_auto_save_if_enabled()
+	return {
+		"ok": true,
+		"count": uids.size(),
+		"payout_usd": payout,
+		"sold_uids": uids,
+		"reason": "¡Vendidas %d repetidas en lote por +$%.2f!" % [uids.size(), payout],
+	}
+
+
+func quick_sell_card_direct(uid: String) -> Dictionary:
+	if inventory == null or profile == null or uid.is_empty():
+		return {"ok": false, "payout_usd": 0.0, "reason": "Carta inválida."}
+	var entry: InventoryEntry = inventory.get_entry(uid)
+	if entry == null or entry.card == null:
+		return {"ok": false, "payout_usd": 0.0, "reason": "Carta no encontrada en tu colección."}
+	if entry.location == InventoryEntry.LOC_IN_GRADING:
+		return {"ok": false, "payout_usd": 0.0, "reason": "No puedes vender una carta en tránsito de gradeo."}
+	if entry.location == InventoryEntry.LOC_LISTED_FOR_SALE:
+		return {"ok": false, "payout_usd": 0.0, "reason": "Retira la publicación del mercado primero."}
+	if entry.card.condition != null and not entry.card.condition.is_authentic():
+		return {"ok": false, "payout_usd": 0.0, "reason": "Mayorista rechazó la carta tras revisión UV (no auténtica)."}
+
+	var val_usd: float = estimate_entry_value(entry)
+	if val_usd <= 0.0:
+		return {"ok": false, "payout_usd": 0.0, "reason": "Carta sin valor comercial directo."}
+
+	var rate: float = 0.87 if profile.has_upgrade("wall_display_case") else 0.82
+	var payout: float = snappedf(maxf(0.25, val_usd * rate), 0.01)
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var cdef: CardDefinition = card_db.call("get_card_def", entry.card.definition_id) as CardDefinition if card_db != null else null
+	var cname: String = cdef.name if cdef != null else entry.card.definition_id
+
+	inventory.remove_card(uid)
+	_emit_card_removed_from_world(uid)
+	profile.add_cash(payout, "quick_bulk_sale", "Venta Directa: %s" % cname)
+	profile.cards_sold_total += 1
+	if DisplayServer.get_name() != "headless":
+		var audio: Node = get_node_or_null("/root/DeskAudio")
+		if audio != null and audio.has_method("play_cash_register"):
+			audio.call("play_cash_register")
+	_emit_career_changed()
+	_auto_save_if_enabled()
+	return {
+		"ok": true,
+		"uid": uid,
+		"payout_usd": payout,
+		"reason": "Venta directa de %s por +$%.2f (%d%% mayorista)." % [cname, payout, roundi(rate * 100.0)],
+	}
+
+
+func auto_sleeve_hits(min_value_usd: float = 4.0, only_playmat: bool = false) -> Dictionary:
+	if inventory == null or profile == null:
+		return {"ok": false, "count": 0, "sleeved_uids": [], "reason": "Estado inválido."}
+	var entries: Array[InventoryEntry] = (
+		inventory.get_entries_in_location(InventoryEntry.LOC_PLAYMAT)
+		if only_playmat else
+		inventory.get_all_entries()
+	)
+	var sleeved_uids: Array[String] = []
+	var out_of_stock: bool = false
+	for e: InventoryEntry in entries:
+		if e == null or e.card == null:
+			continue
+		if not only_playmat and e.location != InventoryEntry.LOC_PLAYMAT and e.location != InventoryEntry.LOC_BINDER:
+			continue
+		if e.card.is_graded or e.card.protection != "raw":
+			continue
+		var val_usd: float = estimate_entry_value(e)
+		if val_usd < min_value_usd:
+			continue
+		var res: Dictionary = EconomyService.try_apply_protection(profile, e.card, "sleeved", should_enforce_costs())
+		if bool(res.get("ok", false)):
+			sleeved_uids.append(e.get_uid())
+		else:
+			out_of_stock = true
+			break
+	if not sleeved_uids.is_empty():
+		if DisplayServer.get_name() != "headless":
+			var audio: Node = get_node_or_null("/root/DeskAudio")
+			if audio != null and audio.has_method("play_sleeve_slide"):
+				audio.call("play_sleeve_slide")
+		_emit_career_changed()
+		_auto_save_if_enabled()
+		var msg: String = "¡%d hit(s) enfundado(s) automáticamente!" % sleeved_uids.size()
+		if out_of_stock:
+			msg += " (Sin más fundas en stock)"
+		return {"ok": true, "count": sleeved_uids.size(), "sleeved_uids": sleeved_uids, "reason": msg}
+	var err_msg: String = "Sin Penny Sleeves en stock." if out_of_stock else "No hay hits Raw (>= $%.0f) sin funda." % min_value_usd
+	return {"ok": false, "count": 0, "sleeved_uids": [], "reason": err_msg}
 
 
 func claim_milestone(milestone_id: String) -> Dictionary:

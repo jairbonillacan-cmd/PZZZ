@@ -23,6 +23,8 @@ static var _shared_spark_mat: StandardMaterial3D = null
 var current_state: State = State.IDLE
 var current_reveal_index: int = 0
 var active_pack: BoosterPack3D = null
+var auto_sleeve_hits_enabled: bool = false
+var session_rip_streak: int = 0
 
 var _card_showcase: DeskCardShowcase = null
 var _stack_root: Node3D = null
@@ -31,6 +33,11 @@ var _pack_tween: Tween = null
 var _stack_tween: Tween = null
 var _pull_return_tween: Tween = null
 var _pack_counter: int = 1
+var _active_pack_set_id: String = "set_01_origins"
+var _active_pack_cost_usd: float = 4.50
+var _pack_new_dex_flags: Array[bool] = []
+var _revealed_cards_info: Array[Dictionary] = []
+var _running_pack_value_usd: float = 0.0
 
 var _is_dragging_tear: bool = false
 var _tear_drag_start_x: float = 0.0
@@ -123,8 +130,14 @@ func start_pack_opening(custom_seed: int = -1, instant: bool = false) -> void:
 
 	var pack_instances: Array[CardInstance] = PackGenerator.open_pack(set_cards, used_seed, pack_cfg)
 	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	_pack_new_dex_flags.clear()
+	_revealed_cards_info.clear()
+	_running_pack_value_usd = 0.0
+	_active_pack_set_id = active_set_id
+	_active_pack_cost_usd = career.get_pack_unit_cost_usd(active_set_id) if career != null else 4.50
+	session_rip_streak += 1
 	if career != null:
-		career.register_opened_pack(pack_instances)
+		_pack_new_dex_flags = career.register_opened_pack(pack_instances)
 	_stack_root.position = INSPECT_POS
 	_stack_root.rotation = INSPECT_EULER
 
@@ -168,7 +181,8 @@ func start_pack_opening(custom_seed: int = -1, instant: bool = false) -> void:
 		var target_tf: Transform3D = Transform3D(Basis.from_euler(INSPECT_EULER), INSPECT_POS)
 		_pack_tween = TransformAnimator.tween_local_transform(self, active_pack, target_tf, 0.28)
 
-	_emit_summary("Arrastra el mouse por la tira dorada superior para rasgar el sobre (o pulsa Espacio)")
+	_emit_pack_state_changed(true)
+	_emit_summary("Arrastra el mouse por la tira dorada superior para rasgar el sobre (o pulsa Espacio / [Q] Fast-Rip)")
 
 
 func set_tear_progress(progress: float, instant: bool = false) -> void:
@@ -237,7 +251,8 @@ func complete_pack_tear(instant: bool = false) -> void:
 		if events != null:
 			events.emit_signal("camera_shake_requested", 0.0045, 0.16)
 
-	_emit_summary("Sobre abierto (1/%d) — Arrastra hacia abajo (Slow-Roll) o haz clic para revelar" % _stack_cards.size())
+	_emit_pack_state_changed(true)
+	_emit_summary("Sobre abierto (1/%d) — Arrastra hacia abajo (Slow-Roll), clic / Espacio o [Q] Fast-Rip" % _stack_cards.size())
 
 
 func set_slow_roll_pull(pull_ratio: float) -> void:
@@ -267,8 +282,13 @@ func reveal_next_card(instant: bool = false) -> Card3D:
 	_is_dragging_pull = false
 	_target_front_rot = Vector3.ZERO
 
+	var reveal_info: Dictionary = {}
 	if is_instance_valid(card):
 		card.rotation = Vector3.ZERO
+		reveal_info = _build_card_reveal_info(card, slot_idx)
+		_revealed_cards_info.append(reveal_info)
+		_running_pack_value_usd = snappedf(_running_pack_value_usd + float(reveal_info.get("market_value_usd", 0.0)), 0.01)
+
 		if _is_big_hit(card.card_def) and not instant and DisplayServer.get_name() != "headless":
 			_spawn_spark_burst(INSPECT_POS, Color("#FBBF24"), 26)
 			var audio: Node = get_node_or_null("/root/DeskAudio")
@@ -281,12 +301,21 @@ func reveal_next_card(instant: bool = false) -> Card3D:
 		if _card_showcase != null:
 			_card_showcase.accept_revealed_card(card, slot_idx, instant)
 
+		var ev_rev: Node = get_node_or_null("/root/GameEvents")
+		if ev_rev != null and ev_rev.has_signal("pack_card_revealed"):
+			ev_rev.emit_signal("pack_card_revealed", reveal_info, _build_pack_progress_payload())
+
 	if current_reveal_index >= _stack_cards.size():
 		var hit_text: String = _describe_hit_summary(card)
+		var completed_summary: Dictionary = _build_completed_summary(not instant and DisplayServer.get_name() != "headless")
 		_stack_cards.clear()
 		current_state = State.IDLE
 		set_process(false)
-		_emit_summary("¡Sobre completado! %s | Clic en carta para voltear o [P] otro sobre" % hit_text)
+		_emit_pack_state_changed(false)
+		var ev_done: Node = get_node_or_null("/root/GameEvents")
+		if ev_done != null and ev_done.has_signal("pack_completed_summary"):
+			ev_done.emit_signal("pack_completed_summary", completed_summary)
+		_emit_summary("¡Sobre completado! %s | Valor: $%.2f | [P] otro sobre" % [hit_text, float(completed_summary.get("total_value_usd", 0.0))])
 	else:
 		if not instant and DisplayServer.get_name() != "headless":
 			var step_fwd: Vector3 = Basis.from_euler(INSPECT_EULER).z * (float(current_reveal_index) * CARD_STACK_Z_STEP)
@@ -295,12 +324,126 @@ func reveal_next_card(instant: bool = false) -> Card3D:
 			_stack_tween.set_trans(Tween.TRANS_CUBIC)
 			_stack_tween.set_ease(Tween.EASE_OUT)
 			_stack_tween.tween_property(_stack_root, "position", INSPECT_POS + step_fwd, 0.14)
-		_emit_summary("Carta %d/%d — Arrastra hacia abajo (Slow-Roll) o haz clic para revelar" % [
+		_emit_pack_state_changed(true)
+		_emit_summary("Carta %d/%d — Arrastra (Slow-Roll), clic / Espacio o [Q] Fast-Rip" % [
 			current_reveal_index + 1,
 			_stack_cards.size(),
 		])
 
 	return card
+
+
+func reveal_all_remaining_fast() -> int:
+	if current_state == State.IDLE:
+		return 0
+	var is_hl: bool = DisplayServer.get_name() == "headless"
+	if current_state == State.PACK_READY or current_state == State.TEARING:
+		complete_pack_tear(true)
+	var count: int = 0
+	var safety: int = 0
+	while current_state == State.REVEALING_STACK and safety < 16:
+		safety += 1
+		var c: Card3D = reveal_next_card(is_hl)
+		if c == null:
+			break
+		count += 1
+	return count
+
+
+func set_auto_sleeve_hits(enabled: bool) -> void:
+	auto_sleeve_hits_enabled = enabled
+	if is_active():
+		_emit_pack_state_changed(true)
+
+
+func get_pack_progress_payload() -> Dictionary:
+	return _build_pack_progress_payload()
+
+
+func _build_card_reveal_info(card: Card3D, slot_idx: int) -> Dictionary:
+	var inst: CardInstance = card.card_inst
+	var cdef: CardDefinition = card.card_def
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var val_usd: float = 0.0
+	var proj_pca10: float = 0.0
+	var copy_cnt: int = 1
+	if inst != null and cdef != null:
+		var pca_cfg: Dictionary = card_db.call("get_grading_config", "PCA") if card_db != null else {}
+		val_usd = GradingService.estimate_value_usd(inst, cdef, pca_cfg)
+		proj_pca10 = snappedf(cdef.get_base_price(inst.finish) * 5.0, 0.01)
+		if career != null:
+			var counts: Dictionary = career.get_variant_copy_counts()
+			var vkey: String = "%s|%s" % [inst.definition_id, inst.finish]
+			copy_cnt = maxi(1, int(counts.get(vkey, 1)))
+			if auto_sleeve_hits_enabled and val_usd >= 4.0 and inst.protection == "raw":
+				var slv_res: Dictionary = career.try_change_card_protection(inst, "sleeved")
+				if bool(slv_res.get("ok", false)):
+					card.set_protection_state("sleeved", DisplayServer.get_name() == "headless")
+
+	var is_new: bool = (slot_idx >= 0 and slot_idx < _pack_new_dex_flags.size() and _pack_new_dex_flags[slot_idx])
+	var is_gem: bool = false
+	if inst != null and inst.condition != null:
+		var cond: CardCondition = inst.condition
+		is_gem = (
+			cond.worst_centering_ratio() <= 0.55
+			and cond.max_single_corner_wear() <= 0.040
+			and cond.scratches.is_empty()
+			and cond.is_authentic()
+		)
+
+	return {
+		"uid": inst.instance_uid if inst != null else "",
+		"definition_id": inst.definition_id if inst != null else "",
+		"name": cdef.name if cdef != null else "Carta",
+		"collector_number": cdef.collector_number if cdef != null else "",
+		"set_id": inst.set_id if inst != null else _active_pack_set_id,
+		"rarity": cdef.rarity if cdef != null else "common",
+		"finish": inst.finish if inst != null else "standard",
+		"protection": inst.protection if inst != null else "raw",
+		"market_value_usd": snappedf(val_usd, 0.01),
+		"projected_pca10_usd": proj_pca10,
+		"is_new_dex": is_new,
+		"copy_count": copy_cnt,
+		"is_gem_candidate": is_gem,
+		"slot_index": slot_idx,
+	}
+
+
+func _build_pack_progress_payload() -> Dictionary:
+	return {
+		"state": int(current_state),
+		"set_id": _active_pack_set_id,
+		"pack_cost_usd": _active_pack_cost_usd,
+		"revealed_count": current_reveal_index,
+		"total_count": maxi(5, _stack_cards.size()),
+		"running_value_usd": _running_pack_value_usd,
+		"streak": session_rip_streak,
+		"auto_sleeve_hits": auto_sleeve_hits_enabled,
+	}
+
+
+func _build_completed_summary(is_interactive: bool) -> Dictionary:
+	var new_cnt: int = 0
+	for it: Dictionary in _revealed_cards_info:
+		if bool(it.get("is_new_dex", false)):
+			new_cnt += 1
+	return {
+		"interactive": is_interactive,
+		"set_id": _active_pack_set_id,
+		"pack_cost_usd": _active_pack_cost_usd,
+		"total_value_usd": snappedf(_running_pack_value_usd, 0.01),
+		"net_usd": snappedf(_running_pack_value_usd - _active_pack_cost_usd, 0.01),
+		"new_dex_count": new_cnt,
+		"streak": session_rip_streak,
+		"cards": _revealed_cards_info.duplicate(true),
+	}
+
+
+func _emit_pack_state_changed(active: bool) -> void:
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and events.has_signal("pack_opening_state_changed"):
+		events.emit_signal("pack_opening_state_changed", active, _build_pack_progress_payload() if active else {})
 
 
 func finish_remaining_to_mat_instant() -> void:
@@ -331,6 +474,7 @@ func finish_remaining_to_mat_instant() -> void:
 	current_reveal_index = 0
 	_current_pull_ratio = 0.0
 	current_state = State.IDLE
+	_emit_pack_state_changed(false)
 
 
 func handle_station_input(event: InputEvent, camera: Camera3D) -> bool:

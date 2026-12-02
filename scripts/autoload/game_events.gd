@@ -24,3 +24,7 @@ signal prospect_preview_state_changed(is_active: bool, prospect_id: String, aski
 signal loupe_telemetry_changed(is_active: bool, payload: Dictionary)
 signal uv_mode_changed(is_active: bool)
 signal main_menu_toggled(is_open: bool)
+signal pack_opening_state_changed(is_active: bool, payload: Dictionary)
+signal pack_card_revealed(card_payload: Dictionary, pack_progress: Dictionary)
+signal pack_completed_summary(summary: Dictionary)
+signal card_hover_telemetry_changed(is_hovering: bool, payload: Dictionary)

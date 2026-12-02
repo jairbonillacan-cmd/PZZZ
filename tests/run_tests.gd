@@ -36,6 +36,7 @@ func _initialize() -> void:
 	await _test_block5_studio_upgrades_cleaning_and_neighbor_booths()
 	await _test_block6_main_menu_three_slots_and_ci()
 	_test_pack_fresh_vs_used_profiles()
+	await _test_tcg_shop_and_rip_it_gameplay_ux()
 
 	CardMeshBuilder.clear_cached_mesh()
 	SlabMeshBuilder.clear_caches()
@@ -2893,3 +2894,186 @@ func _test_pack_fresh_vs_used_profiles() -> void:
 		"Perfil Played/Used (120 cartas): 100%% en PCA 3-8 (0 Gem/Mint), borde medio %.2f y %d rayones diagonales" % [avg_used_edge, used_diag_count],
 		"in_range=%d gem_mint=%d grades=%s" % [used_in_range, used_gem_or_mint, str(used_grades_seen.keys())]
 	)
+
+
+func _test_tcg_shop_and_rip_it_gameplay_ux() -> void:
+	var card_db: Node = root.get_node_or_null("CardDatabase")
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	var events: Node = root.get_node_or_null("GameEvents")
+	if card_db == null or career == null or events == null:
+		return
+
+	career.reset_career(false)
+	career.enforce_costs_in_headless = true
+
+	# 1. register_opened_pack retorna flags exactos de descubrimiento Set Dex (is_new_dex)
+	var cdef1: CardDefinition = card_db.call("get_card_def", "gpr_001") as CardDefinition
+	var cdef9: CardDefinition = card_db.call("get_card_def", "gpr_009") as CardDefinition
+	var first_a: CardInstance = CardInstance.create_new("ux_dex_a1", "gpr_001", "set_01_origins", "standard", CardCondition.create_from_params(7101, 0.50, 0.50, 0.0, 0.0, 0.0))
+	var first_b: CardInstance = CardInstance.create_new("ux_dex_b1", "gpr_009", "set_01_origins", "full_art_holo", CardCondition.create_from_params(7102, 0.50, 0.50, 0.0, 0.0, 0.0))
+	var flags_first: Array[bool] = career.register_opened_pack([first_a, first_b])
+	var second_a: CardInstance = CardInstance.create_new("ux_dex_a2", "gpr_001", "set_01_origins", "standard", CardCondition.create_from_params(7103, 0.56, 0.50, 0.05, 0.0, 0.0))
+	var second_b: CardInstance = CardInstance.create_new("ux_dex_b2", "gpr_009", "set_01_origins", "full_art_holo", CardCondition.create_from_params(7104, 0.54, 0.50, 0.03, 0.0, 0.0))
+	var flags_second: Array[bool] = career.register_opened_pack([second_a, second_b])
+	_assert_true(
+		flags_first.size() == 2 and flags_first[0] and flags_first[1]
+		and flags_second.size() == 2 and (not flags_second[0]) and (not flags_second[1]),
+		"register_opened_pack marca true solo en variantes recién descubiertas en Set Dex y false en repetidas",
+		"f1=%s f2=%s" % [str(flags_first), str(flags_second)]
+	)
+
+	# 2. Instanciar escena completa para validar Fast-Rip [Q], Auto-Sleeve Hits, PackSummaryOverlay, Quick-List [I] y Hover Telemetry
+	career.reset_career(false)
+	career.profile.add_packs_for_set("set_01_origins", 5)
+	career.profile.penny_sleeves = 20
+	var packed: PackedScene = load("res://scenes/room/desk_room.tscn") as PackedScene
+	var room: Node3D = packed.instantiate() as Node3D
+	root.add_child(room)
+	await process_frame
+	await physics_frame
+
+	var pack_ctrl: PackOpeningController = room.get_node_or_null("DeskStation/PackOpeningRig") as PackOpeningController
+	var showcase: DeskCardShowcase = room.get_node_or_null("DeskStation/CardShowcase") as DeskCardShowcase
+	var station: DeskStationController = room.get_node_or_null("DeskStation") as DeskStationController
+	var inspect: CardInspectionController = room.get_node_or_null("DeskStation/CardInspectionRig") as CardInspectionController
+	var hud: DeskHUD = room.get_node_or_null("DeskHUD") as DeskHUD
+
+	pack_ctrl.set_auto_sleeve_hits(true)
+	pack_ctrl.start_pack_opening(4242, false)
+	var was_active: bool = pack_ctrl.is_active()
+	var fast_count: int = pack_ctrl.reveal_all_remaining_fast()
+	var mat_after_fast: Array[Card3D] = showcase.get_spawned_cards()
+	var all_hits_sleeved: bool = true
+	for mc: Card3D in mat_after_fast:
+		if mc != null and mc.card_inst != null:
+			var me: InventoryEntry = career.inventory.get_entry(mc.card_inst.instance_uid)
+			if me != null and career.estimate_entry_value(me) >= 4.0 and mc.card_inst.protection != "sleeved":
+				all_hits_sleeved = false
+	var summary_ov: PackSummaryOverlay = hud.get_pack_summary_overlay() if hud != null else null
+	var stayed_nonblocking_hl: bool = summary_ov != null and not summary_ov.visible
+	if summary_ov != null:
+		summary_ov.open_summary({
+			"interactive": true,
+			"set_id": "set_01_origins",
+			"pack_cost_usd": 4.50,
+			"total_value_usd": 12.50,
+			"net_usd": 8.00,
+			"new_dex_count": 2,
+			"streak": 1,
+			"cards": [
+				{
+					"uid": mat_after_fast[0].card_inst.instance_uid if not mat_after_fast.is_empty() else "",
+					"definition_id": "gpr_001",
+					"name": cdef1.name if cdef1 != null else "A",
+					"collector_number": "001/010",
+					"set_id": "set_01_origins",
+					"rarity": "common",
+					"finish": "standard",
+					"protection": "raw",
+					"market_value_usd": 1.25,
+					"projected_pca10_usd": 6.25,
+					"is_new_dex": true,
+					"copy_count": 1,
+					"is_gem_candidate": true,
+				}
+			],
+		})
+	var summary_opened_ok: bool = summary_ov != null and summary_ov.visible
+	if summary_ov != null:
+		summary_ov.close_summary()
+	var summary_closed_ok: bool = summary_ov != null and not summary_ov.visible
+	_assert_true(
+		was_active and fast_count == 5 and pack_ctrl.current_state == PackOpeningController.State.IDLE
+		and pack_ctrl.session_rip_streak >= 1 and mat_after_fast.size() == 5 and all_hits_sleeved
+		and stayed_nonblocking_hl and summary_opened_ok and summary_closed_ok,
+		"Fast-Rip [Q] completa las 5 cartas a IDLE con Auto-Sleeve en hits >=$4, racha activa y PackSummaryOverlay funcional sin bloquear headless",
+		"fast=%d mat=%d hits_slv=%s hl=%s open=%s" % [fast_count, mat_after_fast.size(), str(all_hits_sleeved), str(stayed_nonblocking_hl), str(summary_opened_ok)]
+	)
+
+	# 3. Bulk-Sell Repetidas preserva SIEMPRE la mejor copia para Set Dex, omite favoritas/slabs y elimina fantasmas del tapete
+	career.reset_career(false)
+	showcase.clear_cards()
+	var keep_best: CardInstance = CardInstance.create_new("ux_dup_best", "gpr_001", "set_01_origins", "standard", CardCondition.create_from_params(7201, 0.50, 0.50, 0.0, 0.0, 0.0))
+	var sell_dupe: CardInstance = CardInstance.create_new("ux_dup_sell", "gpr_001", "set_01_origins", "standard", CardCondition.create_from_params(7202, 0.62, 0.50, 0.14, 0.05, 0.04))
+	var fav_dupe: CardInstance = CardInstance.create_new("ux_dup_fav", "gpr_002", "set_01_origins", "standard", CardCondition.create_from_params(7203, 0.61, 0.50, 0.12, 0.05, 0.03))
+	var slab_dupe: CardInstance = CardInstance.create_new("ux_dup_slab", "gpr_002", "set_01_origins", "standard", CardCondition.create_from_params(7204, 0.55, 0.50, 0.04, 0.0, 0.0))
+	slab_dupe.is_graded = true
+	slab_dupe.protection = "slabbed"
+	slab_dupe.grading_company = "PCA"
+	slab_dupe.psa_grade = 9
+	slab_dupe.grade_score = 9.0
+	slab_dupe.grade_label = "PCA 9"
+
+	career.inventory.upsert_card(keep_best, InventoryEntry.LOC_BINDER)
+	career.inventory.upsert_card(sell_dupe, InventoryEntry.LOC_PLAYMAT, 0)
+	showcase.spawn_inventory_card_to_mat(sell_dupe, 0, true)
+	career.inventory.upsert_card(fav_dupe, InventoryEntry.LOC_BINDER)
+	career.inventory.toggle_favorite("ux_dup_fav")
+	career.inventory.upsert_card(slab_dupe, InventoryEntry.LOC_SLAB_VAULT)
+
+	var dupes_query: Array[InventoryEntry] = career.query_collection({"tab": "dupes"})
+	var cash_pre_bulk: float = career.profile.cash_usd
+	var bulk_res: Dictionary = career.sell_duplicate_bulk(8.0)
+	var sold_payout: float = float(bulk_res.get("payout_usd", 0.0))
+	_assert_true(
+		dupes_query.size() == 1 and dupes_query[0].get_uid() == "ux_dup_sell"
+		and bool(bulk_res.get("ok", false)) and int(bulk_res.get("count", 0)) == 1
+		and is_equal_approx(career.profile.cash_usd - cash_pre_bulk, sold_payout)
+		and career.inventory.get_card("ux_dup_sell") == null
+		and showcase.find_card_by_uid("ux_dup_sell") == null
+		and career.inventory.get_card("ux_dup_best") != null
+		and career.inventory.get_card("ux_dup_fav") != null
+		and career.inventory.get_card("ux_dup_slab") != null,
+		"Bulk-Sell Repetidas liquida solo copias sobrantes no favoritas/raw, conserva mejor copia Set Dex, paga efectivo exacto y limpia tapete 3D",
+		"q=%d ok=%s cnt=%d best=%s fav=%s slab=%s" % [dupes_query.size(), str(bulk_res.get("ok", false)), int(bulk_res.get("count", 0)), str(career.inventory.get_card("ux_dup_best") != null), str(career.inventory.get_card("ux_dup_fav") != null), str(career.inventory.get_card("ux_dup_slab") != null)]
+	)
+
+	# 4. Venta Directa Mayorista: funciona en cartas genuinas y rechaza falsificaciones
+	var fake_cond: CardCondition = CardCondition.create_from_params(7301, 0.50, 0.50, 0.0, 0.0, 0.0)
+	fake_cond.authenticity_flag = "counterfeit"
+	var fake_inst: CardInstance = CardInstance.create_new("ux_fake_direct", "gpr_009", "set_01_origins", "full_art_holo", fake_cond)
+	career.inventory.upsert_card(fake_inst, InventoryEntry.LOC_BINDER)
+	var fake_res: Dictionary = career.quick_sell_card_direct("ux_fake_direct")
+	var cash_pre_direct: float = career.profile.cash_usd
+	var real_res: Dictionary = career.quick_sell_card_direct("ux_dup_best")
+	_assert_true(
+		(not bool(fake_res.get("ok", true))) and career.inventory.get_card("ux_fake_direct") != null
+		and bool(real_res.get("ok", false)) and float(real_res.get("payout_usd", 0.0)) > 0.0
+		and is_equal_approx(career.profile.cash_usd - cash_pre_direct, float(real_res.get("payout_usd", 0.0)))
+		and career.inventory.get_card("ux_dup_best") == null,
+		"quick_sell_card_direct paga efectivo inmediato por cartas auténticas y rechaza falsificaciones UV"
+	)
+
+	# 5. Hover Telemetry 3D y Quick-List [I] desde Inspección 360°
+	var list_inst: CardInstance = CardInstance.create_new("ux_quick_list", "gpr_009", "set_01_origins", "full_art_holo", CardCondition.create_from_params(7401, 0.50, 0.50, 0.0, 0.0, 0.0))
+	career.inventory.upsert_card(list_inst, InventoryEntry.LOC_PLAYMAT, 2)
+	var list_card3d: Card3D = showcase.spawn_inventory_card_to_mat(list_inst, 2, true)
+	var hover_state: Dictionary = {"active": false, "value": 0.0}
+	var hover_cb: Callable = func(is_hov: bool, payload: Dictionary) -> void:
+		hover_state["active"] = is_hov
+		hover_state["value"] = float(payload.get("market_value_usd", 0.0))
+	events.connect("card_hover_telemetry_changed", hover_cb)
+	station._emit_hover_telemetry(list_card3d, false)
+	var hover_on_ok: bool = bool(hover_state["active"]) and float(hover_state["value"]) > 0.0
+	station.clear_hovered_card()
+	var hover_off_ok: bool = not bool(hover_state["active"])
+	events.disconnect("card_hover_telemetry_changed", hover_cb)
+
+	inspect.begin_inspection(list_card3d, true)
+	var ql_res: Dictionary = inspect.quick_list_inspected_card()
+	var pinned_m: Dictionary = career.get_next_pinned_milestone()
+	_assert_true(
+		hover_on_ok and hover_off_ok
+		and bool(ql_res.get("ok", false)) and not inspect.is_active()
+		and career.active_listings.has("ux_quick_list")
+		and showcase.find_card_by_uid("ux_quick_list") == null
+		and not pinned_m.is_empty() and pinned_m.has("title") and pinned_m.has("progress_ratio"),
+		"Etiqueta flotante 3D de precio, publicación rápida [I] desde inspección 360° y meta fijada del Dashboard funcionan de extremo a extremo",
+		"hov_on=%s hov_off=%s ql=%s listed=%s pin=%s" % [str(hover_on_ok), str(hover_off_ok), str(ql_res.get("ok", false)), str(career.active_listings.has("ux_quick_list")), str(pinned_m.get("id", ""))]
+	)
+
+	root.remove_child(room)
+	room.free()
+	career.enforce_costs_in_headless = false
+	career.reset_career(false)
+	await process_frame

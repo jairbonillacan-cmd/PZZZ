@@ -230,6 +230,13 @@ func query_collection(
 	var filtered: Array[InventoryEntry] = []
 	var order_index: Dictionary = {}
 	var value_cache: Dictionary = {}
+	var dupe_uid_set: Dictionary = {}
+	if tab == "dupes":
+		var dupe_prev: Dictionary = preview_duplicate_bulk_sale(defs_by_id, grading_companies, 999999.0, 1.0)
+		var raw_dupes: Variant = dupe_prev.get("sellable_uids", [])
+		if raw_dupes is Array:
+			for du: Variant in (raw_dupes as Array):
+				dupe_uid_set[str(du)] = true
 
 	for idx: int in range(_ordered_uids.size()):
 		var uid: String = _ordered_uids[idx]
@@ -253,6 +260,9 @@ func query_collection(
 					continue
 			"favorites":
 				if not entry.is_favorite:
+					continue
+			"dupes":
+				if not dupe_uid_set.has(uid):
 					continue
 
 		if not company_filter.is_empty():
@@ -405,6 +415,132 @@ func load_from_dict(data: Dictionary) -> void:
 				var uid: String = entry.card.instance_uid
 				_entries_by_uid[uid] = entry
 				_ordered_uids.append(uid)
+
+
+func get_variant_copy_counts() -> Dictionary:
+	var counts: Dictionary = {}
+	for uid: String in _ordered_uids:
+		var entry: InventoryEntry = get_entry(uid)
+		if entry == null or entry.card == null:
+			continue
+		var vkey: String = "%s|%s" % [entry.card.definition_id, entry.card.finish]
+		counts[vkey] = int(counts.get(vkey, 0)) + 1
+	return counts
+
+
+func preview_duplicate_bulk_sale(
+	defs_by_id: Dictionary,
+	grading_companies: Dictionary,
+	max_unit_value_usd: float = 8.0,
+	payout_rate: float = 0.82,
+	only_uids: Array[String] = [],
+	default_company: String = "PCA"
+) -> Dictionary:
+	var groups: Dictionary = {}
+	for uid: String in _ordered_uids:
+		var entry: InventoryEntry = get_entry(uid)
+		if entry == null or entry.card == null:
+			continue
+		var vkey: String = "%s|%s" % [entry.card.definition_id, entry.card.finish]
+		if not groups.has(vkey):
+			var fresh_list: Array[InventoryEntry] = []
+			groups[vkey] = fresh_list
+		var g_arr: Array[InventoryEntry] = groups[vkey]
+		g_arr.append(entry)
+
+	var only_map: Dictionary = {}
+	for u_f: String in only_uids:
+		only_map[u_f] = true
+
+	var sellable_uids: Array[String] = []
+	var raw_sum: float = 0.0
+
+	var group_keys: Array[String] = []
+	for gk: Variant in groups.keys():
+		group_keys.append(str(gk))
+	group_keys.sort()
+
+	for vkey: String in group_keys:
+		var raw_g: Variant = groups[vkey]
+		if not (raw_g is Array):
+			continue
+		var g_list: Array[InventoryEntry] = raw_g
+		if g_list.size() < 2:
+			continue
+
+		# Ordena de mejor a peor calidad y protege SIEMPRE la copia índice 0 para el Set Dex / mejor candidata
+		g_list.sort_custom(func(a: InventoryEntry, b: InventoryEntry) -> bool:
+			var sa: float = _card_keeper_score(a)
+			var sb: float = _card_keeper_score(b)
+			if not is_equal_approx(sa, sb):
+				return sa > sb
+			return a.get_uid() < b.get_uid()
+		)
+
+		for idx: int in range(1, g_list.size()):
+			var e: InventoryEntry = g_list[idx]
+			if e == null or e.card == null:
+				continue
+			if e.card.is_graded or e.card.protection == "slabbed":
+				continue
+			if e.is_favorite:
+				continue
+			if (
+				e.location == InventoryEntry.LOC_LISTED_FOR_SALE
+				or e.location == InventoryEntry.LOC_IN_GRADING
+				or e.location == InventoryEntry.LOC_TROPHY_SHELF
+			):
+				continue
+			if e.card.condition != null and not e.card.condition.is_authentic():
+				continue
+			if not only_map.is_empty() and not only_map.has(e.get_uid()):
+				continue
+			var unit_val: float = estimate_entry_value(e, defs_by_id, grading_companies, default_company)
+			if unit_val <= 0.0 or unit_val > max_unit_value_usd + 0.0001:
+				continue
+			sellable_uids.append(e.get_uid())
+			raw_sum += unit_val
+
+	return {
+		"count": sellable_uids.size(),
+		"sellable_uids": sellable_uids,
+		"raw_total_usd": snappedf(raw_sum, 0.01),
+		"payout_usd": snappedf(raw_sum * payout_rate, 0.01),
+		"payout_rate": payout_rate,
+	}
+
+
+func _card_keeper_score(entry: InventoryEntry) -> float:
+	if entry == null or entry.card == null:
+		return -1000.0
+	var score: float = 0.0
+	var card: CardInstance = entry.card
+	if card.is_graded or card.protection == "slabbed":
+		score += 2000.0 + _entry_grade_rank(entry) * 10.0
+	if entry.is_favorite:
+		score += 1500.0
+	if entry.location == InventoryEntry.LOC_TROPHY_SHELF:
+		score += 1200.0
+	if entry.location == InventoryEntry.LOC_IN_GRADING or entry.location == InventoryEntry.LOC_LISTED_FOR_SALE:
+		score += 1000.0
+	if card.condition != null:
+		var cond: CardCondition = card.condition
+		if not cond.is_authentic():
+			score -= 500.0
+		var wear_pen: float = (
+			cond.corner_wear * 3.0
+			+ cond.edge_wear * 3.0
+			+ cond.get_effective_surface_wear() * 2.5
+			+ absf(cond.centering_x - 0.50) * 4.0
+			+ absf(cond.centering_y - 0.50) * 4.0
+			+ float(cond.scratches.size()) * 0.5
+		)
+		score += 10.0 - wear_pen
+	if card.protection == "toploader":
+		score += 0.4
+	elif card.protection == "sleeved":
+		score += 0.2
+	return score
 
 
 func _entry_grade_rank(entry: InventoryEntry) -> float:

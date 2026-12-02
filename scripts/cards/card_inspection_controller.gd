@@ -704,6 +704,20 @@ func _emit_loupe_telemetry() -> void:
 	var has_micro: bool = career_u != null and career_u.profile != null and career_u.profile.has_upgrade("microfiber_kit")
 	var has_cracker: bool = career_u != null and career_u.profile != null and career_u.profile.has_upgrade("slab_cracker_pro")
 	var obs: Dictionary = GradingService.build_loupe_observation(inspected_card.card_inst, _uv_active, has_uv_pro)
+	var card_db_v: Node = get_node_or_null("/root/CardDatabase")
+	var inst_l: CardInstance = inspected_card.card_inst
+	var def_l: CardDefinition = inspected_card.card_def
+	var cur_val_usd: float = 0.0
+	var proj_pca10: float = 0.0
+	var proj_vgs_bl: float = 0.0
+	if inst_l != null and def_l != null:
+		var co_c: String = inst_l.grading_company.to_upper() if (inst_l.is_graded and not inst_l.grading_company.is_empty()) else "PCA"
+		var co_cfg: Dictionary = card_db_v.call("get_grading_config", co_c) if card_db_v != null else {}
+		cur_val_usd = GradingService.estimate_value_usd(inst_l, def_l, co_cfg)
+		var base_p: float = def_l.get_base_price(inst_l.finish)
+		proj_pca10 = snappedf(base_p * 5.0, 0.01)
+		proj_vgs_bl = snappedf(base_p * 12.0, 0.01)
+
 	obs["company_code"] = selected_company_code
 	obs["zoom_ratio"] = zoom_ratio
 	obs["pan_offset"] = pan_offset
@@ -714,7 +728,34 @@ func _emit_loupe_telemetry() -> void:
 	obs["has_uv_pro"] = has_uv_pro
 	obs["has_microfiber"] = has_micro
 	obs["has_slab_cracker"] = has_cracker
+	obs["current_value_usd"] = cur_val_usd
+	obs["projected_pca10_usd"] = proj_pca10
+	obs["projected_vgs_bl_usd"] = proj_vgs_bl
 	events.emit_signal("loupe_telemetry_changed", true, obs)
+
+
+func quick_list_inspected_card() -> Dictionary:
+	if not is_active() or is_prospect_preview or inspected_card == null or inspected_card.card_inst == null:
+		return {"ok": false, "price_usd": 0.0, "reason": "No hay carta propia en inspección."}
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return {"ok": false, "price_usd": 0.0, "reason": "CareerData no disponible."}
+	var inst: CardInstance = inspected_card.card_inst
+	var uid: String = inst.instance_uid
+	var cname: String = inspected_card.card_def.name if inspected_card.card_def != null else uid
+	var entry: InventoryEntry = career.inventory.get_entry(uid)
+	if entry == null:
+		career.notify_card_mutated(inst, false)
+		entry = career.inventory.get_entry(uid)
+	var ask_usd: float = snappedf(maxf(0.50, career.estimate_entry_value(entry)), 0.01)
+	if inst.condition != null and not inst.condition.is_authentic() and ask_usd <= 0.50:
+		ask_usd = snappedf(maxf(1.0, inspected_card.card_def.get_base_price(inst.finish) if inspected_card.card_def != null else 1.0), 0.01)
+	end_inspection(true)
+	var ok: bool = career.list_card_for_sale(uid, ask_usd)
+	if ok:
+		_emit_summary("Publicada %s en Mercado [M] a $%.2f" % [cname, ask_usd])
+		return {"ok": true, "uid": uid, "price_usd": ask_usd, "reason": "Publicada %s en Mercado [M] a $%.2f." % [cname, ask_usd]}
+	return {"ok": false, "price_usd": 0.0, "reason": "No se pudo publicar la carta."}
 
 
 func _emit_grading_report(report: Dictionary) -> void:
