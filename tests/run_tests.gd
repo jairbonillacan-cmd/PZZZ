@@ -40,6 +40,7 @@ func _initialize() -> void:
 	await _test_coleqtr_price_app_and_dealer_conventions()
 	_test_guided_first_day_tutorial_milestones()
 	_test_ui_scale_setting_clamps_and_persists()
+	_test_save_migration_v1_to_v2_grandfathers_price_scans()
 	await _test_audit_fixes_and_regressions()
 	await _test_3d_lifecycle_and_ui_state_regressions()
 
@@ -1252,7 +1253,7 @@ func _test_phase1_inventory_binder_and_save_persistence() -> void:
 
 	var career_cfg: Dictionary = card_db.call("get_career_config")
 	_assert_true(
-		int(career_cfg.get("save_schema_version", 0)) == 1 and is_equal_approx(float(career_cfg.get("starting_cash_usd", 0.0)), 180.0),
+		int(career_cfg.get("save_schema_version", 0)) == 2 and is_equal_approx(float(career_cfg.get("starting_cash_usd", 0.0)), 180.0),
 		"career_config.json cargado con esquema v1 y saldo inicial $180.00"
 	)
 
@@ -3700,4 +3701,38 @@ func _test_ui_scale_setting_clamps_and_persists() -> void:
 	_assert_true(
 		clamped_hi and clamped_lo and snapped_ok and loaded and restored_ok,
 		"Tamaño de interfaz: se limita a 85–130%, redondea a pasos de 5% y persiste en settings.json"
+	)
+
+func _test_save_migration_v1_to_v2_grandfathers_price_scans() -> void:
+	var path: String = "user://test_migration_v1.json"
+	SaveService.delete_save(path)
+	var prof: PlayerProfile = PlayerProfile.create_default({})
+	prof.current_day = 9
+	var inv: InventoryService = InventoryService.new()
+	var raw_c: CardInstance = CardInstance.create_new("mig_raw", "gpr_008", "set_01_origins", "holo_foil", CardCondition.create_from_params(4401, 0.5, 0.5, 0.0, 0.0, 0.0))
+	inv.register_new_card(raw_c, InventoryEntry.LOC_BINDER, -1, 3)
+	SaveService.save_career(prof, inv, path, {})
+
+	# Convertir el archivo en un guardado v1 auténtico (sin versión 2 ni portafolio de Coleqtr)
+	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
+	var data: Dictionary = JSON.parse_string(f.get_as_text())
+	f.close()
+	data["schema_version"] = 1
+	(data["profile"] as Dictionary).erase("price_scans")
+	var w: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	w.store_string(JSON.stringify(data))
+	w.close()
+
+	var res: Dictionary = SaveService.load_career(path)
+	var loaded: PlayerProfile = res.get("profile", null)
+	var key: String = PriceGuideService.variant_key(raw_c)
+	var bak_exists: bool = FileAccess.file_exists(path + ".v1.bak")
+	var pure: Dictionary = SaveService.migrate({"schema_version": 1, "profile": {"current_day": 2}, "inventory": {"entries": []}})
+	SaveService.delete_save(path)
+	_assert_true(
+		bool(res.get("ok", false)) and int(res.get("migrated_from", 0)) == 1
+		and loaded != null and loaded.has_price_scan(key) and int((loaded.price_scans[key] as Dictionary).get("day", 0)) == 9
+		and bak_exists and not FileAccess.file_exists(path + ".v1.bak")
+		and int(pure.get("schema_version", 0)) == SaveService.SAVE_VERSION and (pure["profile"] as Dictionary).has("price_scans"),
+		"Migración de guardado v1→v2: copia de seguridad, cartas propias entran al portafolio de Coleqtr y delete_save limpia el respaldo"
 	)

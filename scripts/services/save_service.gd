@@ -3,7 +3,8 @@ extends RefCounted
 ## Servicio puro de persistencia atómica JSON para el progreso y colección de carrera.
 
 const DEFAULT_SAVE_PATH: String = "user://career_save.json"
-const SAVE_VERSION: int = 1
+## v1: formato original. v2: el perfil guarda el portafolio de Coleqtr (price_scans).
+const SAVE_VERSION: int = 2
 const MAX_SLOTS: int = 3
 
 
@@ -179,6 +180,9 @@ static func load_career(path: String = DEFAULT_SAVE_PATH, career_cfg: Dictionary
 	var schema_ver: int = int(root_dict.get("schema_version", 0))
 	if schema_ver <= 0:
 		return empty_res
+	if schema_ver < SAVE_VERSION:
+		_backup_before_migration(path, schema_ver)
+		root_dict = migrate(root_dict)
 
 	var raw_profile: Variant = root_dict.get("profile", {})
 	var profile_dict: Dictionary = raw_profile if raw_profile is Dictionary else {}
@@ -199,7 +203,54 @@ static func load_career(path: String = DEFAULT_SAVE_PATH, career_cfg: Dictionary
 		"inventory": loaded_inventory,
 		"extra_state": extra_dict,
 		"schema_version": schema_ver,
+		"migrated_from": schema_ver if schema_ver < SAVE_VERSION else 0,
 	}
+
+
+## Aplica en orden las migraciones necesarias para llevar un guardado antiguo a SAVE_VERSION.
+## Es pura (no toca disco) para poder probarla con diccionarios.
+static func migrate(root_dict: Dictionary) -> Dictionary:
+	var data: Dictionary = root_dict.duplicate(true)
+	var ver: int = int(data.get("schema_version", 1))
+	if ver < 2:
+		data = _migrate_v1_to_v2(data)
+		ver = 2
+	data["schema_version"] = ver
+	return data
+
+
+## v1 -> v2: antes de Coleqtr el jugador "conocía" el precio de todo. Para no dejar su colección en
+## "Sin escanear" al actualizar, cada variante que ya posee entra a su portafolio de la app.
+static func _migrate_v1_to_v2(data: Dictionary) -> Dictionary:
+	var raw_prof: Variant = data.get("profile", {})
+	var prof: Dictionary = raw_prof if raw_prof is Dictionary else {}
+	if prof.has("price_scans"):
+		return data
+	var day: int = maxi(1, int(prof.get("current_day", 1)))
+	var scans: Dictionary = {}
+	var raw_inv: Variant = data.get("inventory", {})
+	if raw_inv is Dictionary:
+		var raw_entries: Variant = (raw_inv as Dictionary).get("entries", [])
+		if raw_entries is Array:
+			for e_var: Variant in (raw_entries as Array):
+				if not (e_var is Dictionary):
+					continue
+				var raw_card: Variant = (e_var as Dictionary).get("card", null)
+				if raw_card is Dictionary:
+					var key: String = PriceGuideService.variant_key(CardInstance.from_dict(raw_card as Dictionary))
+					if not key.is_empty():
+						scans[key] = {"day": day}
+	prof["price_scans"] = scans
+	data["profile"] = prof
+	return data
+
+
+## Copia de seguridad del archivo original la primera vez que se migra (career_save.json.v1.bak).
+static func _backup_before_migration(path: String, from_version: int) -> void:
+	var bak: String = "%s.v%d.bak" % [path, from_version]
+	if FileAccess.file_exists(bak):
+		return
+	DirAccess.copy_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(bak))
 
 
 static func has_save(path: String = DEFAULT_SAVE_PATH) -> bool:
@@ -216,4 +267,8 @@ static func delete_save(path: String = DEFAULT_SAVE_PATH) -> bool:
 	var tmp_path: String = path + ".tmp"
 	if FileAccess.file_exists(tmp_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_path))
+	for v: int in range(1, SAVE_VERSION):
+		var bak: String = "%s.v%d.bak" % [path, v]
+		if FileAccess.file_exists(bak):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(bak))
 	return removed_any
