@@ -12,6 +12,7 @@ signal open_in_market_requested(card_uid: String)
 signal slab_cracked(card_uid: String, message: String)
 signal bulk_action_feedback(message: String, is_positive: bool)
 signal playmat_cards_mutated()
+signal scan_price_requested(card_uid: String)
 
 const PAGE_SIZE: int = 9
 
@@ -57,6 +58,7 @@ var _btn_send_grade: Button = null
 var _btn_open_market: Button = null
 var _btn_crack_slab: Button = null
 var _btn_quick_sell: Button = null
+var _btn_scan_price: Button = null
 var _btn_stow_all: Button = null
 var _btn_sell_dupes: Button = null
 var _btn_auto_sleeve: Button = null
@@ -94,11 +96,14 @@ func refresh_view() -> void:
 	var set_title: String = str(card_db_h.call("get_set_display_name", _dex_set_id)) if (card_db_h != null and card_db_h.has_method("get_set_display_name")) else _dex_set_id
 
 	if _header_stats_label != null:
-		_header_stats_label.text = "Día %d  •  Efectivo: $%.2f  •  Colección: %d cartas ($%.2f)  •  Álbum: %d  |  Bóveda: %d  |  Mesa: %d" % [
+		var pf: Dictionary = career.get_price_portfolio()
+		_header_stats_label.text = "Día %d  •  Efectivo: $%.2f  •  Colección: %d cartas (%s: $%.2f en %d escaneadas)  •  Álbum: %d  |  Bóveda: %d  |  Mesa: %d" % [
 			career.profile.current_day,
 			career.profile.cash_usd,
 			int(stats.get("total_cards", 0)),
-			float(stats.get("total_value_usd", 0.0)),
+			str(pf.get("app_name", "Coleqtr")),
+			float(pf.get("total_usd", 0.0)),
+			int(pf.get("scanned_count", 0)),
 			int(stats.get("binder_count", 0)),
 			int(stats.get("vault_count", 0)),
 			int(stats.get("playmat_count", 0)) + int(stats.get("shelf_count", 0)),
@@ -497,6 +502,16 @@ func _build_ui() -> void:
 	_btn_quick_sell.pressed.connect(_on_quick_sell_selected_pressed)
 	insp_vbox.add_child(_btn_quick_sell)
 
+	_btn_scan_price = Button.new()
+	_btn_scan_price.name = "BtnScanPrice"
+	_btn_scan_price.text = "Escanear con Coleqtr"
+	_btn_scan_price.disabled = true
+	_btn_scan_price.pressed.connect(func() -> void:
+		if not _selected_uid.is_empty():
+			scan_price_requested.emit(_selected_uid)
+	)
+	insp_vbox.add_child(_btn_scan_price)
+
 	# 4. Pie de página
 	var sep_bot: HSeparator = HSeparator.new()
 	root_vbox.add_child(sep_bot)
@@ -639,7 +654,6 @@ func _render_binder_page(career: CareerManager, total_pages: int) -> void:
 		var entry: InventoryEntry = _queried_entries[entry_idx]
 		var card: CardInstance = entry.card
 		var card_def: CardDefinition = card_db.call("get_card_def", card.definition_id) as CardDefinition if card_db != null else null
-		var est_val: float = career.estimate_entry_value(entry)
 		var v_copies: int = maxi(1, int(copy_counts.get("%s|%s" % [card.definition_id, card.finish], 1)))
 
 		panel.visible = true
@@ -673,7 +687,10 @@ func _render_binder_page(career: CareerManager, total_pages: int) -> void:
 			badge_lbl.add_theme_color_override("font_color", UiPalette.MINT if not mp.is_empty() else UiPalette.PAPER_MUTED)
 
 		(slot["loc"] as Label).text = "Ubicación: %s" % _format_location(entry.location)
-		(slot["val"] as Label).text = "$%.2f" % est_val
+		var app_px: float = career.get_known_app_price(card)
+		var val_lbl: Label = slot["val"] as Label
+		val_lbl.text = "$%.2f" % app_px if app_px >= 0.0 else "Sin escanear"
+		val_lbl.add_theme_color_override("font_color", UiPalette.MINT if app_px >= 0.0 else UiPalette.PAPER_MUTED)
 
 		var thumb: TextureRect = slot["thumb"] as TextureRect
 		if card_def != null:
@@ -702,6 +719,8 @@ func _render_inspector(career: CareerManager) -> void:
 		if _btn_quick_sell != null:
 			_btn_quick_sell.disabled = true
 			_btn_quick_sell.text = "Venta Directa Mayorista"
+		if _btn_scan_price != null:
+			_btn_scan_price.disabled = true
 		return
 
 	var card: CardInstance = entry.card
@@ -734,15 +753,16 @@ func _render_inspector(career: CareerManager) -> void:
 			lines += "Ranking Forense DIG: %d / 1000 pts\n" % card.score_1000
 		if card.is_error_certified and not card.misprint_tag.is_empty():
 			lines += "Certificación Especial: %s\n" % card.misprint_tag
-		lines += "\nValor Estimado Slab: $%.2f" % est_val
+		lines += _app_price_line(career, card)
 	else:
-		var base_raw: float = card_def.get_base_price(card.finish) if card_def != null else est_val
-		var base_note: String = "  (Base NM: $%.2f)" % base_raw if absf(est_val - base_raw) >= 0.05 else ""
-		lines += "\nProtección: %s\nValor Mercado Raw: $%.2f%s\n\nSácala al tapete para inspeccionar centrado, esquinas y superficie bajo la lámpara antes de gradear." % [
+		lines += "\nProtección: %s%s\n\nSácala al tapete para inspeccionar centrado, esquinas y superficie bajo la lámpara antes de gradear." % [
 			card.protection.to_upper(),
-			est_val,
-			base_note,
+			_app_price_line(career, card),
 		]
+	if _btn_scan_price != null:
+		var known: bool = career.is_card_price_known(card)
+		_btn_scan_price.text = "Ver en %s" % career.get_price_app_name() if known else "Escanear con %s" % career.get_price_app_name()
+		_btn_scan_price.disabled = false
 
 	_detail_body.text = lines
 	_btn_to_mat.disabled = (entry.location == InventoryEntry.LOC_PLAYMAT)
@@ -771,7 +791,23 @@ func _render_inspector(career: CareerManager) -> void:
 		var q_rate: float = 0.87 if (career.profile != null and career.profile.has_upgrade("wall_display_case")) else 0.82
 		var q_pay: float = snappedf(maxf(0.25, est_val * q_rate), 0.01)
 		_btn_quick_sell.disabled = not can_qs
-		_btn_quick_sell.text = "Venta Directa (+$%.2f)" % q_pay if can_qs else "No vendible directo"
+		# La tienda no te dice de antemano cuánto paga: sin escanear la carta, vendes a ciegas.
+		if not can_qs:
+			_btn_quick_sell.text = "No vendible directo"
+		elif career.is_card_price_known(card):
+			_btn_quick_sell.text = "Venta Directa (+$%.2f)" % q_pay
+		else:
+			_btn_quick_sell.text = "Venta Directa (precio desconocido)"
+
+
+## Línea de precio del inspector: solo se conoce si la variante está en el portafolio de la app.
+func _app_price_line(career: CareerManager, card: CardInstance) -> String:
+	var app_name: String = career.get_price_app_name()
+	var px: float = career.get_known_app_price(card)
+	if px < 0.0:
+		return "\n%s: sin escanear. Escanéala para ver su precio de hoy." % app_name
+	var label: String = "precio de esta nota" if card.is_graded else "precio NM (tu copia puede valer menos)"
+	return "\n%s: $%.2f · %s" % [app_name, px, label]
 
 
 func _rebuild_set_dex_grid(career: CareerManager) -> void:

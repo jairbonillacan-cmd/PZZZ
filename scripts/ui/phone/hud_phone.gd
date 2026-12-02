@@ -1,0 +1,137 @@
+class_name HudPhone
+extends Control
+## El cel del jugador: sube desde la esquina inferior derecha con la app Coleqtr abierta.
+## No es un modal exclusivo: puede abrirse encima de la estación, el álbum o la convención.
+
+signal close_requested
+
+const PHONE_SIZE: Vector2 = Vector2(400.0, 790.0)
+const MARGIN_RIGHT: float = 40.0
+const MARGIN_BOTTOM: float = 24.0
+const SLIDE_SECONDS: float = 0.22
+
+var app: ColeqtrApp = null
+var is_open: bool = false
+
+var _frame: PanelContainer = null
+var _clock: Label = null
+var _target_hint: Label = null
+var _tween: Tween = null
+
+
+func _init() -> void:
+	name = "HudPhone"
+	visible = false
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_build()
+
+
+func _build() -> void:
+	_frame = PanelContainer.new()
+	_frame.name = "PhoneFrame"
+	_frame.mouse_filter = Control.MOUSE_FILTER_STOP
+	_frame.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_frame.offset_left = -MARGIN_RIGHT - PHONE_SIZE.x
+	_frame.offset_right = -MARGIN_RIGHT
+	_frame.offset_top = -MARGIN_BOTTOM - PHONE_SIZE.y
+	_frame.offset_bottom = -MARGIN_BOTTOM
+	var st: StyleBoxFlat = StyleBoxFlat.new()
+	st.bg_color = Color("#0C0D10")
+	st.border_color = Color("#2B2D33")
+	st.set_border_width_all(3)
+	st.set_corner_radius_all(46)
+	st.set_content_margin_all(12)
+	st.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
+	st.shadow_size = 26
+	st.shadow_offset = Vector2(0.0, 8.0)
+	_frame.add_theme_stylebox_override("panel", st)
+	add_child(_frame)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	_frame.add_child(vb)
+
+	# Barra de estado con "isla" central
+	var status: HBoxContainer = HBoxContainer.new()
+	status.custom_minimum_size = Vector2(0.0, 24.0)
+	vb.add_child(status)
+	_clock = _status_label("21:30")
+	_clock.custom_minimum_size = Vector2(110.0, 0.0)
+	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status.add_child(_clock)
+	var island_wrap: CenterContainer = CenterContainer.new()
+	island_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status.add_child(island_wrap)
+	var island: Panel = Panel.new()
+	island.custom_minimum_size = Vector2(96.0, 22.0)
+	var ist: StyleBoxFlat = StyleBoxFlat.new()
+	ist.bg_color = Color.BLACK
+	ist.set_corner_radius_all(11)
+	island.add_theme_stylebox_override("panel", ist)
+	island_wrap.add_child(island)
+	var sig: Label = _status_label("5G  82%")
+	sig.custom_minimum_size = Vector2(110.0, 0.0)
+	sig.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status.add_child(sig)
+
+	app = ColeqtrApp.new()
+	vb.add_child(app)
+
+	var foot: HBoxContainer = HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.add_theme_constant_override("separation", 8)
+	vb.add_child(foot)
+	_target_hint = _status_label("Tab / Esc para guardar el cel")
+	foot.add_child(_target_hint)
+
+
+func _status_label(text: String) -> Label:
+	var l: Label = Label.new()
+	l.text = text
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_override("font", ColeqtrApp.app_font(true))
+	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	return l
+
+
+func _exit_tree() -> void:
+	_kill_tween()
+
+
+func open_phone(day: int) -> void:
+	_clock.text = "Día %d · 21:%02d" % [day, (day * 7) % 60]
+	is_open = true
+	visible = true
+	_kill_tween()
+	if HudStyle.is_headless() or not is_inside_tree():
+		_frame.offset_top = -MARGIN_BOTTOM - PHONE_SIZE.y
+		_frame.offset_bottom = -MARGIN_BOTTOM
+		return
+	_frame.offset_top = 40.0
+	_frame.offset_bottom = 40.0 + PHONE_SIZE.y
+	_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_tween.tween_property(_frame, "offset_top", -MARGIN_BOTTOM - PHONE_SIZE.y, SLIDE_SECONDS)
+	_tween.tween_property(_frame, "offset_bottom", -MARGIN_BOTTOM, SLIDE_SECONDS)
+
+
+func close_phone() -> void:
+	is_open = false
+	_kill_tween()
+	if HudStyle.is_headless() or not is_inside_tree():
+		visible = false
+		return
+	_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_tween.tween_property(_frame, "offset_top", 40.0, SLIDE_SECONDS * 0.8)
+	_tween.tween_property(_frame, "offset_bottom", 40.0 + PHONE_SIZE.y, SLIDE_SECONDS * 0.8)
+	_tween.chain().tween_callback(func() -> void:
+		if not is_open:
+			visible = false
+	)
+
+
+func _kill_tween() -> void:
+	if _tween != null and _tween.is_valid():
+		_tween.kill()
+	_tween = null

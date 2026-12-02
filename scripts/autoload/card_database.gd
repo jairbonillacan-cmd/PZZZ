@@ -8,6 +8,7 @@ const MARKET_CONFIG_PATH: String = "res://data/config/market_config.json"
 const CONVENTION_CONFIG_PATH: String = "res://data/config/convention_config.json"
 const MILESTONES_CONFIG_PATH: String = "res://data/config/milestones_config.json"
 const UPGRADES_CONFIG_PATH: String = "res://data/config/upgrades_config.json"
+const PRICE_GUIDE_CONFIG_PATH: String = "res://data/config/price_guide_config.json"
 const SET_PATHS: Array[String] = [
 	"res://data/sets/set_01_origins.json",
 	"res://data/sets/set_02_abyss.json",
@@ -21,6 +22,7 @@ var _market_config: Dictionary = {}
 var _convention_config: Dictionary = {}
 var _milestones_config: Dictionary = {}
 var _upgrades_config: Dictionary = {}
+var _price_guide_config: Dictionary = {}
 var _set_order: Array[String] = []
 var _sets_meta: Dictionary = {}
 var _cards_by_id: Dictionary = {}
@@ -39,6 +41,7 @@ func reload_all() -> void:
 	_convention_config.clear()
 	_milestones_config.clear()
 	_upgrades_config.clear()
+	_price_guide_config.clear()
 	_set_order.clear()
 	_sets_meta.clear()
 	_cards_by_id.clear()
@@ -72,6 +75,10 @@ func reload_all() -> void:
 	if not loaded_upg.is_empty():
 		_upgrades_config = loaded_upg
 
+	var loaded_price: Dictionary = _load_json_dict(PRICE_GUIDE_CONFIG_PATH)
+	if not loaded_price.is_empty():
+		_price_guide_config = loaded_price
+
 	for path: String in SET_PATHS:
 		_load_set_file(path)
 
@@ -98,6 +105,10 @@ func get_milestones_config() -> Dictionary:
 
 func get_upgrades_config() -> Dictionary:
 	return _upgrades_config.duplicate(true)
+
+
+func get_price_guide_config() -> Dictionary:
+	return _price_guide_config.duplicate(true)
 
 
 func get_set_ids() -> Array[String]:

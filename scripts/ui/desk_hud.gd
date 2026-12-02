@@ -53,6 +53,10 @@ var _pull_banner: HudPullBanner = null
 var _grader_bar: HudGraderSelectorBar = null
 var _prospect_bar: HudProspectBar = null
 var _fps_label: Label = null
+var _phone: HudPhone = null
+var _phone_target_override: CardInstance = null
+var _phone_target_context: String = ""
+var _last_hover_payload: Dictionary = {}
 var _reticle_painter: HudReticlePainter = HudReticlePainter.new()
 
 # Estado
@@ -171,6 +175,12 @@ func _setup_runtime_widgets() -> void:
 	for top_modal: Control in [_binder_modal, _merchant_modal, _shipping_modal, _convention_modal, _settings_modal, _pack_summary, _main_menu]:
 		if top_modal != null:
 			move_child(top_modal, get_child_count() - 1)
+
+	# El cel va por encima de todo menos del menú principal.
+	_phone = HudPhone.new()
+	_phone.app.scanned.connect(_on_phone_scanned)
+	add_child(_phone)
+	move_child(_main_menu, get_child_count() - 1)
 	_apply_studio_theme()
 
 
@@ -193,6 +203,7 @@ func _build_hud_widgets() -> void:
 		["M", "Mercado"],
 		["N", "Envíos"],
 		["O", "Ajustes"],
+		["Tab", "Cel"],
 	]
 	_legend.set_entries(legend_entries)
 	add_child(_legend)
@@ -256,6 +267,7 @@ func _build_station_bar() -> void:
 		if _player != null:
 			_player.set_shipping_open(true)
 	)
+	_station_bar.add_action("phone", "Tab", "Cel", _toggle_phone, "quiet")
 	_station_bar.add_separator()
 	_station_bar.add_action("settings", "O", "Ajustes", func() -> void:
 		if _player != null:
@@ -272,6 +284,7 @@ func _build_inspection_controls() -> void:
 	_tool_rail.add_tool("zoom", "Z", "Zoom macro", _on_btn_inspect_zoom_pressed)
 	_tool_rail.add_tool("corner", "C", "Esquinas", _on_btn_inspect_corner_pressed)
 	_tool_rail.add_tool("guide", "G", "Guía de centrado", _on_btn_inspect_guide_pressed)
+	_tool_rail.add_tool("phone", "Tab", "Precio (Coleqtr)", _toggle_phone)
 	_tool_rail.add_separator()
 	_tool_rail.add_tool("lamp", "L", "Lámpara", _on_btn_lamp_pressed)
 	var uv: HudKeyButton = _tool_rail.add_tool("uv", "U", "Luz UV", _on_btn_uv_pressed)
@@ -345,6 +358,7 @@ func _build_modals() -> void:
 			push_toast(msg, HudStyle.result_color(ok))
 	)
 	_binder_modal.playmat_cards_mutated.connect(_refresh_playmat_card_protections)
+	_binder_modal.scan_price_requested.connect(_on_binder_scan_price)
 	add_child(_binder_modal)
 
 	_merchant_modal = MerchantHubModal.new()
@@ -380,6 +394,9 @@ func _build_modals() -> void:
 	_convention_modal.inspect_convention_card_requested.connect(_on_inspect_convention_card)
 	_convention_modal.neighbor_booth_focus_requested.connect(_on_convention_neighbor_focus)
 	_convention_modal.advance_day_only_requested.connect(_on_modal_advance_day_requested)
+	_convention_modal.check_price_requested.connect(func(card: CardInstance, ctx: String) -> void:
+		open_phone_for_card(card, ctx, true)
+	)
 	add_child(_convention_modal)
 
 	_pack_summary = PackSummaryOverlay.new()
@@ -437,6 +454,8 @@ func _connect_game_events() -> void:
 		"pack_card_revealed": _on_pack_card_revealed,
 		"pack_completed_summary": _on_pack_completed_summary,
 		"card_hover_telemetry_changed": _on_card_hover_telemetry_changed,
+		"phone_toggled": _on_phone_toggled,
+		"price_scanned": _on_price_scanned,
 	}
 	for sig_name: Variant in optional_handlers.keys():
 		if events.has_signal(str(sig_name)):
@@ -496,6 +515,7 @@ func _refresh_reticle_visibility() -> void:
 	var any_modal_open: bool = full_modal_open or conv_open
 	var menu_open: bool = _main_menu != null and _main_menu.visible
 	var report_open: bool = _report != null and _report.visible
+	var phone_open: bool = _phone != null and _phone.is_open
 
 	if _toasts != null:
 		_toasts.visible = not full_modal_open
@@ -508,8 +528,10 @@ func _refresh_reticle_visibility() -> void:
 	if _legend != null:
 		_legend.visible = (not _is_in_station) and (not any_modal_open)
 	if _tool_rail != null:
-		_tool_rail.visible = _is_in_station and _is_inspecting and not _is_prospect_preview and not report_open and not any_modal_open
-	_reticle.visible = (not _is_in_station) and (not any_modal_open)
+		_tool_rail.visible = _is_in_station and _is_inspecting and not _is_prospect_preview and not report_open and not any_modal_open and not phone_open
+	if _legend != null and phone_open:
+		_legend.visible = false
+	_reticle.visible = (not _is_in_station) and (not any_modal_open) and (not phone_open)
 	if _prompt != null and not _reticle.visible:
 		_prompt.visible = false
 	if _reticle.visible:
@@ -937,7 +959,8 @@ func _on_loupe_telemetry_changed(active: bool, payload: Dictionary) -> void:
 
 	var quick: HudKeyButton = _inspect_bar.get_action("quick_list")
 	quick.visible = not _is_prospect_preview
-	quick.set_badge("$%.2f" % maxf(0.50, float(payload.get("current_value_usd", 0.0))))
+	var known_px: float = float(payload.get("current_value_usd", -1.0))
+	quick.set_badge("$%.2f" % maxf(0.50, known_px) if known_px >= 0.0 else "sin precio")
 
 	if _loupe_panel != null:
 		_loupe_panel.apply_telemetry(payload, co_code)
@@ -1305,6 +1328,7 @@ func _on_pack_summary_sell_dupes(pack_uids: Array[String]) -> void:
 
 
 func _on_card_hover_telemetry_changed(is_hovering: bool, payload: Dictionary) -> void:
+	_last_hover_payload = payload.duplicate() if is_hovering else {}
 	if _hover_tag == null:
 		return
 	if not _hover_tag.apply_hover(is_hovering, payload):
@@ -1313,3 +1337,110 @@ func _on_card_hover_telemetry_changed(is_hovering: bool, payload: Dictionary) ->
 	_refresh_reticle_visibility()
 	if _hover_tag.visible:
 		_hover_tag.update_screen_position()
+
+# ---------------------------------------------------------------------------
+# Cel + Coleqtr
+# ---------------------------------------------------------------------------
+
+func _input(event: InputEvent) -> void:
+	# Se atiende en _input (no _unhandled_input) porque Tab es también la tecla de foco de la GUI.
+	if not event.is_action_pressed("toggle_phone") or event.is_echo():
+		return
+	if _main_menu != null and _main_menu.visible:
+		return
+	_toggle_phone()
+	get_viewport().set_input_as_handled()
+
+
+func _toggle_phone() -> void:
+	# En plena convención, Tab = revisar en el cel la carta del cliente actual.
+	var phone_open_now: bool = _phone != null and _phone.is_open
+	if not phone_open_now and _convention_modal != null and _convention_modal.visible and _convention_modal.is_live_show_active():
+		_convention_modal.check_price_on_phone()
+		if _phone != null and _phone.is_open:
+			return
+	if _player != null:
+		_player.set_phone_open(not _player.is_phone_open())
+	elif _phone != null:
+		_on_phone_toggled(not _phone.is_open)
+
+
+## Abre el cel apuntando a una carta concreta (álbum, convención) y opcionalmente la escanea al instante.
+func open_phone_for_card(card: CardInstance, context_label: String, auto_scan: bool) -> Dictionary:
+	_phone_target_override = card
+	_phone_target_context = context_label
+	if _player != null and not _player.is_phone_open():
+		_player.set_phone_open(true)
+	elif _phone != null and not _phone.is_open:
+		_on_phone_toggled(true)
+	else:
+		_phone.app.set_target(card, context_label)
+	if auto_scan and _phone != null:
+		return _phone.app.scan_target()
+	return {}
+
+
+func get_phone() -> HudPhone:
+	return _phone
+
+
+func _on_phone_toggled(is_open: bool) -> void:
+	if _phone == null:
+		return
+	if is_open:
+		var target: Dictionary = _resolve_phone_target()
+		_phone.app.set_target(target.get("card", null) as CardInstance, str(target.get("context", "")))
+		var career: CareerManager = _get_career()
+		_phone.open_phone(career.profile.current_day if (career != null and career.profile != null) else 1)
+	else:
+		_phone.close_phone()
+		_phone_target_override = null
+		_phone_target_context = ""
+	_refresh_reticle_visibility()
+
+
+## Prioridad: carta pedida explícitamente > carta en la mano (inspección) > carta bajo el cursor.
+func _resolve_phone_target() -> Dictionary:
+	if _phone_target_override != null:
+		return {"card": _phone_target_override, "context": _phone_target_context}
+	if _card_inspection != null and _card_inspection.is_active() and _card_inspection.inspected_card != null:
+		var inst: CardInstance = _card_inspection.inspected_card.card_inst
+		if inst != null:
+			var ctx: String = "Carta del vendedor" if _card_inspection.is_prospect_preview else "En tu mano"
+			return {"card": inst, "context": ctx}
+	if not _last_hover_payload.is_empty():
+		var career: CareerManager = _get_career()
+		var uid: String = str(_last_hover_payload.get("uid", ""))
+		if career != null and not uid.is_empty():
+			var hov: CardInstance = career.inventory.get_card(uid)
+			if hov != null:
+				return {"card": hov, "context": "En la repisa" if bool(_last_hover_payload.get("on_shelf", false)) else "Sobre el tapete"}
+	return {"card": null, "context": ""}
+
+
+func _on_binder_scan_price(card_uid: String) -> void:
+	var career: CareerManager = _get_career()
+	if career == null:
+		return
+	var card: CardInstance = career.inventory.get_card(card_uid)
+	if card != null:
+		open_phone_for_card(card, "Del álbum", true)
+
+
+func _on_phone_scanned(_quote: Dictionary) -> void:
+	_refresh_binder_if_open()
+
+
+## Tras escanear, la etiqueta flotante y la lupa pasan a mostrar el precio de esa variante.
+func _on_price_scanned(variant_key: String, quote: Dictionary) -> void:
+	if _card_inspection != null and _card_inspection.is_active():
+		_card_inspection.refresh_loupe_telemetry()
+	if _last_hover_payload.is_empty() or _hover_tag == null:
+		return
+	var career: CareerManager = _get_career()
+	var uid: String = str(_last_hover_payload.get("uid", ""))
+	var hov: CardInstance = career.inventory.get_card(uid) if career != null else null
+	if hov != null and PriceGuideService.variant_key(hov) == variant_key:
+		_last_hover_payload["price_known"] = true
+		_last_hover_payload["market_value_usd"] = float(quote.get("market_usd", 0.0))
+		_on_card_hover_telemetry_changed(true, _last_hover_payload)

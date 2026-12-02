@@ -10,6 +10,7 @@ signal showcase_target_highlighted(card_uid: String)
 signal inspect_convention_card_requested(card_dict: Dictionary, label_text: String, ask_price: float)
 signal neighbor_booth_focus_requested(booth_idx: int)
 signal advance_day_only_requested()
+signal check_price_requested(card: CardInstance, context_label: String)
 
 enum Phase { SETUP, LIVE_SHOW, SUMMARY }
 
@@ -560,27 +561,37 @@ func _rebuild_live_show(career: CareerManager) -> void:
 	_live_patience_bar.value = float(enc.get("patience", 100))
 	_live_speech_label.text = "\"%s\"" % str(enc.get("speech", ""))
 
+	# Como un dealer real: sin revisar el cel no sabes el precio de mercado, solo lo que te dicen.
+	var checked: bool = bool(enc.get("phone_checked", false))
+	var app_name: String = career.get_price_app_name()
 	var ref_hint: String = _last_action_msg
 	if not resolved:
-		if enc_type == "buy_haggle":
-			var m_val: float = float(enc.get("market_val_usd", 0.0))
+		var ref_str: String = "Revisa el precio en tu cel (%s) antes de responder." % app_name
+		if checked and enc_type == "buy_haggle":
+			var m_val: float = float(enc.get("app_price_usd", enc.get("market_val_usd", 0.0)))
 			var cur_o_ref: float = float(enc.get("current_offer_usd", 0.0))
-			var pct_diff: int = roundi(((cur_o_ref / maxf(m_val, 0.01)) - 1.0) * 100.0)
-			var sign_p: String = "+" if pct_diff >= 0 else ""
-			var ref_str: String = "Referencia mercado: $%.2f  •  Oferta actual: %s%d%%" % [m_val, sign_p, pct_diff]
-			ref_hint = ref_str if ref_hint.is_empty() else ("%s  |  %s" % [ref_str, ref_hint])
-		elif enc_type == "live_trade":
+			var claimed: float = float(enc.get("claimed_app_usd", m_val))
+			ref_str = "%s: $%.2f  •  Te ofrece el %d%% del mercado" % [app_name, m_val, roundi(cur_o_ref / maxf(m_val, 0.01) * 100.0)]
+			if claimed < m_val - 0.01:
+				ref_str += "  •  Te enseñó $%.2f: te quiso ver la cara" % claimed
+		elif checked and enc_type == "walkup_sell":
+			var w_app: float = float(enc.get("app_price_usd", 0.0))
+			var w_ask: float = float(enc.get("asking_price_usd", 0.0))
+			ref_str = "%s (NM): $%.2f  •  Pide el %d%%  •  Su condición real la juzgas tú con la lupa" % [app_name, w_app, roundi(w_ask / maxf(w_app, 0.01) * 100.0)]
+		elif checked and enc_type == "live_trade":
 			var my_v: float = float(enc.get("my_val_usd", 0.0))
 			var th_v: float = float(enc.get("offered_card_base_usd", 0.0))
 			var top_c: float = float(enc.get("cash_topup_usd", 0.0))
-			ref_hint = "Entregas: %s (~$%.2f)  ⇄  Recibes: %s Raw (~$%.2f) + $%.2f efectivo (Total ~$%.2f)" % [
+			ref_str = "Entregas %s ($%.2f)  ⇄  Recibes %s ($%.2f NM) + $%.2f  •  Neto: %s$%.2f" % [
 				str(enc.get("my_card_name", "")),
 				my_v,
 				str(enc.get("offered_card_name", "")),
 				th_v,
 				top_c,
-				th_v + top_c,
+				"+" if th_v + top_c >= my_v else "−",
+				absf(th_v + top_c - my_v),
 			]
+		ref_hint = ref_str if ref_hint.is_empty() else ("%s  |  %s" % [ref_str, ref_hint])
 	_live_status_label.text = ref_hint
 
 	if resolved:
@@ -591,9 +602,14 @@ func _rebuild_live_show(career: CareerManager) -> void:
 		_live_actions_hbox.add_child(btn_next)
 		return
 
+	if not checked:
+		_add_live_btn("Revisar en %s (Tab)" % app_name, check_price_on_phone)
 	if enc_type == "buy_haggle":
 		var cur_o: float = float(enc.get("current_offer_usd", 0.0))
 		_add_live_btn("Aceptar ($%.2f)" % cur_o, func() -> void: _handle_haggle("accept"))
+		if checked:
+			var app_px: float = float(enc.get("app_price_usd", cur_o))
+			_add_live_btn("Precio de %s ($%.2f)" % [app_name, app_px], func() -> void: _handle_haggle("counter_app"))
 		_add_live_btn("Contraoferta +8%% ($%.2f)" % snappedf(cur_o * 1.08, 0.01), func() -> void: _handle_haggle("counter_mild"))
 		_add_live_btn("Contraoferta +18%% ($%.2f)" % snappedf(cur_o * 1.18, 0.01), func() -> void: _handle_haggle("counter_bold"))
 		_add_live_btn("Rechazar", func() -> void: _handle_haggle("decline"))
@@ -604,7 +620,16 @@ func _rebuild_live_show(career: CareerManager) -> void:
 		var lbl_c: String = str(enc.get("card_name", "Carta Raw"))
 		_add_live_btn("Inspeccionar 360°", func() -> void: inspect_convention_card_requested.emit(cd, lbl_c, ask))
 		_add_live_btn("Comprar ($%.2f)" % ask, func() -> void: _handle_walkup("buy"))
-		_add_live_btn("Regatear -15%% ($%.2f)" % snappedf(ask * 0.85, 0.01), func() -> void: _handle_walkup("haggle_15"))
+		if checked:
+			var w_app: float = float(enc.get("app_price_usd", ask))
+			for pct: float in PriceGuideService.offer_steps(career.get_price_guide_config()):
+				var offer_usd: float = snappedf(w_app * pct, 0.01)
+				if offer_usd >= ask:
+					continue
+				var action: String = "offer:%.2f" % pct
+				_add_live_btn("Ofrecer %d%% ($%.2f)" % [roundi(pct * 100.0), offer_usd], func() -> void: _handle_walkup(action))
+		else:
+			_add_live_btn("Regatear -15%% ($%.2f)" % snappedf(ask * 0.85, 0.01), func() -> void: _handle_walkup("haggle_15"))
 		_add_live_btn("Pasar", func() -> void: _handle_walkup("pass"))
 	elif enc_type == "live_trade":
 		var raw_cd2: Variant = enc.get("card_dict", {})
@@ -614,6 +639,31 @@ func _rebuild_live_show(career: CareerManager) -> void:
 		_add_live_btn("Inspeccionar Carta 360°", func() -> void: inspect_convention_card_requested.emit(cd2, lbl_c2, 0.0))
 		_add_live_btn("Aceptar Trueque (+$%.2f)" % topup, func() -> void: _handle_trade(true))
 		_add_live_btn("Rechazar Trueque", func() -> void: _handle_trade(false))
+
+
+## Saca el cel con la carta del encuentro: la propia (comprador) o la del visitante (venta/trueque).
+func check_price_on_phone() -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	var raw_enc: Variant = career.active_convention.get("current_encounter", {})
+	var enc: Dictionary = raw_enc if raw_enc is Dictionary else {}
+	if enc.is_empty():
+		return
+	var card: CardInstance = null
+	var ctx: String = ""
+	if str(enc.get("type", "")) == "buy_haggle":
+		card = career.inventory.get_card(str(enc.get("target_uid", "")))
+		ctx = "Tu carta en la vitrina"
+	else:
+		var raw_cd: Variant = enc.get("card_dict", {})
+		if raw_cd is Dictionary:
+			card = CardInstance.from_dict(raw_cd as Dictionary)
+		ctx = "Carta de %s" % str(enc.get("visitor_name", "el visitante"))
+	career.mark_convention_phone_checked()
+	if card != null:
+		check_price_requested.emit(card, ctx)
+	refresh_view()
 
 
 func _rebuild_summary() -> void:

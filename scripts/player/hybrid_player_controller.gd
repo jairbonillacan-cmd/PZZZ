@@ -49,6 +49,7 @@ var _fov_tween: Tween = null
 var _current_target: Object = null
 var _pending_open_pack: bool = false
 var _settings_open: bool = false
+var _phone_open: bool = false
 var _binder_open: bool = false
 var _market_open: bool = false
 var _shipping_open: bool = false
@@ -194,6 +195,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _main_menu_open:
 		return
 
+	# Con el cel en la mano solo se atiende Esc (guardarlo); el resto lo maneja la app.
+	if _phone_open:
+		if event.is_action_pressed("station_exit"):
+			set_phone_open(false)
+			get_viewport().set_input_as_handled()
+		return
+
 	if event.is_action_pressed("toggle_settings"):
 		if _convention_open and _in_convention_camera:
 			return
@@ -258,7 +266,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if current_mode == Mode.FREE_ROAM and not is_any_modal_open() and not _in_convention_camera:
+	if current_mode == Mode.FREE_ROAM and not is_any_modal_open() and not _in_convention_camera and not _phone_open:
 		_prev_physics_pos = global_position
 		_process_free_roam_movement(delta)
 		_curr_physics_pos = global_position
@@ -274,6 +282,23 @@ func _physics_process(delta: float) -> void:
 
 func is_any_modal_open() -> bool:
 	return _main_menu_open or _settings_open or _binder_open or _market_open or _shipping_open or _convention_open
+
+
+## El cel no es un modal exclusivo: se abre encima de la convención, el álbum o la estación sin cerrarlos.
+func is_phone_open() -> bool:
+	return _phone_open
+
+
+func set_phone_open(open: bool) -> void:
+	if _phone_open == open:
+		return
+	_phone_open = open
+	if _phone_open:
+		_is_focus_zooming = false
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and events.has_signal("phone_toggled"):
+		events.emit_signal("phone_toggled", _phone_open)
+	_sync_modal_mouse_mode()
 
 
 func is_settings_open() -> bool:
@@ -432,7 +457,7 @@ func _close_other_modals(except_name: String) -> void:
 func _sync_modal_mouse_mode() -> void:
 	if _is_headless():
 		return
-	if is_any_modal_open() or _in_convention_camera:
+	if is_any_modal_open() or _in_convention_camera or _phone_open:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	else:
 		_apply_mouse_mode_for_state(current_mode)

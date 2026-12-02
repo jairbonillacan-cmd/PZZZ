@@ -277,6 +277,8 @@ func register_opened_pack(cards: Array[CardInstance]) -> Array[bool]:
 		inventory.register_new_card(inst, InventoryEntry.LOC_PLAYMAT, i, profile.current_day)
 		var is_new: bool = profile.record_card_discovered(inst.definition_id, inst.finish)
 		new_flags.append(is_new)
+		# Al abrir sobres el cel queda escaneando sobre la mesa (como en un rip en vivo).
+		profile.record_price_scan(PriceGuideService.variant_key(inst))
 	if auto_persist_enabled:
 		_has_restorable_session = true
 	_emit_career_changed()
@@ -731,8 +733,17 @@ func next_convention_encounter() -> Dictionary:
 		defs_map,
 		companies,
 		set_cards,
-		_get_market_config()
+		_get_market_config(),
+		get_price_guide_config()
 	)
+
+
+## El jugador revisó el precio en el cel durante el encuentro actual de la convención.
+func mark_convention_phone_checked() -> void:
+	if active_convention.is_empty():
+		return
+	ConventionService.mark_phone_checked(active_convention)
+	_emit_career_changed()
 
 
 func resolve_convention_haggle(action: String) -> Dictionary:
@@ -1276,6 +1287,143 @@ func _get_convention_config() -> Dictionary:
 		if raw_cfg is Dictionary:
 			return raw_cfg
 	return {}
+
+
+# ---------------------------------------------------------------------------
+# Coleqtr (app de precios en el cel)
+# ---------------------------------------------------------------------------
+
+func get_price_guide_config() -> Dictionary:
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db != null and card_db.has_method("get_price_guide_config"):
+		var raw_cfg: Variant = card_db.call("get_price_guide_config")
+		if raw_cfg is Dictionary:
+			return raw_cfg
+	return {}
+
+
+func get_price_app_name() -> String:
+	return str(get_price_guide_config().get("app_name", "Coleqtr"))
+
+
+## Cotización completa de la app para una carta (no la registra en el portafolio).
+func quote_card(card: CardInstance) -> Dictionary:
+	if card == null:
+		return {}
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db == null:
+		return {}
+	var cdef: CardDefinition = card_db.call("get_card_def", card.definition_id) as CardDefinition
+	var companies: Dictionary = card_db.call("get_all_grading_companies")
+	var day: int = profile.current_day if profile != null else 1
+	return PriceGuideService.quote(card, cdef, companies, day, get_price_guide_config(), _get_market_config())
+
+
+## Escanea con el cel: devuelve la cotización y añade la variante al portafolio de la app.
+func scan_card_price(card: CardInstance) -> Dictionary:
+	var q: Dictionary = quote_card(card)
+	if q.is_empty() or profile == null:
+		return q
+	var key: String = str(q.get("variant_key", ""))
+	var first_time: bool = profile.record_price_scan(key)
+	q["first_scan"] = first_time
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and events.has_signal("price_scanned"):
+		events.emit_signal("price_scanned", key, q)
+	if first_time:
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return q
+
+
+func is_card_price_known(card: CardInstance) -> bool:
+	return card != null and profile != null and profile.has_price_scan(PriceGuideService.variant_key(card))
+
+
+## Precio de la app hoy si la variante ya está en el portafolio; -1.0 si nunca se escaneó.
+func get_known_app_price(card: CardInstance) -> float:
+	if not is_card_price_known(card):
+		return -1.0
+	return float(quote_card(card).get("market_usd", -1.0))
+
+
+## Resumen del portafolio de la app: solo cuenta lo que el jugador ha escaneado.
+func get_price_portfolio() -> Dictionary:
+	var total_today: float = 0.0
+	var total_yesterday: float = 0.0
+	var scanned: int = 0
+	var items: Array[Dictionary] = []
+	var all_entries: Array[InventoryEntry] = inventory.get_all_entries() if inventory != null else []
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var companies: Dictionary = card_db.call("get_all_grading_companies") if card_db != null else {}
+	var price_cfg: Dictionary = get_price_guide_config()
+	var mkt_cfg: Dictionary = _get_market_config()
+	var day: int = profile.current_day if profile != null else 1
+	for e: InventoryEntry in all_entries:
+		if e == null or e.card == null or not is_card_price_known(e.card):
+			continue
+		var cdef: CardDefinition = card_db.call("get_card_def", e.card.definition_id) as CardDefinition if card_db != null else null
+		if cdef == null:
+			continue
+		var q: Dictionary = PriceGuideService.quote(e.card, cdef, companies, day, price_cfg, mkt_cfg)
+		var hist: Array = q.get("history", [])
+		var today_v: float = float(q.get("market_usd", 0.0))
+		var prev_v: float = float(hist[hist.size() - 2]) if hist.size() >= 2 else today_v
+		total_today += today_v
+		total_yesterday += prev_v
+		scanned += 1
+		items.append({
+			"uid": e.get_uid(),
+			"name": str(q.get("name", "")),
+			"grade_tag": str(q.get("grade_tag", "RAW")),
+			"finish": str(q.get("finish", "")),
+			"rarity": str(q.get("rarity", "")),
+			"market_usd": today_v,
+			"change_7d_pct": float(q.get("change_7d_pct", 0.0)),
+		})
+	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["market_usd"]) > float(b["market_usd"]))
+	return {
+		"app_name": str(price_cfg.get("app_name", "Coleqtr")),
+		"scanned_count": scanned,
+		"total_count": all_entries.size(),
+		"total_usd": snappedf(total_today, 0.01),
+		"change_1d_usd": snappedf(total_today - total_yesterday, 0.01),
+		"items": items,
+	}
+
+
+## Mayores movimientos de 7 días entre todas las cartas Raw de los sets (pestaña Tendencias).
+func get_price_movers(limit: int = 5) -> Dictionary:
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db == null:
+		return {"up": [], "down": []}
+	var price_cfg: Dictionary = get_price_guide_config()
+	var mkt_cfg: Dictionary = _get_market_config()
+	var day: int = profile.current_day if profile != null else 1
+	var rows: Array[Dictionary] = []
+	for sid: String in card_db.call("get_set_ids"):
+		for cdef: CardDefinition in card_db.call("get_all_set_cards", sid):
+			for fin: String in cdef.supported_finishes:
+				var base: float = cdef.get_base_price(fin)
+				if base <= 0.0:
+					continue
+				var now_i: float = PriceGuideService.market_index(cdef, fin, day, price_cfg, mkt_cfg)
+				var ago_i: float = PriceGuideService.market_index(cdef, fin, day - 7, price_cfg, mkt_cfg)
+				rows.append({
+					"name": cdef.name,
+					"finish": fin,
+					"rarity": cdef.rarity,
+					"market_usd": snappedf(base * now_i, 0.01),
+					"change_7d_pct": snappedf((now_i / maxf(ago_i, 0.001) - 1.0) * 100.0, 0.1),
+				})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["change_7d_pct"]) > float(b["change_7d_pct"]))
+	var up: Array[Dictionary] = []
+	var down: Array[Dictionary] = []
+	for i: int in range(mini(limit, rows.size())):
+		up.append(rows[i])
+	for i: int in range(mini(limit, rows.size())):
+		down.append(rows[rows.size() - 1 - i])
+	return {"up": up, "down": down, "trend": get_daily_market_trend()}
 
 
 func _auto_save_if_enabled() -> void:

@@ -1,0 +1,53 @@
+{
+  "app_name": "Coleqtr",
+  "app_tagline": "Tu colección, a precio de hoy.",
+  "index": {
+    "fast_amplitude": 0.045,
+    "fast_period_days": 6.0,
+    "slow_amplitude": 0.06,
+    "slow_period_days": 23.0,
+    "daily_jitter": 0.012,
+    "hot_bump": 1.12,
+    "min": 0.72,
+    "max": 1.38
+  },
+  "history_days": 30,
+  "comps": {
+    "count": 6,
+    "max_age_days": 12,
+    "jitter": 0.11,
+    "venues": ["SubastaYa", "MercaTCG", "Mesa en evento", "Grupo de Feis", "Tienda local", "LiveRip"],
+    "raw_conditions": [
+      {"label": "NM", "factor": 1.0, "weight": 60},
+      {"label": "LP", "factor": 0.82, "weight": 28},
+      {"label": "MP", "factor": 0.62, "weight": 12}
+    ]
+  },
+  "graded_lines": [
+    {"company": "PCA", "grade": "10"},
+    {"company": "PCA", "grade": "9"},
+    {"company": "VGS", "grade": "9.5"},
+    {"company": "CGA", "grade": "10"},
+    {"company": "LGA", "grade": "10"}
+  ],
+  "dealer": {
+    "buy_cash_pct": 0.70,
+    "buy_trade_pct": 0.85,
+    "bulk_cutoff_usd": 2.0,
+    "bulk_buy_pct": 0.50,
+    "sticker_pct": 1.05,
+    "offer_steps": [0.60, 0.70, 0.80]
+  },
+  "convention": {
+    "seller_ask_min": 0.86,
+    "seller_ask_max": 1.02,
+    "seller_floor_min": 0.56,
+    "seller_floor_max": 0.80,
+    "seller_condition_weight": 0.6,
+    "seller_counter_window": 0.88,
+    "buyer_open_min": 0.84,
+    "buyer_open_max": 0.98,
+    "buyer_max_min": 1.02,
+    "buyer_max_max": 1.16
+  }
+}

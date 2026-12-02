@@ -325,6 +325,19 @@ func _emit_hover_telemetry(card: Card3D, on_shelf: bool) -> void:
 		var counts: Dictionary = career.get_variant_copy_counts()
 		copy_cnt = maxi(1, int(counts.get("%s|%s" % [inst.definition_id, inst.finish], 1)))
 
+	# Precio solo si la variante ya está escaneada en la app (como un dealer real: sin cel no hay precio).
+	var price_known: bool = career != null and career.is_card_price_known(inst)
+	if price_known:
+		var q: Dictionary = career.quote_card(inst)
+		mkt_val = float(q.get("market_usd", mkt_val))
+		var graded_v: Variant = q.get("graded", [])
+		if graded_v is Array:
+			for gl: Variant in (graded_v as Array):
+				if gl is Dictionary and str((gl as Dictionary).get("label", "")) == "PCA 10":
+					proj_10 = float((gl as Dictionary).get("usd", proj_10))
+	else:
+		mkt_val = -1.0
+		proj_10 = -1.0
 	var grade_badge: String = "%s %s" % [inst.grading_company, inst.grade_label] if inst.is_graded else inst.protection.to_upper()
 	var has_dust: bool = inst.condition != null and inst.condition.surface_dust >= 0.01
 	events.emit_signal("card_hover_telemetry_changed", true, {
@@ -340,6 +353,8 @@ func _emit_hover_telemetry(card: Card3D, on_shelf: bool) -> void:
 		"grade_badge": grade_badge,
 		"market_value_usd": mkt_val,
 		"projected_pca10_usd": proj_10,
+		"price_known": price_known,
+		"app_name": career.get_price_app_name() if career != null else "Coleqtr",
 		"is_hot_trend": is_hot,
 		"hot_bonus_pct": hot_pct,
 		"has_dust": has_dust,

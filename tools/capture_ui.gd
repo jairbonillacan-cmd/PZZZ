@@ -80,6 +80,23 @@ func _initialize() -> void:
 			_wait(60),
 		func() -> void: _shot("06_inspect"),
 		func() -> void:
+			var insp_p: CardInspectionController = _room.get_node_or_null("DeskStation/CardInspectionRig") as CardInspectionController
+			if insp_p != null and insp_p.inspected_card != null:
+				_hud.open_phone_for_card(insp_p.inspected_card.card_inst, "En tu mano", true)
+			_wait(40),
+		func() -> void: _shot("06b_phone_quote"),
+		func() -> void:
+			_hud.get_phone().app.show_tab(ColeqtrApp.TAB_PORTFOLIO)
+			_wait(10),
+		func() -> void: _shot("06c_phone_portfolio"),
+		func() -> void:
+			_hud.get_phone().app.show_tab(ColeqtrApp.TAB_TRENDS)
+			_wait(10),
+		func() -> void: _shot("06d_phone_trends"),
+		func() -> void:
+			_player.set_phone_open(false)
+			_wait(30),
+		func() -> void:
 			var insp: CardInspectionController = _room.get_node_or_null("DeskStation/CardInspectionRig") as CardInspectionController
 			if insp != null and insp.is_active():
 				insp.end_inspection(true)

@@ -78,12 +78,19 @@ func apply_hover(is_hovering: bool, payload: Dictionary) -> bool:
 	]).to_upper()
 	_title.text = ("★ " if bool(payload.get("is_favorite", false)) else "") + str(payload.get("name", "Carta"))
 
-	_price.text = "$%.2f" % float(payload.get("market_value_usd", 0.0))
-	if is_graded:
-		_p10.text = "Tendencia +%d%%" % int(payload.get("hot_bonus_pct", 0)) if is_hot else ""
+	var app_name: String = str(payload.get("app_name", "Coleqtr"))
+	if bool(payload.get("price_known", true)) and float(payload.get("market_value_usd", 0.0)) >= 0.0:
+		_price.text = "$%.2f" % float(payload.get("market_value_usd", 0.0))
+		_price.add_theme_color_override("font_color", UiPalette.INK)
+		if is_graded:
+			_p10.text = "%s · tendencia +%d%%" % [app_name, int(payload.get("hot_bonus_pct", 0))] if is_hot else app_name
+		else:
+			var hot_txt: String = "  ·  +%d%% hoy" % int(payload.get("hot_bonus_pct", 0)) if is_hot else ""
+			_p10.text = "NM · 10 → $%.2f%s" % [float(payload.get("projected_pca10_usd", 0.0)), hot_txt]
 	else:
-		var hot_txt: String = "  ·  +%d%% hoy" % int(payload.get("hot_bonus_pct", 0)) if is_hot else ""
-		_p10.text = "10 → $%.2f%s" % [float(payload.get("projected_pca10_usd", 0.0)), hot_txt]
+		_price.text = "Sin precio"
+		_price.add_theme_color_override("font_color", Color(UiPalette.INK, 0.45))
+		_p10.text = "Tab: escanear con %s" % app_name
 	_p10.visible = not _p10.text.is_empty()
 
 	var parts: PackedStringArray = PackedStringArray()

@@ -728,10 +728,25 @@ func _emit_loupe_telemetry() -> void:
 	obs["has_uv_pro"] = has_uv_pro
 	obs["has_microfiber"] = has_micro
 	obs["has_slab_cracker"] = has_cracker
-	obs["current_value_usd"] = cur_val_usd
-	obs["projected_pca10_usd"] = proj_pca10
-	obs["projected_vgs_bl_usd"] = proj_vgs_bl
+	# La lupa ve la condición, no el precio: el precio sale de la app solo si la variante está escaneada.
+	var price_known: bool = career_u != null and inst_l != null and career_u.is_card_price_known(inst_l)
+	if price_known:
+		var q: Dictionary = career_u.quote_card(inst_l)
+		var idx: float = float(q.get("index", 1.0))
+		cur_val_usd = float(q.get("market_usd", cur_val_usd))
+		proj_pca10 = snappedf(def_l.get_base_price(inst_l.finish) * 5.0 * idx, 0.01) if def_l != null else proj_pca10
+		proj_vgs_bl = snappedf(def_l.get_base_price(inst_l.finish) * 12.0 * idx, 0.01) if def_l != null else proj_vgs_bl
+	obs["price_known"] = price_known
+	obs["app_name"] = career_u.get_price_app_name() if career_u != null else "Coleqtr"
+	obs["current_value_usd"] = cur_val_usd if price_known else -1.0
+	obs["projected_pca10_usd"] = proj_pca10 if price_known else -1.0
+	obs["projected_vgs_bl_usd"] = proj_vgs_bl if price_known else -1.0
 	events.emit_signal("loupe_telemetry_changed", true, obs)
+
+
+## Reemite la telemetría de la lupa (p. ej. tras escanear el precio con el cel).
+func refresh_loupe_telemetry() -> void:
+	_emit_loupe_telemetry()
 
 
 func quick_list_inspected_card() -> Dictionary:

@@ -22,6 +22,8 @@ var sandbox_free_mode: bool = false
 var discovered_finishes_by_card: Dictionary = {}
 var ledger_entries: Array[Dictionary] = []
 var claimed_milestones: Array[String] = []
+## Portafolio de la app Coleqtr: variantes escaneadas (clave PriceGuideService.variant_key -> {day}).
+var price_scans: Dictionary = {}
 
 
 static func create_default(career_cfg: Dictionary = {}) -> PlayerProfile:
@@ -233,6 +235,20 @@ func get_set_dex_progress(set_cards: Array[CardDefinition]) -> Dictionary:
 	}
 
 
+func has_price_scan(variant_key: String) -> bool:
+	return price_scans.has(variant_key)
+
+
+## Registra la variante en el portafolio de la app. Devuelve true si es la primera vez.
+func record_price_scan(variant_key: String) -> bool:
+	if variant_key.is_empty():
+		return false
+	if price_scans.has(variant_key):
+		return false
+	price_scans[variant_key] = {"day": current_day}
+	return true
+
+
 func add_cash(amount_usd: float, kind: String = "adjustment", note: String = "") -> void:
 	var amt: float = snappedf(amount_usd, 0.01)
 	cash_usd = snappedf(cash_usd + amt, 0.01)
@@ -293,6 +309,7 @@ func to_dict() -> Dictionary:
 		"discovered_finishes_by_card": dex_copy,
 		"ledger_entries": ledger_copy,
 		"claimed_milestones": miles_copy,
+		"price_scans": price_scans.duplicate(true),
 	}
 
 
@@ -369,6 +386,15 @@ static func from_dict(data: Dictionary, career_cfg: Dictionary = {}) -> PlayerPr
 			var mid_s: String = str(m_var)
 			if not mid_s.is_empty() and not profile.claimed_milestones.has(mid_s):
 				profile.claimed_milestones.append(mid_s)
+
+	profile.price_scans.clear()
+	var raw_scans: Variant = data.get("price_scans", {})
+	if raw_scans is Dictionary:
+		var scans_d: Dictionary = raw_scans
+		for s_key: Variant in scans_d.keys():
+			var s_val: Variant = scans_d[s_key]
+			var s_day: int = int((s_val as Dictionary).get("day", 1)) if s_val is Dictionary else 1
+			profile.price_scans[str(s_key)] = {"day": s_day}
 
 	return profile
 

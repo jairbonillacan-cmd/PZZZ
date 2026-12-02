@@ -37,6 +37,7 @@ func _initialize() -> void:
 	await _test_block6_main_menu_three_slots_and_ci()
 	_test_pack_fresh_vs_used_profiles()
 	await _test_tcg_shop_and_rip_it_gameplay_ux()
+	await _test_coleqtr_price_app_and_dealer_conventions()
 
 	CardMeshBuilder.clear_cached_mesh()
 	SlabMeshBuilder.clear_caches()
@@ -52,6 +53,7 @@ func _initialize() -> void:
 	StudioThemeBuilder.clear_caches()
 	UiPalette.clear_caches()
 	HudStyle.clear_caches()
+	ColeqtrApp.clear_caches()
 	print("=== RESUMEN: %d PASS, %d FAIL ===" % [_passed, _failed])
 	if _failed > 0:
 		quit(1)
@@ -3050,13 +3052,18 @@ func _test_tcg_shop_and_rip_it_gameplay_ux() -> void:
 	var list_inst: CardInstance = CardInstance.create_new("ux_quick_list", "gpr_009", "set_01_origins", "full_art_holo", CardCondition.create_from_params(7401, 0.50, 0.50, 0.0, 0.0, 0.0))
 	career.inventory.upsert_card(list_inst, InventoryEntry.LOC_PLAYMAT, 2)
 	var list_card3d: Card3D = showcase.spawn_inventory_card_to_mat(list_inst, 2, true)
-	var hover_state: Dictionary = {"active": false, "value": 0.0}
+	var hover_state: Dictionary = {"active": false, "value": 0.0, "known": false}
 	var hover_cb: Callable = func(is_hov: bool, payload: Dictionary) -> void:
 		hover_state["active"] = is_hov
 		hover_state["value"] = float(payload.get("market_value_usd", 0.0))
+		hover_state["known"] = bool(payload.get("price_known", false))
 	events.connect("card_hover_telemetry_changed", hover_cb)
+	# Sin escanear con Coleqtr la etiqueta no conoce el precio; tras escanear sí.
 	station._emit_hover_telemetry(list_card3d, false)
-	var hover_on_ok: bool = bool(hover_state["active"]) and float(hover_state["value"]) > 0.0
+	var hidden_before_scan: bool = bool(hover_state["active"]) and not bool(hover_state["known"]) and float(hover_state["value"]) < 0.0
+	career.scan_card_price(list_inst)
+	station._emit_hover_telemetry(list_card3d, false)
+	var hover_on_ok: bool = hidden_before_scan and bool(hover_state["known"]) and float(hover_state["value"]) > 0.0
 	station.clear_hovered_card()
 	var hover_off_ok: bool = not bool(hover_state["active"])
 	events.disconnect("card_hover_telemetry_changed", hover_cb)
@@ -3072,6 +3079,128 @@ func _test_tcg_shop_and_rip_it_gameplay_ux() -> void:
 		and not pinned_m.is_empty() and pinned_m.has("title") and pinned_m.has("progress_ratio"),
 		"Etiqueta flotante 3D de precio, publicación rápida [I] desde inspección 360° y meta fijada del Dashboard funcionan de extremo a extremo",
 		"hov_on=%s hov_off=%s ql=%s listed=%s pin=%s" % [str(hover_on_ok), str(hover_off_ok), str(ql_res.get("ok", false)), str(career.active_listings.has("ux_quick_list")), str(pinned_m.get("id", ""))]
+	)
+
+	root.remove_child(room)
+	room.free()
+	career.enforce_costs_in_headless = false
+	career.reset_career(false)
+	await process_frame
+
+func _test_coleqtr_price_app_and_dealer_conventions() -> void:
+	var card_db: Node = root.get_node_or_null("CardDatabase")
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if card_db == null or career == null:
+		return
+	career.reset_career(false)
+	career.enforce_costs_in_headless = true
+	career.profile.current_day = 6
+	career.profile.cash_usd = 2000.0
+
+	# 1. Guía de precios determinista: historial de 30 días que termina en el precio de hoy, notas, ventas y dealer
+	var price_cfg: Dictionary = career.get_price_guide_config()
+	var cdef8: CardDefinition = card_db.call("get_card_def", "gpr_008") as CardDefinition
+	var raw_card: CardInstance = CardInstance.create_new("cq_raw", "gpr_008", "set_01_origins", "holo_foil", CardCondition.create_from_params(8801, 0.50, 0.50, 0.0, 0.0, 0.0))
+	var q1: Dictionary = career.quote_card(raw_card)
+	var q2: Dictionary = career.quote_card(raw_card)
+	var hist: Array = q1.get("history", [])
+	var mkt: float = float(q1.get("market_usd", 0.0))
+	var dealer: Dictionary = q1.get("dealer", {})
+	var expected_cash: float = snappedf(mkt * float(dealer.get("cash_pct", 0.0)), 0.01)
+	var graded_v: Array = q1.get("graded", [])
+	var sales_v: Array = q1.get("recent_sales", [])
+	var idx_hot: float = PriceGuideService.market_index(cdef8, "holo_foil", 6, price_cfg, career.call("_get_market_config"))
+	_assert_true(
+		not price_cfg.is_empty() and mkt > 0.0 and is_equal_approx(mkt, float(q2.get("market_usd", -1.0)))
+		and hist.size() == int(price_cfg.get("history_days", 30)) and is_equal_approx(float(hist[hist.size() - 1]), mkt)
+		and graded_v.size() >= 4 and sales_v.size() == int((price_cfg.get("comps", {}) as Dictionary).get("count", 6))
+		and is_equal_approx(float(dealer.get("buy_cash_usd", 0.0)), expected_cash)
+		and idx_hot > 0.7 and idx_hot < 1.4
+		and str(q1.get("grade_tag", "")) == "RAW" and float(q1.get("raw_nm_usd", 0.0)) > 0.0,
+		"Coleqtr: cotización determinista con historial 30d, precios por nota, ventas recientes y calculadora de dealer",
+		"mkt=%.2f hist=%d graded=%d sales=%d cash=%.2f/%.2f" % [mkt, hist.size(), graded_v.size(), sales_v.size(), float(dealer.get("buy_cash_usd", 0.0)), expected_cash]
+	)
+
+	# 2. Escanear para saber: sin escaneo no hay precio conocido; el escaneo persiste en el guardado
+	career.inventory.register_new_card(raw_card, InventoryEntry.LOC_BINDER, -1, 6)
+	var unknown_before: bool = (not career.is_card_price_known(raw_card)) and career.get_known_app_price(raw_card) < 0.0
+	var sq: Dictionary = career.scan_card_price(raw_card)
+	var known_after: bool = career.is_card_price_known(raw_card) and is_equal_approx(career.get_known_app_price(raw_card), mkt)
+	var restored: PlayerProfile = PlayerProfile.from_dict(career.profile.to_dict())
+	var pf: Dictionary = career.get_price_portfolio()
+	var auto_pack: CardInstance = CardInstance.create_new("cq_pack", "gpr_002", "set_01_origins", "standard", CardCondition.create_from_params(8802, 0.50, 0.50, 0.0, 0.0, 0.0))
+	career.register_opened_pack([auto_pack])
+	_assert_true(
+		unknown_before and known_after and bool(sq.get("first_scan", false))
+		and restored.has_price_scan(PriceGuideService.variant_key(raw_card))
+		and int(pf.get("scanned_count", 0)) == 1 and is_equal_approx(float(pf.get("total_usd", 0.0)), mkt)
+		and career.is_card_price_known(auto_pack),
+		"Escanear para saber: precio oculto hasta escanear, portafolio de la app, persistencia y autoescaneo al abrir sobres"
+	)
+
+	# 3. Convención estilo dealer: vendedor ancla al precio de la app, ofertas por % con contraoferta y comprador con cel
+	var my_slab: CardInstance = CardInstance.create_new("cq_slab", "gpr_008", "set_01_origins", "holo_foil", CardCondition.create_from_params(8803, 0.50, 0.50, 0.0, 0.0, 0.0))
+	GradingService.apply_grade_to_card(my_slab, card_db.call("get_grading_config", "PCA"))
+	career.inventory.register_new_card(my_slab, InventoryEntry.LOC_SLAB_VAULT, -1, 6)
+	var defs_map: Dictionary = card_db.call("get_cards_by_id_map")
+	var companies: Dictionary = card_db.call("get_all_grading_companies")
+	var mkt_cfg: Dictionary = career.call("_get_market_config")
+	var set_cards: Array[CardDefinition] = card_db.call("get_all_set_cards", "set_01_origins")
+	var sess: Dictionary = {"active": true, "current_turn": 0, "total_encounters": 6, "day": 6, "tier_id": "local_meetup", "showcase_uids": ["cq_slab"], "budget_mult": 1.0}
+
+	var enc_buy: Dictionary = ConventionService.generate_next_encounter(sess, career.inventory, defs_map, companies, set_cards, mkt_cfg, price_cfg)
+	var buy_app: float = float(enc_buy.get("app_price_usd", 0.0))
+	var buy_ok_shape: bool = str(enc_buy.get("type", "")) == "buy_haggle" and buy_app > 0.0 and float(enc_buy.get("claimed_app_usd", 999999.0)) <= buy_app + 0.01 and not bool(enc_buy.get("phone_checked", true))
+	ConventionService.mark_phone_checked(sess)
+	var checked_ok: bool = bool((sess["current_encounter"] as Dictionary).get("phone_checked", false))
+	var r_app: Dictionary = ConventionService.resolve_haggle_action(sess, "counter_app", career.profile, career.inventory)
+	var app_counter_ok: bool = bool(r_app.get("ok", false)) and (
+		(bool(r_app.get("sold", false)) and is_equal_approx(float(r_app.get("sale_usd", 0.0)), snappedf(maxf(float(enc_buy.get("current_offer_usd", 0.0)), buy_app), 0.01)))
+		or (not bool(r_app.get("sold", false)))
+	)
+
+	sess["current_turn"] = 2
+	var enc_w: Dictionary = ConventionService.generate_next_encounter(sess, career.inventory, defs_map, companies, set_cards, mkt_cfg, price_cfg)
+	var w_app: float = float(enc_w.get("app_price_usd", 0.0))
+	var w_floor: float = float(enc_w.get("min_accept_usd", 0.0))
+	var w_ask: float = float(enc_w.get("asking_price_usd", 0.0))
+	var walk_shape: bool = str(enc_w.get("type", "")) == "walkup_sell" and w_app > 0.0 and w_floor > 0.0 and w_floor <= w_ask + 0.01
+	var r_low: Dictionary = ConventionService.resolve_walkup_buy(sess, "offer:0.05", career.profile, career.inventory)
+	var lowball_rejected: bool = bool(r_low.get("turn_ended", false)) and not bool(r_low.get("bought", true))
+
+	sess["current_turn"] = 2
+	ConventionService.generate_next_encounter(sess, career.inventory, defs_map, companies, set_cards, mkt_cfg, price_cfg)
+	var near_pct: float = (w_floor * 0.95) / maxf(w_app, 0.01)
+	var r_near: Dictionary = ConventionService.resolve_walkup_buy(sess, "offer:%.4f" % near_pct, career.profile, career.inventory)
+	var countered: bool = (not bool(r_near.get("turn_ended", true))) and is_equal_approx(float((sess["current_encounter"] as Dictionary).get("asking_price_usd", 0.0)), w_floor)
+	var cash_pre: float = career.profile.cash_usd
+	var r_buy: Dictionary = ConventionService.resolve_walkup_buy(sess, "buy", career.profile, career.inventory)
+	var bought_at_floor: bool = bool(r_buy.get("bought", false)) and is_equal_approx(cash_pre - career.profile.cash_usd, w_floor)
+	_assert_true(
+		buy_ok_shape and checked_ok and app_counter_ok and walk_shape and lowball_rejected and countered and bought_at_floor,
+		"Convención dealer: comprador negocia contra Coleqtr, vendedor rechaza ofertas ridículas, contraoferta a su mínimo y compra al acordar",
+		"buy=%s chk=%s app=%s walk=%s low=%s ctr=%s floor=%s (app=%.2f floor=%.2f ask=%.2f)" % [str(buy_ok_shape), str(checked_ok), str(app_counter_ok), str(walk_shape), str(lowball_rejected), str(countered), str(bought_at_floor), w_app, w_floor, w_ask]
+	)
+
+	# 4. El cel en el HUD: abre con la carta, escanea y se guarda
+	var packed: PackedScene = load("res://scenes/room/desk_room.tscn") as PackedScene
+	var room: Node3D = packed.instantiate() as Node3D
+	root.add_child(room)
+	await process_frame
+	var hud: DeskHUD = room.get_node_or_null("DeskHUD") as DeskHUD
+	var player: HybridPlayerController = room.get_node_or_null("Player") as HybridPlayerController
+	var phone_card: CardInstance = CardInstance.create_new("cq_phone", "gpr_009", "set_01_origins", "full_art_holo", CardCondition.create_from_params(8804, 0.50, 0.50, 0.0, 0.0, 0.0))
+	career.inventory.register_new_card(phone_card, InventoryEntry.LOC_BINDER, -1, 6)
+	var phone_q: Dictionary = hud.open_phone_for_card(phone_card, "Prueba", true)
+	var phone: HudPhone = hud.get_phone()
+	var opened_ok: bool = phone != null and phone.is_open and player.is_phone_open() and float(phone_q.get("market_usd", 0.0)) > 0.0 and career.is_card_price_known(phone_card)
+	phone.app.show_tab(ColeqtrApp.TAB_PORTFOLIO)
+	phone.app.show_tab(ColeqtrApp.TAB_TRENDS)
+	var movers: Dictionary = career.get_price_movers(3)
+	player.set_phone_open(false)
+	_assert_true(
+		opened_ok and not phone.is_open and not player.is_phone_open() and (movers.get("up", []) as Array).size() == 3,
+		"Cel con app Coleqtr: abre sobre la carta, escanea, navega portafolio/tendencias y se guarda sin bloquear el control"
 	)
 
 	root.remove_child(room)

@@ -190,7 +190,8 @@ static func generate_next_encounter(
 	defs_by_id: Dictionary,
 	grading_companies: Dictionary,
 	set_cards: Array[CardDefinition],
-	market_cfg: Dictionary
+	market_cfg: Dictionary,
+	price_cfg: Dictionary = {}
 ) -> Dictionary:
 	if session.is_empty() or not bool(session.get("active", false)):
 		return {}
@@ -257,6 +258,33 @@ static func generate_next_encounter(
 		var max_willing: float = snappedf(maxf(open_offer, market_val * rng.randf_range(1.08, 1.24) * budget_mult), 0.01)
 		var label_txt: String = "%s %s" % [card.grading_company, card.grade_label] if card.is_graded else card.finish.to_upper().replace("_", " ")
 
+		# Modo dealer: el comprador saca su cel y negocia contra el precio de la app (a veces enseña uno más bajo).
+		var app_price: float = market_val
+		var claimed_app: float = market_val
+		var speech_txt: String = "¡Me encanta tu %s (%s)! ¿Te sirven $%.2f en efectivo ahora mismo?" % [
+			cdef.name if cdef != null else card.definition_id, label_txt, open_offer,
+		]
+		if not price_cfg.is_empty() and cdef != null:
+			var ccfg: Dictionary = _price_conv_cfg(price_cfg)
+			var q: Dictionary = PriceGuideService.quote(card, cdef, grading_companies, day, price_cfg, market_cfg)
+			app_price = float(q.get("market_usd", market_val))
+			var true_val: float = float(q.get("true_value_usd", app_price))
+			# Las Raw las revisa en la mano: su ancla mezcla el precio NM de la app con la condición real.
+			var anchor: float = app_price if card.is_graded else lerpf(app_price, true_val, 0.7)
+			var bonus_mult: float = 1.04 if (card.is_graded and (card.is_black_label or card.is_error_certified)) else 1.0
+			open_offer = snappedf(maxf(1.0, anchor * rng.randf_range(float(ccfg.get("buyer_open_min", 0.84)), float(ccfg.get("buyer_open_max", 0.98))) * budget_mult * bonus_mult), 0.01)
+			max_willing = snappedf(maxf(open_offer, anchor * rng.randf_range(float(ccfg.get("buyer_max_min", 1.02)), float(ccfg.get("buyer_max_max", 1.16))) * budget_mult * bonus_mult), 0.01)
+			var lowballer: bool = rng.randf() < 0.35
+			claimed_app = snappedf(app_price * (rng.randf_range(0.78, 0.9) if lowballer else 1.0), 0.01)
+			market_val = app_price
+			speech_txt = "Mira, en %s tu %s (%s) sale a $%.2f. Te doy $%.2f en efectivo." % [
+				str(price_cfg.get("app_name", "Coleqtr")),
+				cdef.name,
+				label_txt,
+				claimed_app,
+				open_offer,
+			]
+
 		encounter = {
 			"type": "buy_haggle",
 			"turn": turn_idx + 1,
@@ -269,18 +297,44 @@ static func generate_next_encounter(
 			"market_val_usd": market_val,
 			"current_offer_usd": open_offer,
 			"max_willing_usd": max_willing,
+			"app_price_usd": app_price,
+			"claimed_app_usd": claimed_app,
+			"phone_checked": false,
 			"patience": 100,
-			"speech": "¡Me encanta tu %s (%s)! ¿Te sirven $%.2f en efectivo ahora mismo?" % [
-				cdef.name if cdef != null else card.definition_id,
-				label_txt,
-				open_offer,
-			],
+			"speech": speech_txt,
 			"resolved": false,
 		}
 	elif enc_type == "walkup_sell":
 		var raw_prospect: Dictionary = _build_convention_raw_card(day, turn_idx, set_cards, rng)
 		var c_dict: Dictionary = raw_prospect["card_dict"]
 		var ask_usd: float = float(raw_prospect["asking_price_usd"])
+		var min_accept: float = snappedf(ask_usd * 0.82, 0.01)
+		var counter_window: float = float(_price_conv_cfg(price_cfg).get("seller_counter_window", 0.88))
+		var w_app: float = ask_usd
+		var w_speech: String = "Traigo esta %s sin gradear. Te la dejo en $%.2f, puedes revisarla con tu lupa." % [
+			str(raw_prospect["card_name"]),
+			ask_usd,
+		]
+		var w_def_v: Variant = defs_by_id.get(str(c_dict.get("definition_id", "")), null)
+		var w_def: CardDefinition = w_def_v if w_def_v is CardDefinition else null
+		if not price_cfg.is_empty() and w_def != null:
+			# Modo dealer: el vendedor pide cerca del precio NM de la app; su mínimo depende de la condición real.
+			var ccfg_w: Dictionary = _price_conv_cfg(price_cfg)
+			var w_inst: CardInstance = CardInstance.from_dict(c_dict)
+			var wq: Dictionary = PriceGuideService.quote(w_inst, w_def, grading_companies, day, price_cfg, market_cfg)
+			w_app = maxf(0.5, float(wq.get("market_usd", ask_usd)))
+			var w_true: float = float(wq.get("true_value_usd", w_app))
+			var cond_ratio: float = clampf(w_true / w_app, 0.3, 1.0)
+			var cond_w: float = float(ccfg_w.get("seller_condition_weight", 0.6))
+			ask_usd = snappedf(maxf(0.75, w_app * rng.randf_range(float(ccfg_w.get("seller_ask_min", 0.86)), float(ccfg_w.get("seller_ask_max", 1.02)))), 0.01)
+			min_accept = snappedf(maxf(0.5, w_app * rng.randf_range(float(ccfg_w.get("seller_floor_min", 0.56)), float(ccfg_w.get("seller_floor_max", 0.8))) * lerpf(1.0, cond_ratio, cond_w)), 0.01)
+			min_accept = minf(min_accept, ask_usd)
+			w_speech = "Traigo esta %s sin gradear. En %s sale a $%.2f... te la dejo en $%.2f. Revísala si quieres." % [
+				str(raw_prospect["card_name"]),
+				str(price_cfg.get("app_name", "Coleqtr")),
+				w_app,
+				ask_usd,
+			]
 		encounter = {
 			"type": "walkup_sell",
 			"turn": turn_idx + 1,
@@ -290,13 +344,14 @@ static func generate_next_encounter(
 			"card_name": str(raw_prospect["card_name"]),
 			"card_badge": str(raw_prospect["finish"]).to_upper().replace("_", " "),
 			"asking_price_usd": ask_usd,
-			"min_accept_usd": snappedf(ask_usd * 0.82, 0.01),
+			"min_accept_usd": min_accept,
+			"app_price_usd": w_app,
+			"phone_checked": false,
+			"countered": false,
+			"counter_window": counter_window,
 			"card_dict": c_dict,
 			"patience": 100,
-			"speech": "Traigo esta %s sin gradear. Te la dejo en $%.2f, puedes revisarla con tu lupa." % [
-				str(raw_prospect["card_name"]),
-				ask_usd,
-			],
+			"speech": w_speech,
 			"resolved": false,
 		}
 	else:
@@ -310,6 +365,14 @@ static func generate_next_encounter(
 
 		var offer_raw: Dictionary = _build_convention_raw_card(day, turn_idx + 50, set_cards, rng)
 		var their_raw_val: float = float(offer_raw["base_raw_usd"])
+		if not price_cfg.is_empty():
+			if cdef != null:
+				my_val = float(PriceGuideService.quote(card, cdef, grading_companies, day, price_cfg, market_cfg).get("market_usd", my_val))
+			var t_dict: Dictionary = offer_raw["card_dict"]
+			var t_def_v: Variant = defs_by_id.get(str(t_dict.get("definition_id", "")), null)
+			if t_def_v is CardDefinition:
+				var t_inst: CardInstance = CardInstance.from_dict(t_dict)
+				their_raw_val = float(PriceGuideService.quote(t_inst, t_def_v as CardDefinition, grading_companies, day, price_cfg, market_cfg).get("market_usd", their_raw_val))
 		var cash_topup: float = snappedf(maxf(0.0, my_val * rng.randf_range(0.92, 1.12) - their_raw_val * 0.90), 0.01)
 		var badge_mine: String = "%s %s" % [card.grading_company, card.grade_label] if card.is_graded else card.finish.to_upper().replace("_", " ")
 
@@ -328,6 +391,7 @@ static func generate_next_encounter(
 			"offered_card_base_usd": their_raw_val,
 			"card_dict": offer_raw["card_dict"],
 			"cash_topup_usd": cash_topup,
+			"phone_checked": false,
 			"patience": 100,
 			"speech": "¿Cambias tu %s (%s) por mi %s Raw + $%.2f en efectivo? Revísala bajo la luz." % [
 				cdef.name if cdef != null else card.definition_id,
@@ -370,10 +434,14 @@ static func resolve_haggle_action(
 
 	var raise_mult: float = 1.08 if action == "counter_mild" else 1.18
 	var asked: float = snappedf(cur_offer * raise_mult, 0.01)
+	var pat_drop: int = 38 if action == "counter_mild" else 65
+	if action == "counter_app":
+		# "Mira mi cel": pedir exactamente el precio de la app. Molesta menos que un +18% a ciegas.
+		asked = snappedf(maxf(cur_offer, float(enc.get("app_price_usd", cur_offer))), 0.01)
+		pat_drop = 30
 	if asked <= max_willing + 0.01:
 		return _finalize_booth_sale(session, enc, target_uid, asked, profile, inventory)
 
-	var pat_drop: int = 38 if action == "counter_mild" else 65
 	patience = maxi(0, patience - pat_drop)
 	enc["patience"] = patience
 	if patience <= 0:
@@ -416,6 +484,25 @@ static func resolve_walkup_buy(
 		return {"ok": true, "turn_ended": true, "bought": false, "message": "Pasaste de esta compra."}
 
 	var price: float = float(enc.get("asking_price_usd", 0.0))
+	if action.begins_with("offer:"):
+		# Oferta de dealer como % del precio de la app ("te doy 70% de Coleqtr").
+		var pct: float = clampf(float(action.substr(6)), 0.05, 1.5)
+		var app_px: float = float(enc.get("app_price_usd", price))
+		var offer_usd: float = snappedf(maxf(0.25, app_px * pct), 0.01)
+		var floor_usd: float = float(enc.get("min_accept_usd", price * 0.82))
+		if offer_usd >= floor_usd - 0.01:
+			price = minf(offer_usd, price)
+		else:
+			var window: float = float(enc.get("counter_window", 0.88))
+			if offer_usd >= floor_usd * window and not bool(enc.get("countered", false)):
+				enc["countered"] = true
+				enc["asking_price_usd"] = floor_usd
+				enc["patience"] = maxi(0, int(enc.get("patience", 100)) - 40)
+				enc["speech"] = "Mmm, $%.2f es muy poco. Lo menos que acepto es $%.2f, ¿va?" % [offer_usd, floor_usd]
+				return {"ok": true, "turn_ended": false, "bought": false, "message": "El vendedor contraofertó $%.2f." % floor_usd}
+			enc["resolved"] = true
+			session["current_turn"] = int(session.get("current_turn", 0)) + 1
+			return {"ok": true, "turn_ended": true, "bought": false, "message": "\"$%.2f? Ni loco.\" El vendedor se fue a otra mesa." % offer_usd}
 	if action == "haggle_15":
 		var counter_usd: float = snappedf(price * 0.85, 0.01)
 		var min_acc: float = float(enc.get("min_accept_usd", price * 0.82))
@@ -560,6 +647,21 @@ static func _finalize_booth_sale(
 		"sale_usd": price_usd,
 		"message": "¡Trato cerrado! Vendiste %s por $%.2f a %s." % [card_lbl, price_usd, buyer_lbl],
 	}
+
+
+## Marca que el jugador revisó el precio en su cel para el encuentro actual (desbloquea la info de mercado).
+static func mark_phone_checked(session: Dictionary) -> Dictionary:
+	var raw_enc: Variant = session.get("current_encounter", {})
+	if not (raw_enc is Dictionary) or (raw_enc as Dictionary).is_empty():
+		return {}
+	var enc: Dictionary = raw_enc
+	enc["phone_checked"] = true
+	return enc
+
+
+static func _price_conv_cfg(price_cfg: Dictionary) -> Dictionary:
+	var raw: Variant = price_cfg.get("convention", {})
+	return raw if raw is Dictionary else {}
 
 
 static func _remove_uid_from_showcase(session: Dictionary, uid: String) -> void:
