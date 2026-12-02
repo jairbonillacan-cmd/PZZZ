@@ -108,6 +108,27 @@
       "reward_packs": 3
     },
     {
+      "id": "dex_abyss_14",
+      "title": "Abismo Completo",
+      "description": "Descubre las 14 especies de Eclipse Abisal, incluidas sus 2 raras secretas.",
+      "set_id": "set_02_abyss",
+      "metric": "discovered_species",
+      "target": 14,
+      "reward_cash_usd": 140.0,
+      "reward_rep": 10,
+      "reward_packs": 0
+    },
+    {
+      "id": "dex_vintage_12",
+      "title": "Archivista de 1999",
+      "description": "Reúne las 12 especies de Orígenes 1999. Solo salen en sobres vintage, encargos y subastas.",
+      "set_id": "set_vintage_1999",
+      "metric": "discovered_species",
+      "target": 12,
+      "reward_cash_usd": 350.0,
+      "reward_rep": 18,
+      "reward_packs": 0
+    },    {
       "id": "grail_owner",
       "title": "Joya Suprema",
       "description": "Posee un Slab de élite: VGS Black Label, CGA Pristine/Error 10 o LGA 990+.",

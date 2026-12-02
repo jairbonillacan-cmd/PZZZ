@@ -7,7 +7,8 @@ static func evaluate_milestones(
 	profile: PlayerProfile,
 	inventory: InventoryService,
 	set_cards: Array[CardDefinition],
-	milestones_cfg: Dictionary
+	milestones_cfg: Dictionary,
+	extra_sets: Dictionary = {}
 ) -> Array[Dictionary]:
 	var results: Array[Dictionary] = []
 	if profile == null:
@@ -29,7 +30,16 @@ static func evaluate_milestones(
 		var mid: String = str(item.get("id", ""))
 		var metric: String = str(item.get("metric", ""))
 		var target: int = maxi(1, int(item.get("target", 1)))
-		var cur_val: int = _read_metric_value(metric, profile, discovered_species, grail_count)
+		# Metas de Set Dex de otras expansiones: "set_id" en la meta cuenta las especies de ese set.
+		var species_for_item: int = discovered_species
+		var item_set: String = str(item.get("set_id", ""))
+		if not item_set.is_empty() and extra_sets.has(item_set):
+			var other_cards: Array[CardDefinition] = []
+			for c_v: Variant in (extra_sets[item_set] as Array):
+				if c_v is CardDefinition:
+					other_cards.append(c_v)
+			species_for_item = int(profile.get_set_dex_progress(other_cards).get("discovered_species", 0))
+		var cur_val: int = _read_metric_value(metric, profile, species_for_item, grail_count)
 		var is_done: bool = cur_val >= target
 		var is_claimed: bool = profile.has_claimed_milestone(mid)
 		var pct: float = clampf(float(cur_val) / float(target), 0.0, 1.0)
@@ -60,12 +70,13 @@ static func claim_milestone(
 	profile: PlayerProfile,
 	inventory: InventoryService,
 	set_cards: Array[CardDefinition],
-	milestones_cfg: Dictionary
+	milestones_cfg: Dictionary,
+	extra_sets: Dictionary = {}
 ) -> Dictionary:
 	if profile == null or milestone_id.is_empty():
 		return {"ok": false, "reason": "Meta inválida."}
 
-	var evaluated: Array[Dictionary] = evaluate_milestones(profile, inventory, set_cards, milestones_cfg)
+	var evaluated: Array[Dictionary] = evaluate_milestones(profile, inventory, set_cards, milestones_cfg, extra_sets)
 	for m: Dictionary in evaluated:
 		if str(m.get("id", "")) != milestone_id:
 			continue

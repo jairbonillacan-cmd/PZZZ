@@ -41,6 +41,7 @@ func _initialize() -> void:
 	_test_guided_first_day_tutorial_milestones()
 	_test_ui_scale_setting_clamps_and_persists()
 	_test_save_migration_v1_to_v2_grandfathers_price_scans()
+	_test_per_set_dex_milestones()
 	await _test_audit_fixes_and_regressions()
 	await _test_3d_lifecycle_and_ui_state_regressions()
 
@@ -2266,8 +2267,8 @@ func _test_comprehensive_polish_milestones_loupe_and_ux() -> void:
 	var miles_cfg: Dictionary = card_db.call("get_milestones_config")
 	var raw_ml: Variant = miles_cfg.get("milestones", [])
 	_assert_true(
-		raw_ml is Array and (raw_ml as Array).size() == 12,
-		"milestones_config.json cargado con 4 metas tutorial del primer día y 8 metas progresivas de carrera"
+		raw_ml is Array and (raw_ml as Array).size() == 14,
+		"milestones_config.json cargado con 4 metas tutorial, 8 de carrera y 2 de Set Dex de otras expansiones"
 	)
 
 	career.reset_career(false)
@@ -3736,3 +3737,34 @@ func _test_save_migration_v1_to_v2_grandfathers_price_scans() -> void:
 		and int(pure.get("schema_version", 0)) == SaveService.SAVE_VERSION and (pure["profile"] as Dictionary).has("price_scans"),
 		"Migración de guardado v1→v2: copia de seguridad, cartas propias entran al portafolio de Coleqtr y delete_save limpia el respaldo"
 	)
+
+func _test_per_set_dex_milestones() -> void:
+	var card_db: Node = root.get_node_or_null("CardDatabase")
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if card_db == null or career == null:
+		return
+	career.reset_career(false)
+	var eab: Array[CardDefinition] = card_db.call("get_all_set_cards", "set_02_abyss")
+	for i: int in range(eab.size() - 1):
+		career.profile.record_card_discovered(eab[i].id, eab[i].supported_finishes[0])
+	var before: Dictionary = {}
+	for m: Dictionary in career.get_milestones_status():
+		if str(m.get("id", "")) == "dex_abyss_14":
+			before = m
+	career.profile.record_card_discovered(eab[eab.size() - 1].id, eab[eab.size() - 1].supported_finishes[0])
+	var after: Dictionary = {}
+	var gpr_master: Dictionary = {}
+	for m2: Dictionary in career.get_milestones_status():
+		if str(m2.get("id", "")) == "dex_abyss_14":
+			after = m2
+		elif str(m2.get("id", "")) == "dex_master_10":
+			gpr_master = m2
+	var claim: Dictionary = career.claim_milestone("dex_abyss_14")
+	_assert_true(
+		int(before.get("current_value", -1)) == eab.size() - 1 and not bool(before.get("can_claim", true))
+		and bool(after.get("can_claim", false)) and int(gpr_master.get("current_value", -1)) == 0
+		and bool(claim.get("ok", false)),
+		"Metas de Set Dex por expansión: Eclipse Abisal cuenta sus propias especies y no afecta a Génesis",
+		"before=%d after=%s gpr=%d" % [int(before.get("current_value", -1)), str(after.get("can_claim", false)), int(gpr_master.get("current_value", -1))]
+	)
+	career.reset_career(false)

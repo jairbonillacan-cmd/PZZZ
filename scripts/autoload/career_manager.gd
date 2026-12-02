@@ -1037,7 +1037,8 @@ func get_milestones_status() -> Array[Dictionary]:
 		profile,
 		inventory,
 		_get_set_cards("set_01_origins"),
-		_get_milestones_config()
+		_get_milestones_config(),
+		_get_all_sets_cards_map()
 	)
 
 
@@ -1218,7 +1219,8 @@ func claim_milestone(milestone_id: String) -> Dictionary:
 		profile,
 		inventory,
 		_get_set_cards("set_01_origins"),
-		_get_milestones_config()
+		_get_milestones_config(),
+		_get_all_sets_cards_map()
 	)
 	if bool(res.get("ok", false)):
 		if DisplayServer.get_name() != "headless":
@@ -1284,6 +1286,17 @@ func _get_upgrades_config() -> Dictionary:
 		if raw_cfg is Dictionary:
 			return raw_cfg
 	return {}
+
+
+## set_id -> cartas, para metas de Set Dex de cualquier expansión.
+func _get_all_sets_cards_map() -> Dictionary:
+	var out: Dictionary = {}
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	if card_db == null:
+		return out
+	for sid: String in card_db.get_set_ids():
+		out[sid] = _get_set_cards(sid)
+	return out
 
 
 func _get_set_cards(set_id: String) -> Array[CardDefinition]:
