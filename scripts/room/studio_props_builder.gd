@@ -4,6 +4,8 @@ extends Node3D
 
 static var _mats: Dictionary = {}
 
+var _upgrade_prop_nodes: Dictionary = {}
+
 
 static func clear_caches() -> void:
 	_mats.clear()
@@ -12,9 +14,13 @@ static func clear_caches() -> void:
 func _ready() -> void:
 	_build_studio_decor()
 	_apply_current_graphics()
+	sync_upgrade_props()
 	var events: Node = get_node_or_null("/root/GameEvents")
-	if events != null and not events.is_connected("settings_changed", _apply_current_graphics):
-		events.connect("settings_changed", _apply_current_graphics)
+	if events != null:
+		if not events.is_connected("settings_changed", _apply_current_graphics):
+			events.connect("settings_changed", _apply_current_graphics)
+		if events.has_signal("career_state_changed") and not events.is_connected("career_state_changed", sync_upgrade_props):
+			events.connect("career_state_changed", sync_upgrade_props)
 
 
 func _apply_current_graphics() -> void:
@@ -41,6 +47,10 @@ func _build_studio_decor() -> void:
 	_build_south_door()
 	_build_wall_posters()
 	_build_desk_chair()
+	_build_desk_laptop()
+	_build_desk_collector_accessories()
+	_build_upgrade_props()
+	_build_convention_booth()
 
 
 func _build_baseboards() -> void:
@@ -74,6 +84,30 @@ func _build_west_window() -> void:
 	var blind_mat: StandardMaterial3D = _get_mat("blind_slat", Color("#C9D1DC"), 0.72, 0.0)
 
 	_add_box("GlassPane", Vector3(0.02, 1.24, 1.46), Vector3(-0.01, 0.0, 0.0), night_glass_mat, win, false)
+
+	# Horizonte urbano nocturno detrás del cristal
+	var bldg_mat: StandardMaterial3D = _get_mat("skyline_bldg", Color("#0B1120"), 0.90, 0.0)
+	var win_warm_mat: StandardMaterial3D = _get_emissive_mat("skyline_warm", Color("#FDE68A"), Color("#F59E0B"), 1.6)
+	var win_cyan_mat: StandardMaterial3D = _get_emissive_mat("skyline_cyan", Color("#BAE6FD"), Color("#38BDF8"), 1.35)
+	var skyline_specs: Array[Dictionary] = [
+		{"z": -0.52, "w": 0.24, "h": 0.56},
+		{"z": -0.24, "w": 0.28, "h": 0.78},
+		{"z": 0.08, "w": 0.22, "h": 0.48},
+		{"z": 0.34, "w": 0.26, "h": 0.84},
+		{"z": 0.58, "w": 0.20, "h": 0.42},
+	]
+	for bi: int in range(skyline_specs.size()):
+		var bsp: Dictionary = skyline_specs[bi]
+		var bh: float = float(bsp["h"])
+		var bz: float = float(bsp["z"])
+		var bw: float = float(bsp["w"])
+		_add_box("SkyBldg_%d" % bi, Vector3(0.012, bh, bw), Vector3(0.002, -0.62 + bh * 0.5, bz), bldg_mat, win, false)
+		for row_w: int in range(3):
+			var wy: float = -0.50 + float(row_w) * 0.14
+			if wy < -0.62 + bh - 0.08:
+				var wm: StandardMaterial3D = win_warm_mat if (bi + row_w) % 2 == 0 else win_cyan_mat
+				_add_box("SkyLit_%d_%d" % [bi, row_w], Vector3(0.004, 0.028, 0.036), Vector3(0.010, wy, bz - 0.03 + float(row_w % 2) * 0.06), wm, win, false)
+
 	_add_box("FrameTop", Vector3(0.07, 0.06, 1.56), Vector3(0.01, 0.65, 0.0), frame_mat, win, false)
 	_add_box("FrameBot", Vector3(0.11, 0.06, 1.62), Vector3(0.03, -0.65, 0.0), frame_mat, win, false)
 	_add_box("FrameL", Vector3(0.07, 1.32, 0.06), Vector3(0.01, 0.0, -0.75), frame_mat, win, false)
@@ -86,10 +120,10 @@ func _build_west_window() -> void:
 
 
 func _build_east_bookshelf() -> void:
-	var shelf_body: StaticBody3D = StaticBody3D.new()
+	var shelf_body: CollectorBookshelf = CollectorBookshelf.new()
 	shelf_body.name = "CollectorBookshelf"
 	shelf_body.position = Vector3(2.56, 0.0, 0.28)
-	shelf_body.collision_layer = 1
+	shelf_body.collision_layer = 3
 	shelf_body.collision_mask = 0
 	add_child(shelf_body)
 
@@ -136,24 +170,25 @@ func _build_east_bookshelf() -> void:
 
 
 func _build_shipping_counter() -> void:
-	var counter: StaticBody3D = StaticBody3D.new()
+	var counter: ShippingCounter = ShippingCounter.new()
 	counter.name = "ShippingCounter"
 	counter.position = Vector3(1.88, 0.0, 2.52)
-	counter.collision_layer = 1
+	counter.collision_layer = 3
 	counter.collision_mask = 0
 	add_child(counter)
 
 	var col: CollisionShape3D = CollisionShape3D.new()
 	var col_box: BoxShape3D = BoxShape3D.new()
-	col_box.size = Vector3(1.18, 0.80, 0.58)
+	col_box.size = Vector3(1.18, 0.92, 0.58)
 	col.shape = col_box
-	col.position = Vector3(0.0, 0.40, 0.0)
+	col.position = Vector3(0.0, 0.46, 0.0)
 	counter.add_child(col)
 
 	var wood_mat: StandardMaterial3D = _get_mat("shelf_oak", Color("#4A3423"), 0.56, 0.0)
 	var metal_mat: StandardMaterial3D = _get_mat("dark_metal", Color("#1F242D"), 0.38, 0.65)
 	var cardboard_mat: StandardMaterial3D = _get_mat("cardboard", Color("#A67C52"), 0.86, 0.0)
 	var mailer_mat: StandardMaterial3D = _get_mat("bubble_mailer", Color("#E8DFC5"), 0.78, 0.0)
+	var gold_tape_mat: StandardMaterial3D = _get_mat("sealed_gold", Color("#D4A34A"), 0.34, 0.55)
 
 	_add_box("CounterTop", Vector3(1.16, 0.05, 0.56), Vector3(0.0, 0.75, 0.0), wood_mat, counter)
 	_add_box("CounterShelf", Vector3(1.08, 0.035, 0.48), Vector3(0.0, 0.22, 0.0), wood_mat, counter)
@@ -161,17 +196,49 @@ func _build_shipping_counter() -> void:
 		for lz: float in [-0.23, 0.23]:
 			_add_box("Leg_%d_%d" % [int(lx * 10), int(lz * 10)], Vector3(0.045, 0.73, 0.045), Vector3(lx, 0.365, lz), metal_mat, counter)
 
-	# Cajas de envío CGS y sobres acolchados
+	# Cajas de envío y sobres acolchados
 	_add_box("ShippingBox1", Vector3(0.32, 0.22, 0.26), Vector3(-0.26, 0.885, -0.04), cardboard_mat, counter)
 	_add_box("ShippingBox2", Vector3(0.28, 0.16, 0.22), Vector3(-0.24, 1.075, -0.02), cardboard_mat, counter)
 	_add_box("MailerStack", Vector3(0.24, 0.09, 0.30), Vector3(0.26, 0.82, 0.02), mailer_mat, counter)
 
+	# Paquete físico de retorno de Slabs (se enciende cuando hay órdenes listas para abrir)
+	var return_parcel: Node3D = Node3D.new()
+	return_parcel.name = "ReturnParcelBox"
+	return_parcel.position = Vector3(0.04, 0.865, -0.02)
+	return_parcel.visible = false
+	counter.add_child(return_parcel)
+	_add_box("ParcelBody", Vector3(0.26, 0.18, 0.22), Vector3.ZERO, cardboard_mat, return_parcel)
+	_add_box("ParcelSealTape", Vector3(0.266, 0.028, 0.05), Vector3(0.0, 0.08, 0.0), gold_tape_mat, return_parcel, false)
+	counter.sync_parcel_visuals()
+
+	# Aplique de pared cálido (sin sombras) iluminando la zona de envíos y paquetes
+	var sconce_mat: StandardMaterial3D = _get_emissive_mat("shipping_sconce_glow", Color("#FFF3DC"), Color("#FDE68A"), 1.65)
+	_add_box("ShippingSconceBody", Vector3(0.28, 0.045, 0.07), Vector3(1.88, 1.88, 3.01), metal_mat, self, false)
+	_add_box("ShippingSconceBulb", Vector3(0.22, 0.018, 0.045), Vector3(1.88, 1.855, 3.00), sconce_mat, self, false)
+	var ship_light: OmniLight3D = OmniLight3D.new()
+	ship_light.name = "ShippingCornerLight"
+	ship_light.position = Vector3(1.88, 1.78, 2.52)
+	ship_light.light_color = Color(1.0, 0.90, 0.74, 1.0)
+	ship_light.light_energy = 0.78
+	ship_light.omni_range = 3.2
+	ship_light.shadow_enabled = false
+	add_child(ship_light)
+
 
 func _build_south_door() -> void:
-	var door: Node3D = Node3D.new()
+	var door: StudioDoor = StudioDoor.new()
 	door.name = "StudioDoor"
 	door.position = Vector3(-1.45, 0.0, 3.04)
+	door.collision_layer = 3
+	door.collision_mask = 0
 	add_child(door)
+
+	var col: CollisionShape3D = CollisionShape3D.new()
+	var col_box: BoxShape3D = BoxShape3D.new()
+	col_box.size = Vector3(0.96, 2.12, 0.12)
+	col.shape = col_box
+	col.position = Vector3(0.0, 1.06, 0.0)
+	door.add_child(col)
 
 	var frame_mat: StandardMaterial3D = _get_mat("wood_trim", Color("#3A2A1E"), 0.62, 0.0)
 	var slab_mat: StandardMaterial3D = _get_mat("door_slab", Color("#5B402B"), 0.58, 0.0)
@@ -187,27 +254,37 @@ func _build_south_door() -> void:
 
 func _build_wall_posters() -> void:
 	var frame_mat: StandardMaterial3D = _get_mat("poster_frame", Color("#161922"), 0.42, 0.10)
-	var poster_gold: StandardMaterial3D = _get_mat("poster_gold", Color("#3A3566"), 0.55, 0.05)
-	var poster_crimson: StandardMaterial3D = _get_mat("poster_crimson", Color("#5B2333"), 0.55, 0.05)
-	var accent_mat: StandardMaterial3D = _get_mat("sealed_gold", Color("#D4A34A"), 0.34, 0.55)
+	var mat_board: StandardMaterial3D = _get_mat("poster_matboard", Color("#0F172A"), 0.78, 0.0)
+	var poster_gold: StandardMaterial3D = _get_mat("poster_gold", Color("#1E293B"), 0.55, 0.08)
+	var poster_crimson: StandardMaterial3D = _get_mat("poster_crimson", Color("#2A1624"), 0.55, 0.08)
+	var pca_red: StandardMaterial3D = _get_mat("badge_pca", Color("#DC2626"), 0.35, 0.25)
+	var vgs_gold: StandardMaterial3D = _get_mat("sealed_gold", Color("#D4A34A"), 0.30, 0.65)
+	var cga_em: StandardMaterial3D = _get_mat("badge_cga", Color("#10B981"), 0.32, 0.35)
+	var lga_cyan: StandardMaterial3D = _get_emissive_mat("badge_lga", Color("#0EA5E9"), Color("#38BDF8"), 0.85)
 
-	# Póster en pared Norte a la derecha del escritorio
+	# Cuadro en pared Norte: vitrina gráfica de las 4 certificadoras (PCA / VGS / CGA / LGA)
 	var p1: Node3D = Node3D.new()
 	p1.name = "PosterNorth"
 	p1.position = Vector3(1.52, 1.62, -1.61)
 	add_child(p1)
-	_add_box("Frame", Vector3(0.68, 0.92, 0.03), Vector3.ZERO, frame_mat, p1, false)
-	_add_box("Art", Vector3(0.60, 0.84, 0.012), Vector3(0.0, 0.0, 0.016), poster_gold, p1, false)
-	_add_box("Emblem", Vector3(0.24, 0.32, 0.008), Vector3(0.0, 0.04, 0.024), accent_mat, p1, false)
+	_add_box("Frame", Vector3(0.72, 0.96, 0.03), Vector3.ZERO, frame_mat, p1, false)
+	_add_box("MatBoard", Vector3(0.64, 0.88, 0.012), Vector3(0.0, 0.0, 0.014), mat_board, p1, false)
+	_add_box("Art", Vector3(0.54, 0.76, 0.008), Vector3(0.0, 0.0, 0.020), poster_gold, p1, false)
+	_add_box("BarPCA", Vector3(0.42, 0.08, 0.006), Vector3(0.0, 0.22, 0.026), pca_red, p1, false)
+	_add_box("BarVGS", Vector3(0.42, 0.08, 0.006), Vector3(0.0, 0.07, 0.026), vgs_gold, p1, false)
+	_add_box("BarCGA", Vector3(0.42, 0.08, 0.006), Vector3(0.0, -0.08, 0.026), cga_em, p1, false)
+	_add_box("BarLGA", Vector3(0.42, 0.08, 0.006), Vector3(0.0, -0.23, 0.026), lga_cyan, p1, false)
 
-	# Póster en pared Sur (visible al girar 180°)
+	# Cuadro en pared Sur: emblema prismático enmarcado
 	var p2: Node3D = Node3D.new()
 	p2.name = "PosterSouth"
 	p2.position = Vector3(0.25, 1.60, 3.04)
 	add_child(p2)
 	_add_box("Frame", Vector3(0.76, 0.98, 0.03), Vector3.ZERO, frame_mat, p2, false)
-	_add_box("Art", Vector3(0.68, 0.90, 0.012), Vector3(0.0, 0.0, -0.016), poster_crimson, p2, false)
-	_add_box("Emblem", Vector3(0.26, 0.36, 0.008), Vector3(0.0, 0.02, -0.024), accent_mat, p2, false)
+	_add_box("MatBoard", Vector3(0.68, 0.90, 0.012), Vector3(0.0, 0.0, -0.014), mat_board, p2, false)
+	_add_box("Art", Vector3(0.58, 0.78, 0.008), Vector3(0.0, 0.0, -0.020), poster_crimson, p2, false)
+	_add_box("EmblemOuter", Vector3(0.32, 0.44, 0.006), Vector3(0.0, 0.02, -0.026), vgs_gold, p2, false)
+	_add_box("EmblemInner", Vector3(0.24, 0.36, 0.006), Vector3(0.0, 0.02, -0.030), poster_gold, p2, false)
 
 
 func _build_desk_chair() -> void:
@@ -242,6 +319,233 @@ func _build_desk_chair() -> void:
 	_add_box("ArmR", Vector3(0.05, 0.035, 0.30), Vector3(0.25, 0.64, 0.02), metal_mat, chair)
 	_add_box("ArmPostL", Vector3(0.035, 0.18, 0.035), Vector3(-0.25, 0.55, 0.06), metal_mat, chair)
 	_add_box("ArmPostR", Vector3(0.035, 0.18, 0.035), Vector3(0.25, 0.55, 0.06), metal_mat, chair)
+
+
+func _build_desk_laptop() -> void:
+	var laptop: DeskLaptop = DeskLaptop.new()
+	laptop.name = "DeskLaptop"
+	laptop.position = Vector3(-0.62, 0.77, -0.60)
+	laptop.rotation = Vector3(0.0, deg_to_rad(24.0), 0.0)
+	laptop.collision_layer = 3
+	laptop.collision_mask = 0
+	add_child(laptop)
+
+	var col: CollisionShape3D = CollisionShape3D.new()
+	var col_box: BoxShape3D = BoxShape3D.new()
+	col_box.size = Vector3(0.30, 0.21, 0.24)
+	col.shape = col_box
+	col.position = Vector3(0.0, 0.10, 0.0)
+	laptop.add_child(col)
+
+	var chassis_mat: StandardMaterial3D = _get_mat("laptop_chassis", Color("#1E2430"), 0.34, 0.72)
+	var keys_mat: StandardMaterial3D = _get_mat("laptop_keys", Color("#0F131B"), 0.72, 0.12)
+	var screen_bg_mat: StandardMaterial3D = _get_emissive_mat("laptop_screen_bg", Color("#0B1324"), Color("#0F2948"), 0.75)
+	var screen_header_mat: StandardMaterial3D = _get_emissive_mat("laptop_screen_hdr", Color("#1D4ED8"), Color("#38BDF8"), 1.35)
+	var screen_card_mat: StandardMaterial3D = _get_emissive_mat("laptop_screen_card", Color("#16233B"), Color("#22D3EE"), 0.55)
+	var screen_gold_mat: StandardMaterial3D = _get_emissive_mat("laptop_screen_gold", Color("#B45309"), Color("#FACC15"), 1.25)
+
+	_add_box("LaptopBase", Vector3(0.28, 0.014, 0.19), Vector3(0.0, 0.007, 0.02), chassis_mat, laptop, false)
+	_add_box("LaptopKeys", Vector3(0.24, 0.004, 0.11), Vector3(0.0, 0.015, 0.01), keys_mat, laptop, false)
+	var lid: Node3D = Node3D.new()
+	lid.name = "LaptopLid"
+	lid.position = Vector3(0.0, 0.014, -0.075)
+	lid.rotation = Vector3(deg_to_rad(-18.0), 0.0, 0.0)
+	laptop.add_child(lid)
+	_add_box("ScreenFrame", Vector3(0.28, 0.18, 0.010), Vector3(0.0, 0.09, 0.0), chassis_mat, lid, false)
+	_add_box("ScreenGlow", Vector3(0.255, 0.155, 0.003), Vector3(0.0, 0.09, 0.0055), screen_bg_mat, lid, false)
+	_add_box("ScreenHeaderBar", Vector3(0.242, 0.022, 0.002), Vector3(0.0, 0.150, 0.0072), screen_header_mat, lid, false)
+	_add_box("ScreenWidgetL", Vector3(0.110, 0.088, 0.002), Vector3(-0.062, 0.084, 0.0072), screen_card_mat, lid, false)
+	_add_box("ScreenWidgetR", Vector3(0.110, 0.088, 0.002), Vector3(0.062, 0.084, 0.0072), screen_card_mat, lid, false)
+	_add_box("ScreenGoldTicker", Vector3(0.242, 0.012, 0.002), Vector3(0.0, 0.024, 0.0072), screen_gold_mat, lid, false)
+
+
+func _build_desk_collector_accessories() -> void:
+	var acc_root: Node3D = Node3D.new()
+	acc_root.name = "DeskCollectorAccessories"
+	add_child(acc_root)
+
+	var acrylic_mat: StandardMaterial3D = _get_mat("acc_acrylic", Color("#CBD5E1"), 0.14, 0.12)
+	var sleeve_pack_mat: StandardMaterial3D = _get_mat("acc_sleeves", Color("#E2E8F0"), 0.25, 0.08)
+	var toploader_pack_mat: StandardMaterial3D = _get_mat("acc_toploaders", Color("#93C5FD"), 0.18, 0.18)
+	var brass_mat: StandardMaterial3D = _get_mat("brass", Color("#C9A24D"), 0.30, 0.78)
+	var lens_mat: StandardMaterial3D = _get_mat("loupe_lens", Color("#BAE6FD"), 0.06, 0.25)
+	var mug_mat: StandardMaterial3D = _get_mat("collector_mug", Color("#1E293B"), 0.36, 0.05)
+	var cork_mat: StandardMaterial3D = _get_mat("coaster_cork", Color("#8C6239"), 0.90, 0.0)
+	var coffee_mat: StandardMaterial3D = _get_mat("coffee_top", Color("#2C1810"), 0.15, 0.05)
+
+	# Organizador de Sleeves y Toploaders detrás del dispensador
+	var caddy: Node3D = Node3D.new()
+	caddy.name = "SupplyCaddy"
+	caddy.position = Vector3(0.60, 0.77, -1.14)
+	caddy.rotation = Vector3(0.0, deg_to_rad(-12.0), 0.0)
+	acc_root.add_child(caddy)
+	_add_box("CaddyBase", Vector3(0.20, 0.012, 0.11), Vector3(0.0, 0.006, 0.0), acrylic_mat, caddy, false)
+	_add_box("CaddyBack", Vector3(0.20, 0.085, 0.008), Vector3(0.0, 0.045, -0.051), acrylic_mat, caddy, false)
+	_add_box("SleeveStack", Vector3(0.072, 0.092, 0.028), Vector3(-0.045, 0.052, 0.0), sleeve_pack_mat, caddy, false)
+	_add_box("ToploaderStack", Vector3(0.080, 0.104, 0.036), Vector3(0.045, 0.058, 0.0), toploader_pack_mat, caddy, false)
+
+	# Lupa de tasación 10x de latón descansando junto al tapete
+	var loupe: Node3D = Node3D.new()
+	loupe.name = "JewelerLoupeProp"
+	loupe.position = Vector3(-0.46, 0.77, -0.84)
+	loupe.rotation = Vector3(0.0, deg_to_rad(32.0), 0.0)
+	acc_root.add_child(loupe)
+	var ring_m: MeshInstance3D = MeshInstance3D.new()
+	ring_m.name = "LoupeBezel"
+	var ring_c: CylinderMesh = CylinderMesh.new()
+	ring_c.top_radius = 0.022
+	ring_c.bottom_radius = 0.022
+	ring_c.height = 0.018
+	ring_c.material = brass_mat
+	ring_m.mesh = ring_c
+	ring_m.position = Vector3(0.0, 0.009, 0.0)
+	ring_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	loupe.add_child(ring_m)
+
+	var lens_m: MeshInstance3D = MeshInstance3D.new()
+	lens_m.name = "LoupeGlass"
+	var lens_c: CylinderMesh = CylinderMesh.new()
+	lens_c.top_radius = 0.017
+	lens_c.bottom_radius = 0.017
+	lens_c.height = 0.020
+	lens_c.material = lens_mat
+	lens_m.mesh = lens_c
+	lens_m.position = Vector3(0.0, 0.009, 0.0)
+	lens_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	loupe.add_child(lens_m)
+	_add_box("LoupeSwingCover", Vector3(0.046, 0.014, 0.030), Vector3(0.028, 0.008, 0.012), brass_mat, loupe, false)
+
+	# Posavasos de corcho + taza nocturna en esquina derecha frontal
+	var mug_root: Node3D = Node3D.new()
+	mug_root.name = "CollectorMug"
+	mug_root.position = Vector3(0.78, 0.77, -0.56)
+	acc_root.add_child(mug_root)
+	var coaster: MeshInstance3D = MeshInstance3D.new()
+	var coaster_c: CylinderMesh = CylinderMesh.new()
+	coaster_c.top_radius = 0.048
+	coaster_c.bottom_radius = 0.048
+	coaster_c.height = 0.006
+	coaster_c.material = cork_mat
+	coaster.mesh = coaster_c
+	coaster.position = Vector3(0.0, 0.003, 0.0)
+	coaster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mug_root.add_child(coaster)
+
+	var cup: MeshInstance3D = MeshInstance3D.new()
+	var cup_c: CylinderMesh = CylinderMesh.new()
+	cup_c.top_radius = 0.038
+	cup_c.bottom_radius = 0.034
+	cup_c.height = 0.092
+	cup_c.material = mug_mat
+	cup.mesh = cup_c
+	cup.position = Vector3(0.0, 0.052, 0.0)
+	cup.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mug_root.add_child(cup)
+
+	var coffee: MeshInstance3D = MeshInstance3D.new()
+	var coffee_c: CylinderMesh = CylinderMesh.new()
+	coffee_c.top_radius = 0.033
+	coffee_c.bottom_radius = 0.033
+	coffee_c.height = 0.004
+	coffee_c.material = coffee_mat
+	coffee.mesh = coffee_c
+	coffee.position = Vector3(0.0, 0.095, 0.0)
+	coffee.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mug_root.add_child(coffee)
+	_add_box("MugHandle", Vector3(0.022, 0.052, 0.012), Vector3(0.044, 0.054, 0.0), mug_mat, mug_root, false)
+
+
+func _build_upgrade_props() -> void:
+	var cloth_mat: StandardMaterial3D = _get_mat("upg_microfiber", Color("#0EA5E9"), 0.90, 0.0)
+	var cloth_trim_mat: StandardMaterial3D = _get_mat("upg_microfiber_trim", Color("#38BDF8"), 0.86, 0.0)
+	var spray_mat: StandardMaterial3D = _get_mat("upg_spray", Color("#E2E8F0"), 0.18, 0.12)
+	var metal_mat: StandardMaterial3D = _get_mat("dark_metal", Color("#1F242D"), 0.38, 0.65)
+	var brass_mat: StandardMaterial3D = _get_mat("brass", Color("#C9A24D"), 0.30, 0.78)
+	var uv_glow_mat: StandardMaterial3D = _get_emissive_mat("upg_uv_glow", Color("#A855F7"), Color("#8B5CF6"), 2.4)
+	var cracker_red_mat: StandardMaterial3D = _get_mat("upg_cracker_grip", Color("#B91C1C"), 0.52, 0.10)
+	var case_wood_mat: StandardMaterial3D = _get_mat("upg_case_wood", Color("#1E1B24"), 0.44, 0.12)
+	var case_led_mat: StandardMaterial3D = _get_emissive_mat("upg_case_led", Color("#FFFBEB"), Color("#FDE68A"), 2.2)
+	var grail_gold_mat: StandardMaterial3D = _get_emissive_mat("upg_grail_slab", Color("#F59E0B"), Color("#FACC15"), 1.05)
+
+	# 1. Paño de Microfibra Pro + spray limpiador junto al tapete
+	var micro_grp: Node3D = Node3D.new()
+	micro_grp.name = "UpgradeProp_MicrofiberKit"
+	micro_grp.position = Vector3(-0.35, 0.77, -0.64)
+	micro_grp.rotation = Vector3(0.0, deg_to_rad(14.0), 0.0)
+	micro_grp.visible = false
+	add_child(micro_grp)
+	_add_box("MicrofiberFoldA", Vector3(0.11, 0.008, 0.11), Vector3(0.0, 0.004, 0.0), cloth_mat, micro_grp, false)
+	_add_box("MicrofiberFoldB", Vector3(0.10, 0.006, 0.095), Vector3(0.004, 0.011, -0.003), cloth_trim_mat, micro_grp, false)
+	var spray_m: MeshInstance3D = MeshInstance3D.new()
+	spray_m.name = "CleaningSprayBottle"
+	var spray_cyl: CylinderMesh = CylinderMesh.new()
+	spray_cyl.top_radius = 0.014
+	spray_cyl.bottom_radius = 0.015
+	spray_cyl.height = 0.072
+	spray_cyl.material = spray_mat
+	spray_m.mesh = spray_cyl
+	spray_m.position = Vector3(-0.075, 0.036, -0.02)
+	spray_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	micro_grp.add_child(spray_m)
+	_add_box("SprayCap", Vector3(0.022, 0.018, 0.022), Vector3(-0.075, 0.080, -0.02), metal_mat, micro_grp, false)
+	_upgrade_prop_nodes["microfiber_kit"] = micro_grp
+
+	# 2. Escáner UV Forense Pro con emisor ultravioleta junto a la lámpara
+	var uv_grp: Node3D = Node3D.new()
+	uv_grp.name = "UpgradeProp_UvScannerRing"
+	uv_grp.position = Vector3(-0.46, 0.77, -1.04)
+	uv_grp.rotation = Vector3(0.0, deg_to_rad(28.0), 0.0)
+	uv_grp.visible = false
+	add_child(uv_grp)
+	_add_box("UvPodBase", Vector3(0.12, 0.018, 0.075), Vector3(0.0, 0.009, 0.0), metal_mat, uv_grp, false)
+	_add_box("UvArmPost", Vector3(0.020, 0.145, 0.020), Vector3(0.0, 0.082, -0.024), metal_mat, uv_grp, false)
+	_add_box("UvHead", Vector3(0.115, 0.024, 0.044), Vector3(0.0, 0.155, 0.006), metal_mat, uv_grp, false)
+	_add_box("UvEmitterTube", Vector3(0.095, 0.009, 0.022), Vector3(0.0, 0.141, 0.008), uv_glow_mat, uv_grp, false)
+	_upgrade_prop_nodes["uv_pro_scanner"] = uv_grp
+
+	# 3. Cortador de Precisión de Slabs (Crack & Resubmit 0% daño)
+	var crack_grp: Node3D = Node3D.new()
+	crack_grp.name = "UpgradeProp_SlabCrackerTool"
+	crack_grp.position = Vector3(0.46, 0.77, -0.62)
+	crack_grp.rotation = Vector3(0.0, deg_to_rad(-24.0), 0.0)
+	crack_grp.visible = false
+	add_child(crack_grp)
+	_add_box("CrackerMat", Vector3(0.15, 0.008, 0.095), Vector3(0.0, 0.004, 0.0), metal_mat, crack_grp, false)
+	_add_box("CrackerJawL", Vector3(0.09, 0.016, 0.018), Vector3(-0.015, 0.016, -0.015), brass_mat, crack_grp, false)
+	_add_box("CrackerJawR", Vector3(0.09, 0.016, 0.018), Vector3(-0.015, 0.016, 0.015), brass_mat, crack_grp, false)
+	_add_box("CrackerHandleA", Vector3(0.068, 0.016, 0.016), Vector3(0.042, 0.016, -0.020), cracker_red_mat, crack_grp, false)
+	_add_box("CrackerHandleB", Vector3(0.068, 0.016, 0.016), Vector3(0.042, 0.016, 0.020), cracker_red_mat, crack_grp, false)
+	_upgrade_prop_nodes["slab_cracker_pro"] = crack_grp
+
+	# 4. Vitrina Mural Iluminada de Griales en la pared Norte (izquierda del póster)
+	var wall_grp: Node3D = Node3D.new()
+	wall_grp.name = "UpgradeProp_WallGrailCase"
+	wall_grp.position = Vector3(-1.38, 1.66, -1.60)
+	wall_grp.visible = false
+	add_child(wall_grp)
+	_add_box("WallCaseFrame", Vector3(0.86, 0.42, 0.065), Vector3.ZERO, case_wood_mat, wall_grp, false)
+	_add_box("WallCaseBack", Vector3(0.78, 0.34, 0.012), Vector3(0.0, 0.0, 0.024), metal_mat, wall_grp, false)
+	_add_box("WallCaseLedBar", Vector3(0.76, 0.014, 0.016), Vector3(0.0, 0.165, 0.036), case_led_mat, wall_grp, false)
+	_add_box("WallCaseGoldTrim", Vector3(0.86, 0.014, 0.072), Vector3(0.0, -0.21, 0.0), brass_mat, wall_grp, false)
+	for gi: int in range(3):
+		var gx: float = -0.24 + float(gi) * 0.24
+		_add_box("WallGrailSlab_%d" % gi, Vector3(0.145, 0.225, 0.014), Vector3(gx, -0.01, 0.038), grail_gold_mat, wall_grp, false)
+	_upgrade_prop_nodes["wall_display_case"] = wall_grp
+
+
+func sync_upgrade_props() -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	for upg_id_var: Variant in _upgrade_prop_nodes.keys():
+		var upg_id: String = str(upg_id_var)
+		var node_var: Variant = _upgrade_prop_nodes[upg_id_var]
+		if node_var is Node3D and is_instance_valid(node_var):
+			var n3: Node3D = node_var
+			n3.visible = (career != null and career.profile != null and career.profile.has_upgrade(upg_id))
+
+
+func _build_convention_booth() -> void:
+	var booth: ConventionBoothBuilder = ConventionBoothBuilder.new()
+	add_child(booth)
 
 
 func _add_box(

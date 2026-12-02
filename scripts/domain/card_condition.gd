@@ -15,6 +15,8 @@ var edge_wear: float = 0.0
 var surface_wear: float = 0.0
 var scratches: Array[Dictionary] = []
 var misprint_type: String = ""
+var authenticity_flag: String = "genuine"
+var surface_dust: float = 0.0
 
 
 static func create_pack_fresh(rng_seed: int) -> CardCondition:
@@ -24,60 +26,88 @@ static func create_pack_fresh(rng_seed: int) -> CardCondition:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = cond.defect_seed
 
-	var quality_roll: float = rng.randf()
-	if quality_roll < 0.28:
-		# Candidata real a GEM MT 10 (~28% de cartas recién impresas)
-		cond.centering_x = clampf(0.50 + rng.randf_range(-0.042, 0.042), 0.20, 0.80)
-		cond.centering_y = clampf(0.50 + rng.randf_range(-0.042, 0.042), 0.20, 0.80)
-		cond.corner_wear = rng.randf_range(0.0, 0.025)
-		cond.edge_wear = rng.randf_range(0.0, 0.025)
-		cond.surface_wear = rng.randf_range(0.0, 0.022)
-		if rng.randf() < 0.15:
-			cond.scratches.append(_make_scratch(rng, 0.05, 0.12))
-	elif quality_roll < 0.80:
-		# Rango MINT 9 (~52%): ligero descentrado o micro-marca de fábrica
-		var off_axis: int = rng.randi_range(0, 2)
-		if off_axis == 0:
-			var sign_x: float = -1.0 if rng.randf() < 0.5 else 1.0
-			cond.centering_x = clampf(0.50 + sign_x * rng.randf_range(0.055, 0.092), 0.20, 0.80)
-			cond.centering_y = clampf(0.50 + rng.randf_range(-0.04, 0.04), 0.20, 0.80)
-			cond.corner_wear = rng.randf_range(0.01, 0.06)
-			cond.edge_wear = rng.randf_range(0.01, 0.06)
-			cond.surface_wear = rng.randf_range(0.01, 0.05)
-		elif off_axis == 1:
-			cond.centering_x = clampf(0.50 + rng.randf_range(-0.045, 0.045), 0.20, 0.80)
-			cond.centering_y = clampf(0.50 + rng.randf_range(-0.045, 0.045), 0.20, 0.80)
-			cond.corner_wear = rng.randf_range(0.07, 0.13)
-			cond.edge_wear = rng.randf_range(0.05, 0.11)
-			cond.surface_wear = rng.randf_range(0.02, 0.06)
-		else:
-			cond.centering_x = clampf(0.50 + rng.randf_range(-0.045, 0.045), 0.20, 0.80)
-			cond.centering_y = clampf(0.50 + rng.randf_range(-0.045, 0.045), 0.20, 0.80)
-			cond.corner_wear = rng.randf_range(0.01, 0.05)
-			cond.edge_wear = rng.randf_range(0.01, 0.05)
-			cond.surface_wear = rng.randf_range(0.03, 0.07)
-			cond.scratches.append(_make_scratch(rng, 0.22, 0.34))
-	else:
-		# Rango NM-MT 8 (~20%): descentrado visible o línea de rodillo de imprenta
-		var defect_kind: int = rng.randi_range(0, 1)
-		if defect_kind == 0:
-			var sign_dir: float = -1.0 if rng.randf() < 0.5 else 1.0
-			cond.centering_x = clampf(0.50 + sign_dir * rng.randf_range(0.105, 0.145), 0.20, 0.80)
-			cond.centering_y = clampf(0.50 + rng.randf_range(-0.05, 0.05), 0.20, 0.80)
-			cond.corner_wear = rng.randf_range(0.03, 0.11)
-			cond.edge_wear = rng.randf_range(0.03, 0.11)
-			cond.surface_wear = rng.randf_range(0.02, 0.08)
-		else:
-			cond.centering_x = clampf(0.50 + rng.randf_range(-0.06, 0.06), 0.20, 0.80)
-			cond.centering_y = clampf(0.50 + rng.randf_range(-0.06, 0.06), 0.20, 0.80)
-			cond.corner_wear = rng.randf_range(0.14, 0.22)
-			cond.edge_wear = rng.randf_range(0.12, 0.20)
-			cond.surface_wear = rng.randf_range(0.06, 0.14)
-			var scratch_count: int = rng.randi_range(1, 2)
-			for _i: int in range(scratch_count):
-				cond.scratches.append(_make_scratch(rng, 0.35, 0.55))
+	# Perfil Pack Fresh real: cero bordes comidos de uso y cero rayones diagonales humanos.
+	cond.edge_wear = rng.randf_range(0.0, 0.008)
+	cond.surface_wear = rng.randf_range(0.0, 0.009)
 
-	cond.corner_wear_per_corner = _generate_corner_weights(rng, cond.corner_wear)
+	var quality_roll: float = rng.randf()
+	if quality_roll < 0.008:
+		# <1% Misprint auténtico de imprenta (coleccionable para CGA ERROR)
+		cond.corner_wear = rng.randf_range(0.002, 0.008)
+		cond.corner_wear_per_corner = _generate_factory_back_dots(rng, 0, 0.0, 0.0)
+		var mp_r: float = rng.randf()
+		if mp_r < 0.50:
+			var s_mp: float = -1.0 if rng.randf() < 0.5 else 1.0
+			cond.misprint_type = "factory_miscut"
+			cond.centering_x = clampf(0.50 + s_mp * rng.randf_range(0.195, 0.235), 0.20, 0.80)
+			cond.centering_y = clampf(0.50 + rng.randf_range(-0.04, 0.04), 0.20, 0.80)
+		elif mp_r < 0.80:
+			cond.misprint_type = "holo_shift"
+			cond.centering_x = clampf(0.50 + rng.randf_range(-0.035, 0.035), 0.20, 0.80)
+			cond.centering_y = clampf(0.50 + rng.randf_range(-0.035, 0.035), 0.20, 0.80)
+		else:
+			cond.misprint_type = "ink_error"
+			cond.centering_x = clampf(0.50 + rng.randf_range(-0.035, 0.035), 0.20, 0.80)
+			cond.centering_y = clampf(0.50 + rng.randf_range(-0.035, 0.035), 0.20, 0.80)
+	elif quality_roll < 0.415:
+		# ~40.7% GEM MT 10 (rango real 35-45%): visualmente impecable de fábrica
+		cond.centering_x = clampf(0.50 + rng.randf_range(-0.043, 0.043), 0.20, 0.80)
+		cond.centering_y = clampf(0.50 + rng.randf_range(-0.043, 0.043), 0.20, 0.80)
+		cond.corner_wear = rng.randf_range(0.0, 0.007)
+		cond.corner_wear_per_corner = _generate_factory_back_dots(rng, 0, 0.0, 0.0)
+	elif quality_roll < 0.895:
+		# ~48.0% MINT 9 (rango real 45-50%): falla el 10 por UN solo detalle sutil de imprenta
+		var flaw_roll: float = rng.randf()
+		if flaw_roll < 0.52:
+			# Defecto #1 de fábrica: ligero descentrado (56/44 a 59.7/40.3)
+			var s9: float = -1.0 if rng.randf() < 0.5 else 1.0
+			var shift9: float = rng.randf_range(0.056, 0.097)
+			if rng.randf() < 0.72:
+				cond.centering_x = clampf(0.50 + s9 * shift9, 0.20, 0.80)
+				cond.centering_y = clampf(0.50 + rng.randf_range(-0.038, 0.038), 0.20, 0.80)
+			else:
+				cond.centering_x = clampf(0.50 + rng.randf_range(-0.038, 0.038), 0.20, 0.80)
+				cond.centering_y = clampf(0.50 + s9 * shift9, 0.20, 0.80)
+			cond.corner_wear = rng.randf_range(0.001, 0.008)
+			cond.corner_wear_per_corner = _generate_factory_back_dots(rng, 0, 0.0, 0.0)
+		elif flaw_roll < 0.80:
+			# 1 micro-puntito blanco de cuchilla en una sola esquina del reverso
+			cond.centering_x = clampf(0.50 + rng.randf_range(-0.042, 0.042), 0.20, 0.80)
+			cond.centering_y = clampf(0.50 + rng.randf_range(-0.042, 0.042), 0.20, 0.80)
+			cond.corner_wear = rng.randf_range(0.004, 0.010)
+			cond.corner_wear_per_corner = _generate_factory_back_dots(rng, 1, 0.046, 0.066)
+		else:
+			# 1 print line recta (0° o 90°) ultra fina de rodillo de imprenta
+			cond.centering_x = clampf(0.50 + rng.randf_range(-0.042, 0.042), 0.20, 0.80)
+			cond.centering_y = clampf(0.50 + rng.randf_range(-0.042, 0.042), 0.20, 0.80)
+			cond.corner_wear = rng.randf_range(0.001, 0.008)
+			cond.corner_wear_per_corner = _generate_factory_back_dots(rng, 0, 0.0, 0.0)
+			cond.scratches.append(_make_print_line(rng, 0.19, 0.235))
+	else:
+		# ~10.5% NM-MT 8 (rango real ~10%): defecto de imprenta más marcado, aún sin desgaste de uso
+		var f8: float = rng.randf()
+		if f8 < 0.50:
+			# Descentrado notorio de fábrica (61/39 a 64.6/35.4)
+			var s8: float = -1.0 if rng.randf() < 0.5 else 1.0
+			cond.centering_x = clampf(0.50 + s8 * rng.randf_range(0.108, 0.146), 0.20, 0.80)
+			cond.centering_y = clampf(0.50 + rng.randf_range(-0.045, 0.045), 0.20, 0.80)
+			cond.corner_wear = rng.randf_range(0.003, 0.010)
+			cond.corner_wear_per_corner = _generate_factory_back_dots(rng, 0, 0.0, 0.0)
+		elif f8 < 0.78:
+			# 2 esquinas con puntito de corte trasero + descentrado 61/39 a 63.5/36.5
+			var s8b: float = -1.0 if rng.randf() < 0.5 else 1.0
+			cond.centering_x = clampf(0.50 + s8b * rng.randf_range(0.106, 0.135), 0.20, 0.80)
+			cond.centering_y = clampf(0.50 + rng.randf_range(-0.042, 0.042), 0.20, 0.80)
+			cond.corner_wear = rng.randf_range(0.012, 0.022)
+			cond.corner_wear_per_corner = _generate_factory_back_dots(rng, 2, 0.052, 0.075)
+		else:
+			# Par de print lines rectas de rodillo (0° / 90°)
+			cond.centering_x = clampf(0.50 + rng.randf_range(-0.044, 0.044), 0.20, 0.80)
+			cond.centering_y = clampf(0.50 + rng.randf_range(-0.044, 0.044), 0.20, 0.80)
+			cond.corner_wear = rng.randf_range(0.003, 0.010)
+			cond.corner_wear_per_corner = _generate_factory_back_dots(rng, 0, 0.0, 0.0)
+			cond.scratches.append(_make_print_line(rng, 0.24, 0.275))
+			cond.scratches.append(_make_print_line(rng, 0.24, 0.275))
 
 	# Deriva realista de registro dúplex en la plancha trasera (frente y reverso se imprimen con tolerancia separada)
 	var back_rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -86,24 +116,133 @@ static func create_pack_fresh(rng_seed: int) -> CardCondition:
 	var mir_y: float = cond.centering_y
 	var back_roll: float = back_rng.randf()
 	if back_roll < 0.60:
-		cond.back_centering_x = clampf(mir_x + back_rng.randf_range(-0.025, 0.025), 0.22, 0.78)
-		cond.back_centering_y = clampf(mir_y + back_rng.randf_range(-0.025, 0.025), 0.22, 0.78)
+		cond.back_centering_x = clampf(mir_x + back_rng.randf_range(-0.025, 0.025), 0.26, 0.74)
+		cond.back_centering_y = clampf(mir_y + back_rng.randf_range(-0.025, 0.025), 0.26, 0.74)
 	elif back_roll < 0.88:
 		var b_sign: float = -1.0 if back_rng.randf() < 0.5 else 1.0
-		var shift_amt: float = back_rng.randf_range(0.08, 0.19)
+		var shift_amt: float = back_rng.randf_range(0.08, 0.18)
 		if back_rng.randf() < 0.65:
-			cond.back_centering_x = clampf(0.50 + b_sign * shift_amt, 0.22, 0.78)
-			cond.back_centering_y = clampf(mir_y + back_rng.randf_range(-0.04, 0.04), 0.22, 0.78)
+			cond.back_centering_x = clampf(0.50 + b_sign * shift_amt, 0.26, 0.74)
+			cond.back_centering_y = clampf(mir_y + back_rng.randf_range(-0.04, 0.04), 0.26, 0.74)
 		else:
-			cond.back_centering_x = clampf(mir_x + back_rng.randf_range(-0.04, 0.04), 0.22, 0.78)
-			cond.back_centering_y = clampf(0.50 + b_sign * shift_amt, 0.22, 0.78)
+			cond.back_centering_x = clampf(mir_x + back_rng.randf_range(-0.04, 0.04), 0.26, 0.74)
+			cond.back_centering_y = clampf(0.50 + b_sign * shift_amt, 0.26, 0.74)
 	else:
-		# Clásico reverso descentrado (~69/31 a 74/26): aún válido para PCA 10 (≤75/25) pero bloquea VGS 10 / CGA Pristine
+		# Clásico reverso descentrado (~69/31 a 73.5/26.5): válido para PCA 10 (<=75/25) pero bloquea VGS 10 / CGA Pristine
 		var heavy_sign: float = -1.0 if back_rng.randf() < 0.5 else 1.0
-		var heavy_amt: float = back_rng.randf_range(0.19, 0.24)
-		cond.back_centering_x = clampf(0.50 + heavy_sign * heavy_amt, 0.22, 0.78)
-		cond.back_centering_y = clampf(mir_y + back_rng.randf_range(-0.05, 0.05), 0.22, 0.78)
+		var heavy_amt: float = back_rng.randf_range(0.19, 0.235)
+		cond.back_centering_x = clampf(0.50 + heavy_sign * heavy_amt, 0.26, 0.74)
+		cond.back_centering_y = clampf(mir_y + back_rng.randf_range(-0.04, 0.04), 0.26, 0.74)
 
+	return cond
+
+
+static func create_vintage_pack_fresh(rng_seed: int) -> CardCondition:
+	var cond: CardCondition = CardCondition.new()
+	cond.defect_seed = absi(rng_seed)
+
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = cond.defect_seed ^ 0x1999BEEF
+
+	# Control de calidad estricto de imprenta 1999: sin desgaste humano de uso, pero con más descentrado,
+	# puntitos traseros de cuchilla 1999 y print lines rectas de rodillo; GEM MT 10 (~14%) es genuinamente raro.
+	cond.edge_wear = rng.randf_range(0.0, 0.010)
+	cond.surface_wear = rng.randf_range(0.0, 0.012)
+
+	var quality_roll: float = rng.randf()
+	if quality_roll < 0.14:
+		cond.centering_x = clampf(0.50 + rng.randf_range(-0.042, 0.042), 0.20, 0.80)
+		cond.centering_y = clampf(0.50 + rng.randf_range(-0.042, 0.042), 0.20, 0.80)
+		cond.corner_wear = rng.randf_range(0.0, 0.008)
+		cond.corner_wear_per_corner = _generate_factory_back_dots(rng, 0, 0.0, 0.0)
+	elif quality_roll < 0.68:
+		var sign_x: float = -1.0 if rng.randf() < 0.5 else 1.0
+		cond.centering_x = clampf(0.50 + sign_x * rng.randf_range(0.056, 0.098), 0.20, 0.80)
+		cond.centering_y = clampf(0.50 + rng.randf_range(-0.048, 0.048), 0.20, 0.80)
+		cond.corner_wear = rng.randf_range(0.005, 0.012)
+		var v_dots: int = 1 if rng.randf() < 0.65 else 0
+		cond.corner_wear_per_corner = _generate_factory_back_dots(rng, v_dots, 0.046, 0.068)
+		if rng.randf() < 0.45:
+			cond.scratches.append(_make_print_line(rng, 0.19, 0.24))
+	else:
+		var sign_dir: float = -1.0 if rng.randf() < 0.5 else 1.0
+		cond.centering_x = clampf(0.50 + sign_dir * rng.randf_range(0.108, 0.148), 0.20, 0.80)
+		cond.centering_y = clampf(0.50 + rng.randf_range(-0.055, 0.055), 0.20, 0.80)
+		cond.corner_wear = rng.randf_range(0.012, 0.022)
+		cond.corner_wear_per_corner = _generate_factory_back_dots(rng, 2, 0.055, 0.082)
+		var pl_cnt: int = rng.randi_range(1, 2)
+		for _i: int in range(pl_cnt):
+			cond.scratches.append(_make_print_line(rng, 0.23, 0.27))
+
+	# Polvo leve de bodega antigua (limpiable con Paño de Microfibra antes de gradear)
+	if rng.randf() < 0.45:
+		cond.surface_dust = snappedf(rng.randf_range(0.04, 0.11), 0.005)
+
+	var back_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	back_rng.seed = int(cond.defect_seed) ^ 0x4D81C3
+	var mir_x: float = 1.0 - cond.centering_x
+	var mir_y: float = cond.centering_y
+	if back_rng.randf() < 0.45:
+		cond.back_centering_x = clampf(mir_x + back_rng.randf_range(-0.035, 0.035), 0.25, 0.75)
+		cond.back_centering_y = clampf(mir_y + back_rng.randf_range(-0.035, 0.035), 0.25, 0.75)
+	else:
+		var b_sign: float = -1.0 if back_rng.randf() < 0.5 else 1.0
+		cond.back_centering_x = clampf(0.50 + b_sign * back_rng.randf_range(0.11, 0.23), 0.25, 0.75)
+		cond.back_centering_y = clampf(mir_y + back_rng.randf_range(-0.05, 0.05), 0.25, 0.75)
+
+	return cond
+
+
+static func create_used_condition(rng_seed: int, wear_tier: String = "mixed") -> CardCondition:
+	var cond: CardCondition = CardCondition.new()
+	cond.defect_seed = absi(rng_seed)
+
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = cond.defect_seed ^ 0x501A7ED
+
+	# Perfil Played / Used para clientes de convención y lotes usados (PSA/PCA 4-8):
+	# bordes blanqueados alrededor, varias esquinas tocadas y rayones diagonales por juego sin funda.
+	var resolved_tier: String = wear_tier
+	if resolved_tier == "mixed" or resolved_tier.is_empty():
+		var tier_roll: float = rng.randf()
+		if tier_roll < 0.45:
+			resolved_tier = "light_play"
+		elif tier_roll < 0.85:
+			resolved_tier = "moderate_play"
+		else:
+			resolved_tier = "heavy_play"
+
+	if resolved_tier == "light_play":
+		cond.centering_x = clampf(0.50 + rng.randf_range(-0.068, 0.068), 0.20, 0.80)
+		cond.centering_y = clampf(0.50 + rng.randf_range(-0.068, 0.068), 0.20, 0.80)
+		cond.corner_wear = rng.randf_range(0.145, 0.210)
+		cond.edge_wear = rng.randf_range(0.135, 0.200)
+		cond.surface_wear = rng.randf_range(0.085, 0.140)
+		cond.scratches.append(_make_diagonal_scratch(rng, 0.34, 0.45))
+	elif resolved_tier == "moderate_play":
+		cond.centering_x = clampf(0.50 + rng.randf_range(-0.085, 0.085), 0.20, 0.80)
+		cond.centering_y = clampf(0.50 + rng.randf_range(-0.085, 0.085), 0.20, 0.80)
+		cond.corner_wear = rng.randf_range(0.195, 0.275)
+		cond.edge_wear = rng.randf_range(0.185, 0.260)
+		cond.surface_wear = rng.randf_range(0.115, 0.175)
+		var sc_mp: int = rng.randi_range(1, 2)
+		for _i: int in range(sc_mp):
+			cond.scratches.append(_make_diagonal_scratch(rng, 0.34, 0.46))
+	else:
+		cond.centering_x = clampf(0.50 + rng.randf_range(-0.105, 0.105), 0.20, 0.80)
+		cond.centering_y = clampf(0.50 + rng.randf_range(-0.105, 0.105), 0.20, 0.80)
+		cond.corner_wear = rng.randf_range(0.245, 0.340)
+		cond.edge_wear = rng.randf_range(0.225, 0.320)
+		cond.surface_wear = rng.randf_range(0.145, 0.220)
+		for _i: int in range(2):
+			cond.scratches.append(_make_diagonal_scratch(rng, 0.38, 0.50))
+
+	cond.corner_wear_per_corner = _generate_corner_weights(rng, cond.corner_wear)
+
+	var back_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	back_rng.seed = int(cond.defect_seed) ^ 0x6B29E1
+	cond.back_centering_x = clampf((1.0 - cond.centering_x) + back_rng.randf_range(-0.055, 0.055), 0.20, 0.80)
+	cond.back_centering_y = clampf(cond.centering_y + back_rng.randf_range(-0.055, 0.055), 0.20, 0.80)
 	return cond
 
 
@@ -189,6 +328,14 @@ static func get_misprint_display_name(kind: String) -> String:
 	return "PRINT ERROR"
 
 
+func is_authentic() -> bool:
+	return authenticity_flag == "genuine"
+
+
+func get_effective_surface_wear() -> float:
+	return clampf(surface_wear + surface_dust, 0.0, 1.0)
+
+
 func to_dict() -> Dictionary:
 	var scratch_out: Array[Dictionary] = []
 	for s: Dictionary in scratches:
@@ -218,6 +365,8 @@ func to_dict() -> Dictionary:
 		"surface_wear": surface_wear,
 		"scratches": scratch_out,
 		"misprint_type": misprint_type,
+		"authenticity_flag": authenticity_flag,
+		"surface_dust": surface_dust,
 	}
 
 
@@ -232,6 +381,10 @@ static func from_dict(data: Dictionary) -> CardCondition:
 	cond.edge_wear = float(data.get("edge_wear", 0.0))
 	cond.surface_wear = float(data.get("surface_wear", 0.0))
 	cond.misprint_type = str(data.get("misprint_type", ""))
+	cond.authenticity_flag = str(data.get("authenticity_flag", "genuine"))
+	if cond.authenticity_flag.is_empty():
+		cond.authenticity_flag = "genuine"
+	cond.surface_dust = clampf(float(data.get("surface_dust", 0.0)), 0.0, 1.0)
 
 	var raw_corners: Variant = data.get("corner_wear_per_corner", [])
 	var packed: PackedFloat32Array = PackedFloat32Array()
@@ -258,13 +411,58 @@ static func from_dict(data: Dictionary) -> CardCondition:
 	return cond
 
 
-static func _make_scratch(rng: RandomNumberGenerator, min_sev: float, max_sev: float) -> Dictionary:
+static func is_axis_aligned_print_line(scratch: Dictionary) -> bool:
+	var ang: float = float(scratch.get("angle", 0.0))
+	return absf(sin(ang)) < 0.035 or absf(cos(ang)) < 0.035
+
+
+static func _make_print_line(rng: RandomNumberGenerator, min_sev: float, max_sev: float) -> Dictionary:
+	var ang: float = 0.0 if rng.randf() < 0.5 else (PI * 0.5)
 	return {
-		"uv": Vector2(rng.randf_range(0.15, 0.85), rng.randf_range(0.15, 0.85)),
-		"angle": rng.randf_range(-PI, PI),
-		"length": rng.randf_range(0.08, 0.28),
+		"uv": Vector2(rng.randf_range(0.26, 0.74), rng.randf_range(0.20, 0.50)),
+		"angle": ang,
+		"length": rng.randf_range(0.38, 0.68),
 		"severity": rng.randf_range(min_sev, max_sev),
 	}
+
+
+static func _make_diagonal_scratch(rng: RandomNumberGenerator, min_sev: float, max_sev: float) -> Dictionary:
+	var sgn: float = -1.0 if rng.randf() < 0.5 else 1.0
+	var base_q: float = 0.0 if rng.randf() < 0.5 else PI
+	var ang: float = base_q + sgn * rng.randf_range(0.24, 1.32)
+	return {
+		"uv": Vector2(rng.randf_range(0.16, 0.84), rng.randf_range(0.16, 0.84)),
+		"angle": ang,
+		"length": rng.randf_range(0.09, 0.28),
+		"severity": rng.randf_range(min_sev, max_sev),
+	}
+
+
+static func _make_scratch(rng: RandomNumberGenerator, min_sev: float, max_sev: float) -> Dictionary:
+	return _make_diagonal_scratch(rng, min_sev, max_sev)
+
+
+static func _generate_factory_back_dots(
+	rng: RandomNumberGenerator,
+	dot_count: int,
+	dot_min: float,
+	dot_max: float
+) -> PackedFloat32Array:
+	var result: PackedFloat32Array = PackedFloat32Array()
+	for _i: int in range(4):
+		result.append(rng.randf_range(0.001, 0.008))
+	var clamped_cnt: int = clampi(dot_count, 0, 4)
+	if clamped_cnt <= 0:
+		return result
+	var order: Array[int] = [0, 1, 2, 3]
+	for idx: int in range(3, 0, -1):
+		var swap_i: int = rng.randi_range(0, idx)
+		var tmp: int = order[idx]
+		order[idx] = order[swap_i]
+		order[swap_i] = tmp
+	for d_i: int in range(clamped_cnt):
+		result[order[d_i]] = clampf(rng.randf_range(dot_min, dot_max), 0.0, 1.0)
+	return result
 
 
 static func _generate_corner_weights(rng: RandomNumberGenerator, base_wear: float) -> PackedFloat32Array:

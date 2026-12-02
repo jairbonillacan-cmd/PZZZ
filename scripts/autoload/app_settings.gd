@@ -13,8 +13,10 @@ const APP_ICON_PATH: String = "res://assets/branding/app_icon.svg"
 
 var quality_preset: int = QualityPreset.MEDIUM
 var mouse_sensitivity: float = 0.0022
-var fps_fov: float = 72.0
+var fps_fov: float = 70.0
 var head_bob_enabled: bool = true
+var camera_smoothing_enabled: bool = true
+var invert_y_axis: bool = false
 var master_volume_linear: float = 0.85
 var show_fps_counter: bool = false
 
@@ -51,6 +53,20 @@ func set_fps_fov(fov_deg: float, persist: bool = true) -> void:
 
 func set_head_bob_enabled(enabled: bool, persist: bool = true) -> void:
 	head_bob_enabled = enabled
+	if persist and DisplayServer.get_name() != "headless":
+		save_settings(DEFAULT_SETTINGS_PATH)
+	_emit_settings_changed()
+
+
+func set_camera_smoothing_enabled(enabled: bool, persist: bool = true) -> void:
+	camera_smoothing_enabled = enabled
+	if persist and DisplayServer.get_name() != "headless":
+		save_settings(DEFAULT_SETTINGS_PATH)
+	_emit_settings_changed()
+
+
+func set_invert_y_axis(enabled: bool, persist: bool = true) -> void:
+	invert_y_axis = enabled
 	if persist and DisplayServer.get_name() != "headless":
 		save_settings(DEFAULT_SETTINGS_PATH)
 	_emit_settings_changed()
@@ -164,6 +180,8 @@ func save_settings(path: String = DEFAULT_SETTINGS_PATH) -> bool:
 		"mouse_sensitivity": mouse_sensitivity,
 		"fps_fov": fps_fov,
 		"head_bob_enabled": head_bob_enabled,
+		"camera_smoothing_enabled": camera_smoothing_enabled,
+		"invert_y_axis": invert_y_axis,
 		"master_volume_linear": master_volume_linear,
 		"show_fps_counter": show_fps_counter,
 	}
@@ -189,6 +207,8 @@ func load_settings(path: String = DEFAULT_SETTINGS_PATH) -> bool:
 	mouse_sensitivity = clampf(float(data.get("mouse_sensitivity", mouse_sensitivity)), 0.0006, 0.0060)
 	fps_fov = clampf(float(data.get("fps_fov", fps_fov)), 60.0, 90.0)
 	head_bob_enabled = bool(data.get("head_bob_enabled", head_bob_enabled))
+	camera_smoothing_enabled = bool(data.get("camera_smoothing_enabled", camera_smoothing_enabled))
+	invert_y_axis = bool(data.get("invert_y_axis", invert_y_axis))
 	master_volume_linear = clampf(float(data.get("master_volume_linear", master_volume_linear)), 0.0, 1.0)
 	show_fps_counter = bool(data.get("show_fps_counter", show_fps_counter))
 	_apply_master_volume()

@@ -3,6 +3,8 @@ extends Control
 ## Panel modal de Pausa, Rendimiento Multi-PC y Controles FPS ([Esc] en modo libre o [O] / [F1]).
 
 signal resume_requested()
+signal career_reset_requested()
+signal main_menu_requested()
 
 var _quality_option: OptionButton = null
 var _sens_slider: HSlider = null
@@ -12,7 +14,13 @@ var _fov_value_label: Label = null
 var _vol_slider: HSlider = null
 var _vol_value_label: Label = null
 var _bob_check: CheckButton = null
+var _smooth_check: CheckButton = null
+var _invert_y_check: CheckButton = null
 var _fps_check: CheckButton = null
+var _sandbox_check: CheckButton = null
+var _btn_save_now: Button = null
+var _btn_reset_career: Button = null
+var _reset_armed: bool = false
 var _is_syncing: bool = false
 
 
@@ -26,6 +34,11 @@ func _ready() -> void:
 
 
 func open_modal() -> void:
+	_reset_armed = false
+	if _btn_save_now != null:
+		_btn_save_now.text = "Guardar Partida"
+	if _btn_reset_career != null:
+		_btn_reset_career.text = "Reiniciar Carrera"
 	sync_from_settings()
 	visible = true
 
@@ -53,8 +66,15 @@ func sync_from_settings() -> void:
 		_vol_value_label.text = "%d%%" % roundi(app_settings.master_volume_linear * 100.0)
 	if _bob_check != null:
 		_bob_check.button_pressed = app_settings.head_bob_enabled
+	if _smooth_check != null:
+		_smooth_check.button_pressed = app_settings.camera_smoothing_enabled
+	if _invert_y_check != null:
+		_invert_y_check.button_pressed = app_settings.invert_y_axis
 	if _fps_check != null:
 		_fps_check.button_pressed = app_settings.show_fps_counter
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if _sandbox_check != null and career != null and career.profile != null:
+		_sandbox_check.button_pressed = career.profile.sandbox_free_mode
 	_is_syncing = false
 
 
@@ -149,12 +169,24 @@ func _build_ui() -> void:
 	_vol_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	v_row.add_child(_vol_value_label)
 
-	# 5. Head-bob y FPS
+	# 5. Head-bob, suavizado, eje Y y FPS
 	var b_row: HBoxContainer = _make_row("Balanceo de Cámara al Caminar:")
 	vbox.add_child(b_row)
 	_bob_check = CheckButton.new()
 	_bob_check.toggled.connect(_on_bob_toggled)
 	b_row.add_child(_bob_check)
+
+	var sm_row: HBoxContainer = _make_row("Suavizado e Inercia de Cámara:")
+	vbox.add_child(sm_row)
+	_smooth_check = CheckButton.new()
+	_smooth_check.toggled.connect(_on_smooth_toggled)
+	sm_row.add_child(_smooth_check)
+
+	var inv_row: HBoxContainer = _make_row("Invertir Eje Vertical (Y):")
+	vbox.add_child(inv_row)
+	_invert_y_check = CheckButton.new()
+	_invert_y_check.toggled.connect(_on_invert_y_toggled)
+	inv_row.add_child(_invert_y_check)
 
 	var fps_row: HBoxContainer = _make_row("Mostrar Contador de FPS:")
 	vbox.add_child(fps_row)
@@ -162,15 +194,43 @@ func _build_ui() -> void:
 	_fps_check.toggled.connect(_on_fps_toggled)
 	fps_row.add_child(_fps_check)
 
+	var sb_row: HBoxContainer = _make_row("Modo Sandbox (Fondos y Stock Libres):")
+	vbox.add_child(sb_row)
+	_sandbox_check = CheckButton.new()
+	_sandbox_check.toggled.connect(_on_sandbox_toggled)
+	sb_row.add_child(_sandbox_check)
+
 	var sep2: HSeparator = HSeparator.new()
 	vbox.add_child(sep2)
 
 	var controls_hint: Label = Label.new()
-	controls_hint.text = "Controles FPS: WASD caminar | Shift correr | Ctrl agacharse | E / Clic interactuar | L lámpara | Esc / O ajustes"
+	controls_hint.text = "Controles: WASD mover | Shift correr | Ctrl/C agacharse | B álbum | M mercado | N envíos | L lámpara | U Luz UV | Y romper Slab | Esc/O ajustes"
 	controls_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	controls_hint.add_theme_font_size_override("font_size", 12)
 	controls_hint.add_theme_color_override("font_color", Color("#CBD5E1"))
 	vbox.add_child(controls_hint)
+
+	var save_row: HBoxContainer = HBoxContainer.new()
+	save_row.add_theme_constant_override("separation", 10)
+	vbox.add_child(save_row)
+
+	_btn_save_now = Button.new()
+	_btn_save_now.text = "Guardar Partida"
+	_btn_save_now.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_save_now.pressed.connect(_on_save_now_pressed)
+	save_row.add_child(_btn_save_now)
+
+	var btn_slots: Button = Button.new()
+	btn_slots.text = "Menú Principal / Ranuras"
+	btn_slots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_slots.pressed.connect(func() -> void: main_menu_requested.emit())
+	save_row.add_child(btn_slots)
+
+	_btn_reset_career = Button.new()
+	_btn_reset_career.text = "Reiniciar Carrera"
+	_btn_reset_career.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_reset_career.pressed.connect(_on_reset_career_pressed)
+	save_row.add_child(_btn_reset_career)
 
 	var btn_resume: Button = Button.new()
 	btn_resume.text = "Continuar"
@@ -235,9 +295,52 @@ func _on_bob_toggled(pressed: bool) -> void:
 		app_settings.set_head_bob_enabled(pressed)
 
 
+func _on_smooth_toggled(pressed: bool) -> void:
+	if _is_syncing:
+		return
+	var app_settings: AppSettingsManager = get_node_or_null("/root/AppSettings") as AppSettingsManager
+	if app_settings != null:
+		app_settings.set_camera_smoothing_enabled(pressed)
+
+
+func _on_invert_y_toggled(pressed: bool) -> void:
+	if _is_syncing:
+		return
+	var app_settings: AppSettingsManager = get_node_or_null("/root/AppSettings") as AppSettingsManager
+	if app_settings != null:
+		app_settings.set_invert_y_axis(pressed)
+
+
 func _on_fps_toggled(pressed: bool) -> void:
 	if _is_syncing:
 		return
 	var app_settings: AppSettingsManager = get_node_or_null("/root/AppSettings") as AppSettingsManager
 	if app_settings != null:
 		app_settings.set_show_fps_counter(pressed)
+
+
+func _on_sandbox_toggled(pressed: bool) -> void:
+	if _is_syncing:
+		return
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career != null:
+		career.set_sandbox_free_mode(pressed)
+
+
+func _on_save_now_pressed() -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career != null and career.save_now():
+		if _btn_save_now != null:
+			_btn_save_now.text = "¡Partida Guardada!"
+
+
+func _on_reset_career_pressed() -> void:
+	if not _reset_armed:
+		_reset_armed = true
+		if _btn_reset_career != null:
+			_btn_reset_career.text = "¿Seguro? Clic para confirmar"
+		return
+	_reset_armed = false
+	if _btn_reset_career != null:
+		_btn_reset_career.text = "Reiniciar Carrera"
+	career_reset_requested.emit()

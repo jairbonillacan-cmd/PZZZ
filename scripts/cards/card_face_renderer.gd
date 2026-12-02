@@ -1,9 +1,11 @@
 class_name CardFaceRenderer
 extends RefCounted
-## Compositor 2D procedural de frente y reverso para cartas de Dekimon TCG.
+## Compone las texturas del frente y el reverso de las cartas de Dokimon TCG.
 
 const TEX_W: int = CardLayoutMetrics.TEX_WIDTH
 const TEX_H: int = CardLayoutMetrics.TEX_HEIGHT
+const BACK_ART: Texture2D = preload("res://assets/cards/dokimon_card_back.png")
+const BACK_BORDER_COLOR: Color = Color("#132246")
 
 
 static func build_and_apply_textures(
@@ -53,6 +55,84 @@ static func build_and_apply_textures(
 	)
 
 
+static func apply_front_to_texture_rect(
+	owner_node: Node,
+	card_def: CardDefinition,
+	card_inst: CardInstance,
+	target_rect: TextureRect
+) -> void:
+	if card_def == null or target_rect == null or not is_instance_valid(target_rect):
+		return
+
+	var front_key: String = CardRenderCache.build_front_key(card_def, card_inst)
+	target_rect.set_meta("preview_key", front_key)
+
+	var cached_front: ImageTexture = CardRenderCache.get_front(front_key)
+	if cached_front != null:
+		target_rect.texture = cached_front
+		return
+
+	if DisplayServer.get_name() == "headless" or owner_node == null or not owner_node.is_inside_tree():
+		var cpu_textures: Dictionary = build_cpu_preview_textures(card_def, card_inst)
+		var f_tex: Variant = cpu_textures.get("front", null)
+		if f_tex is ImageTexture and is_instance_valid(target_rect):
+			var img_tex: ImageTexture = f_tex
+			target_rect.texture = img_tex
+		return
+
+	_bake_front_for_ui_rect(owner_node, card_def, card_inst, front_key, target_rect)
+
+
+static func _bake_front_for_ui_rect(
+	owner_node: Node,
+	card_def: CardDefinition,
+	card_inst: CardInstance,
+	front_key: String,
+	target_rect: TextureRect
+) -> void:
+	var cond: CardCondition = card_inst.condition if (card_inst != null and card_inst.condition != null) else CardCondition.new()
+	var metrics: Dictionary = CardLayoutMetrics.compute(card_def, cond)
+
+	var vp_front: SubViewport = SubViewport.new()
+	vp_front.size = Vector2i(TEX_W, TEX_H)
+	vp_front.disable_3d = true
+	vp_front.transparent_bg = false
+	vp_front.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+	vp_front.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var front_canvas: FrontCanvas = FrontCanvas.new()
+	front_canvas.setup(card_def, card_inst, metrics)
+	vp_front.add_child(front_canvas)
+	owner_node.add_child(vp_front)
+
+	var tree: SceneTree = owner_node.get_tree()
+	if tree == null:
+		if is_instance_valid(vp_front):
+			vp_front.queue_free()
+		return
+	await tree.process_frame
+	await tree.process_frame
+
+	if is_instance_valid(vp_front) and is_instance_valid(owner_node):
+		var existing_f: ImageTexture = CardRenderCache.get_front(front_key)
+		if existing_f != null:
+			if is_instance_valid(target_rect) and str(target_rect.get_meta("preview_key", "")) == front_key:
+				target_rect.texture = existing_f
+		else:
+			await CardRenderCache.wait_for_readback_slot(tree)
+			if is_instance_valid(vp_front) and is_instance_valid(owner_node):
+				var f_vp_tex: ViewportTexture = vp_front.get_texture()
+				if f_vp_tex != null:
+					var f_img: Image = f_vp_tex.get_image()
+					if f_img != null and not f_img.is_empty():
+						f_img.generate_mipmaps()
+						var baked_f: ImageTexture = ImageTexture.create_from_image(f_img)
+						CardRenderCache.put_front(front_key, baked_f)
+						if is_instance_valid(target_rect) and str(target_rect.get_meta("preview_key", "")) == front_key:
+							target_rect.texture = baked_f
+	if is_instance_valid(vp_front):
+		vp_front.queue_free()
+
+
 static func build_cpu_preview_textures(card_def: CardDefinition, card_inst: CardInstance) -> Dictionary:
 	var cond: CardCondition = card_inst.condition if card_inst != null else CardCondition.new()
 	var metrics: Dictionary = CardLayoutMetrics.compute(card_def, cond)
@@ -78,12 +158,13 @@ static func build_cpu_preview_textures(card_def: CardDefinition, card_inst: Card
 		front_img.fill_rect(art_ri, card_def.palette_secondary)
 
 	var back_img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
-	back_img.fill(Color("#132246"))
-	var raw_bi: Variant = metrics.get("back_inner_rect", Rect2())
-	var bi: Rect2 = raw_bi if raw_bi is Rect2 else Rect2()
-	var bi_ri: Rect2i = _scale_rect(bi, inv, w, h)
-	if bi_ri.size.x > 0 and bi_ri.size.y > 0:
-		back_img.fill_rect(bi_ri, Color("#0B132B"))
+	back_img.fill(BACK_BORDER_COLOR)
+	var back_inner: Rect2 = metrics["back_inner_rect"]
+	var print_rect: Rect2i = _scale_rect(back_inner, inv, w, h)
+	var print_art: Image = BACK_ART.get_image()
+	print_art.convert(back_img.get_format())
+	print_art.resize(print_rect.size.x, print_rect.size.y, Image.INTERPOLATE_LANCZOS)
+	back_img.blit_rect(print_art, Rect2i(Vector2i.ZERO, print_rect.size), print_rect.position)
 
 	return {
 		"front": ImageTexture.create_from_image(front_img),
@@ -128,7 +209,8 @@ static func _bake_via_subviewports(
 		vp_back.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
 		vp_back.render_target_update_mode = SubViewport.UPDATE_ONCE
 		var back_canvas: BackCanvas = BackCanvas.new()
-		back_canvas.setup(metrics)
+		var back_inner: Rect2 = metrics["back_inner_rect"]
+		back_canvas.setup(back_inner)
 		vp_back.add_child(back_canvas)
 		owner_node.add_child(vp_back)
 		_assign_albedo_texture(back_mat, vp_back.get_texture())
@@ -233,6 +315,17 @@ static func _element_short(element: String) -> String:
 	return "INC"
 
 
+static func _set_badge_for_def(card_def: CardDefinition) -> String:
+	if card_def == null:
+		return "GPR"
+	match card_def.set_id:
+		"set_02_abyss":
+			return "EAB"
+		"set_vintage_1999":
+			return "ORI 1ST"
+	return "GPR"
+
+
 static func _rarity_symbol(rarity: String) -> String:
 	match rarity:
 		"common":
@@ -322,6 +415,8 @@ class FrontCanvas extends Control:
 		var is_full: bool = bool(_metrics.get("is_full_art", false))
 		var is_gold: bool = (_def.art_layout == "full_art_gold")
 		var is_ex: bool = (_def.art_layout == "ex_dynamic_frame")
+		var is_vintage: bool = (_def.set_id == "set_vintage_1999")
+		var is_abyss: bool = (_def.set_id == "set_02_abyss")
 		var raw_inner: Variant = _metrics.get("front_inner_rect", Rect2(24, 24, 464, 666))
 		var inner: Rect2 = raw_inner if raw_inner is Rect2 else Rect2(24, 24, 464, 666)
 		var raw_header: Variant = _metrics.get("header_rect", Rect2())
@@ -333,7 +428,7 @@ class FrontCanvas extends Control:
 		var raw_footer: Variant = _metrics.get("footer_rect", Rect2())
 		var footer_rect: Rect2 = raw_footer if raw_footer is Rect2 else Rect2()
 
-		var outer_col: Color = Color("#E7B842") if is_gold else Color("#C8D0DC")
+		var outer_col: Color = Color("#E7B842") if is_gold else (Color("#D9B25F") if is_vintage else (Color("#8B9BB4") if is_abyss else Color("#C8D0DC")))
 		var elem_col: Color = CardFaceRenderer._element_color(_def.element)
 
 		# 1. Borde exterior completo de la carta
@@ -528,14 +623,29 @@ class FrontCanvas extends Control:
 			11,
 			Color("#E2E8F0")
 		)
+		var set_badge: String = CardFaceRenderer._set_badge_for_def(_def)
 		CardFaceRenderer._draw_text_top(
 			self,
 			font,
 			Vector2(footer_rect.position.x + 4.0, footer_rect.position.y + 50.0),
-			"%s GPR   %s" % [_def.collector_number, CardFaceRenderer._rarity_symbol(_def.rarity)],
+			"%s %s   %s" % [_def.collector_number, set_badge, CardFaceRenderer._rarity_symbol(_def.rarity)],
 			13,
-			Color("#FDE047") if is_gold or _def.rarity != "common" else foot_col
+			Color("#FDE047") if is_gold or is_vintage or _def.rarity != "common" else foot_col
 		)
+		if is_vintage:
+			var stamp_rect: Rect2 = Rect2(footer_rect.end.x - 102.0, footer_rect.position.y + 34.0, 98.0, 26.0)
+			draw_rect(stamp_rect, Color("#1C1408"), true)
+			draw_rect(stamp_rect, Color("#F5C84B"), false, 2.0)
+			CardFaceRenderer._draw_text_top(
+				self,
+				font,
+				Vector2(stamp_rect.position.x, stamp_rect.position.y + 5.0),
+				"1.ª ED. 1999",
+				11,
+				Color("#FDE047"),
+				HORIZONTAL_ALIGNMENT_CENTER,
+				stamp_rect.size.x
+			)
 
 	func _redraw_outer_border_mask(inner: Rect2, outer_col: Color) -> void:
 		var w: float = float(TEX_W)
@@ -613,64 +723,13 @@ class FrontCanvas extends Control:
 
 
 class BackCanvas extends Control:
-	var _metrics: Dictionary = {}
+	var _print_rect: Rect2 = Rect2()
 
-	func setup(metrics: Dictionary) -> void:
-		_metrics = metrics
+	func setup(print_rect: Rect2) -> void:
+		_print_rect = print_rect
 		custom_minimum_size = Vector2(TEX_W, TEX_H)
 		size = Vector2(TEX_W, TEX_H)
 
 	func _draw() -> void:
-		var font: Font = ThemeDB.fallback_font
-		var raw_bi: Variant = _metrics.get("back_inner_rect", Rect2(24, 24, 464, 666))
-		var inner: Rect2 = raw_bi if raw_bi is Rect2 else Rect2(24, 24, 464, 666)
-
-		# Borde exterior azul marino clásico (contrasta con blanqueamiento de esquinas en Día 3)
-		var outer_blue: Color = Color("#132246")
-		draw_rect(Rect2(0.0, 0.0, float(TEX_W), float(TEX_H)), outer_blue, true)
-		draw_rect(Rect2(1.0, 1.0, float(TEX_W) - 2.0, float(TEX_H) - 2.0), Color("#0A1329"), false, 2.0)
-
-		# Área interior desplazada según reverso físico (back_left / back_right)
-		draw_rect(inner, Color("#0B132B"), true)
-		draw_rect(inner, Color("#D4A359"), false, 3.0)
-
-		var inner_trim: Rect2 = inner.grow(-10.0)
-		draw_rect(inner_trim, Color("#1D3557"), false, 2.0)
-
-		# Mandala Vórtice Dekimon de 8 puntas
-		var center: Vector2 = inner.position + inner.size * 0.5
-		draw_circle(center, 128.0, Color("#13264D"))
-		draw_arc(center, 128.0, 0.0, TAU, 48, Color("#E5B84B"), 3.5)
-		draw_arc(center, 108.0, 0.0, TAU, 48, Color("#38BDF8"), 2.0)
-
-		var star: PackedVector2Array = PackedVector2Array()
-		for i: int in range(16):
-			var ang: float = (float(i) / 16.0) * TAU - PI * 0.5
-			var rad: float = 96.0 if i % 2 == 0 else 44.0
-			star.append(center + Vector2(cos(ang), sin(ang)) * rad)
-		draw_colored_polygon(star, Color("#D97706"))
-
-		var inner_star: PackedVector2Array = PackedVector2Array()
-		for i: int in range(16):
-			var ang: float = (float(i) / 16.0) * TAU - PI * 0.5
-			var rad: float = 64.0 if i % 2 == 0 else 28.0
-			inner_star.append(center + Vector2(cos(ang), sin(ang)) * rad)
-		draw_colored_polygon(inner_star, Color("#38BDF8"))
-		draw_circle(center, 20.0, Color("#FEF3C7"))
-
-		# Cartelas superior e inferior
-		var top_banner: Rect2 = Rect2(inner.position.x + 56.0, inner.position.y + 38.0, inner.size.x - 112.0, 44.0)
-		var bot_banner: Rect2 = Rect2(inner.position.x + 56.0, inner.end.y - 82.0, inner.size.x - 112.0, 44.0)
-		for banner: Rect2 in [top_banner, bot_banner]:
-			draw_rect(banner, Color("#132246"), true)
-			draw_rect(banner, Color("#E5B84B"), false, 2.5)
-			CardFaceRenderer._draw_text_top(
-				self,
-				font,
-				Vector2(banner.position.x, banner.position.y + 10.0),
-				"DEKIMON TCG",
-				20,
-				Color("#FEF3C7"),
-				HORIZONTAL_ALIGNMENT_CENTER,
-				banner.size.x
-			)
+		draw_rect(Rect2(Vector2.ZERO, size), BACK_BORDER_COLOR)
+		draw_texture_rect(BACK_ART, _print_rect, false)

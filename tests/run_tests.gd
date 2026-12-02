@@ -21,6 +21,21 @@ func _initialize() -> void:
 	await _test_polish_fps_lighting_and_performance()
 	await _test_four_grading_companies_and_3d_slabs()
 	_test_real_world_company_grading_philosophies()
+	await _test_polished_pov_and_camera_mechanics()
+	await _test_phase1_inventory_binder_and_save_persistence()
+	await _test_phase2_economy_shop_supplies_and_transit_wear()
+	await _test_phase3_batch_grading_day_cycle_and_unboxing()
+	await _test_phase4_buyer_market_liquidity_and_raw_hunting()
+	await _test_phase5_convention_booth_haggling_and_trades()
+	await _test_full_career_14_day_simulation_and_invariants()
+	await _test_comprehensive_polish_milestones_loupe_and_ux()
+	await _test_block1_counterfeits_uv_and_authenticity_rejection()
+	await _test_block2_crack_and_resubmit_cross_grade()
+	_test_block3_multi_set_expansions_and_cosmos_holo()
+	_test_block4_vip_bounties_and_night_auctions()
+	await _test_block5_studio_upgrades_cleaning_and_neighbor_booths()
+	await _test_block6_main_menu_three_slots_and_ci()
+	_test_pack_fresh_vs_used_profiles()
 
 	CardMeshBuilder.clear_cached_mesh()
 	SlabMeshBuilder.clear_caches()
@@ -32,6 +47,8 @@ func _initialize() -> void:
 	PackOpeningController.clear_caches()
 	CardInspectionController.clear_caches()
 	StudioPropsBuilder.clear_caches()
+	ConventionBoothBuilder.clear_caches()
+	StudioThemeBuilder.clear_caches()
 	print("=== RESUMEN: %d PASS, %d FAIL ===" % [_passed, _failed])
 	if _failed > 0:
 		quit(1)
@@ -1058,4 +1075,1821 @@ func _test_real_world_company_grading_philosophies() -> void:
 		and not bool(r_vgs_5.get("is_error_certified", true)) and float(r_vgs_5.get("grade_score", 10.0)) <= 8.5,
 		"Holo Shift: CGA certifica ERROR 10, mientras PCA (≤8) y VGS (≤8.5) lo penalizan como defecto",
 		"cga=%s pca=%d vgs=%.1f" % [str(r_cga_5.get("label", "")), int(r_pca_5.get("grade", 0)), float(r_vgs_5.get("grade_score", 0.0))]
+	)
+
+
+func _test_polished_pov_and_camera_mechanics() -> void:
+	# 1. FpsMotionRig: sprint direccional (hacia adelante > hacia atrás)
+	var rig_fwd: FpsMotionRig = FpsMotionRig.new()
+	var rig_back: FpsMotionRig = FpsMotionRig.new()
+	var fwd_spd: float = 0.0
+	var back_spd: float = 0.0
+	for _i: int in range(30):
+		var out_f: Dictionary = rig_fwd.step_motion(0.033, Vector2(0.0, -1.0), 0.0, true, false, true, true, 1.0, 0.0)
+		var out_b: Dictionary = rig_back.step_motion(0.033, Vector2(0.0, 1.0), 0.0, true, false, true, true, -1.0, 0.0)
+		var vf: Variant = out_f.get("velocity_xz", Vector2.ZERO)
+		var vb: Variant = out_b.get("velocity_xz", Vector2.ZERO)
+		fwd_spd = (vf as Vector2).length() if vf is Vector2 else 0.0
+		back_spd = (vb as Vector2).length() if vb is Vector2 else 0.0
+	_assert_true(
+		fwd_spd > 4.55 and back_spd < FpsMotionRig.WALK_SPEED,
+		"FpsMotionRig aplica sprint direccional (adelante %.2f > atrás %.2f)" % [fwd_spd, back_spd],
+		"fwd=%.2f back=%.2f" % [fwd_spd, back_spd]
+	)
+
+	# 2. FpsMotionRig: tracción de cambio de dirección (counter-strafe) más rápida que arranque desde reposo
+	var rig_rest: FpsMotionRig = FpsMotionRig.new()
+	var out_rest: Dictionary = rig_rest.step_motion(0.033, Vector2(1.0, 0.0), 1.0, false, false, true, true, 0.0, 0.0)
+	var v_rest: Vector2 = out_rest.get("velocity_xz", Vector2.ZERO) as Vector2
+	var rest_ratio: float = v_rest.x / FpsMotionRig.WALK_SPEED
+
+	var rig_rev: FpsMotionRig = FpsMotionRig.new()
+	rig_rev.horizontal_velocity = Vector2(FpsMotionRig.WALK_SPEED, 0.0)
+	var out_rev: Dictionary = rig_rev.step_motion(0.033, Vector2(-1.0, 0.0), -1.0, false, false, true, true, 0.0, 0.0)
+	var v_rev: Vector2 = out_rev.get("velocity_xz", Vector2.ZERO) as Vector2
+	var rev_ratio: float = absf(v_rev.x - FpsMotionRig.WALK_SPEED) / (2.0 * FpsMotionRig.WALK_SPEED)
+	_assert_true(
+		rev_ratio > rest_ratio + 0.10,
+		"FpsMotionRig aplica mayor tracción en cambio de dirección (counter-strafe)",
+		"rest_ratio=%.3f rev_ratio=%.3f" % [rest_ratio, rev_ratio]
+	)
+
+	# 3. FpsMotionRig: bloqueo contra pared detiene pasos fantasma + alternancia de pies izq/der y ángulos acotados
+	var rig_wall: FpsMotionRig = FpsMotionRig.new()
+	var wall_steps: int = 0
+	for _i: int in range(40):
+		var out_w: Dictionary = rig_wall.step_motion(0.033, Vector2(0.0, -1.0), 0.0, true, false, true, true, 1.0, 0.0)
+		if bool(out_w.get("step_triggered", false)):
+			wall_steps += 1
+		rig_wall.sync_post_slide_velocity(Vector2.ZERO)
+	_assert_true(
+		wall_steps == 0 and rig_wall.horizontal_velocity.length() < 0.05,
+		"sync_post_slide_velocity(ZERO) elimina pasos fantasma e inercia contra paredes",
+		"wall_steps=%d vel=%.3f" % [wall_steps, rig_wall.horizontal_velocity.length()]
+	)
+
+	var rig_gait: FpsMotionRig = FpsMotionRig.new()
+	var saw_foot_0: bool = false
+	var saw_foot_1: bool = false
+	var rot_bounded: bool = true
+	for _i: int in range(60):
+		var out_g: Dictionary = rig_gait.step_motion(0.033, Vector2(0.0, -1.0), 0.0, false, false, true, true, 1.0, 0.0)
+		if bool(out_g.get("step_triggered", false)):
+			var ft: int = int(out_g.get("step_foot", -1))
+			if ft == 0:
+				saw_foot_0 = true
+			elif ft == 1:
+				saw_foot_1 = true
+		var hrot_v: Variant = out_g.get("head_rot_offset", Vector3.ZERO)
+		var hrot: Vector3 = hrot_v if hrot_v is Vector3 else Vector3.ZERO
+		if not hrot.is_finite() or hrot.length() > 0.12:
+			rot_bounded = false
+	var cloth_wav: AudioStreamWAV = DeskAudioManager.synthesize_clip("crouch_cloth", 0.085, 220.0)
+	_assert_true(
+		saw_foot_0 and saw_foot_1 and rot_bounded and cloth_wav != null and cloth_wav.data.size() > 1000,
+		"Zancada bípeda alterna pie izq/der, mantiene rotación acotada y sintetiza foley de agachado"
+	)
+
+	# 4. HybridPlayerController: Focus Zoom, cápsula dinámica por instancia, entrada contextual e invertir Y
+	var packed: PackedScene = load("res://scenes/room/desk_room.tscn") as PackedScene
+	var room_a: Node3D = packed.instantiate() as Node3D
+	var room_b: Node3D = packed.instantiate() as Node3D
+	root.add_child(room_a)
+	root.add_child(room_b)
+	await process_frame
+	await physics_frame
+
+	var player_a: HybridPlayerController = room_a.get_node_or_null("Player") as HybridPlayerController
+	var player_b: HybridPlayerController = room_b.get_node_or_null("Player") as HybridPlayerController
+	var cam_a: Camera3D = room_a.get_node_or_null("Player/HeadPivot/Camera3D") as Camera3D
+	var app_settings: AppSettingsManager = root.get_node_or_null("AppSettings") as AppSettingsManager
+
+	if player_a != null and player_b != null and cam_a != null:
+		var base_fov: float = cam_a.fov
+		player_a.set_focus_zoom(true)
+		for _f: int in range(18):
+			await physics_frame
+			await process_frame
+		var zoomed_fov: float = cam_a.fov
+		player_a.set_focus_zoom(false)
+		for _f: int in range(22):
+			await physics_frame
+			await process_frame
+		var restored_fov: float = cam_a.fov
+		_assert_true(
+			zoomed_fov < base_fov - 8.0 and restored_fov > zoomed_fov + 6.0,
+			"Focus Zoom POV reduce FOV suavemente y lo restaura al soltar",
+			"base=%.1f zoom=%.1f restored=%.1f" % [base_fov, zoomed_fov, restored_fov]
+		)
+
+		player_a.set_crouch_toggled(true)
+		for _f: int in range(24):
+			await physics_frame
+		var crouched_h_a: float = player_a.get_capsule_height()
+		var standing_h_b: float = player_b.get_capsule_height()
+		_assert_true(
+			crouched_h_a < 1.35 and standing_h_b > 1.70,
+			"Agacharse reduce cápsula física sin mutar otras instancias de escena",
+			"h_a=%.2f h_b=%.2f" % [crouched_h_a, standing_h_b]
+		)
+
+		player_a.enter_desk_station(true, HybridPlayerController.StationView.MAT_CLOSEUP)
+		var entered_mat: bool = (
+			player_a.current_mode == HybridPlayerController.Mode.DESK_STATION
+			and player_a.current_view == HybridPlayerController.StationView.MAT_CLOSEUP
+		)
+		player_a.exit_desk_station(true)
+		player_a.enter_desk_station(true)
+		var entered_default: bool = (
+			player_a.current_mode == HybridPlayerController.Mode.DESK_STATION
+			and player_a.current_view == HybridPlayerController.StationView.OVERVIEW
+		)
+		player_a.exit_desk_station(true)
+		_assert_true(
+			entered_mat and entered_default,
+			"Entrada contextual a estación soporta MAT_CLOSEUP directo y OVERVIEW por defecto"
+		)
+
+		if app_settings != null:
+			app_settings.set_invert_y_axis(false, false)
+			var p0: float = player_a.get_pitch_rad()
+			player_a.apply_look_delta(Vector2(0.0, 120.0))
+			var p_normal: float = player_a.get_pitch_rad()
+			app_settings.set_invert_y_axis(true, false)
+			var p1: float = player_a.get_pitch_rad()
+			player_a.apply_look_delta(Vector2(0.0, 120.0))
+			var p_inverted: float = player_a.get_pitch_rad()
+			app_settings.set_invert_y_axis(false, false)
+			app_settings.set_camera_smoothing_enabled(true, false)
+			_assert_true(
+				p_normal < p0 and p_inverted > p1,
+				"AppSettings.invert_y_axis invierte correctamente el cabeceo vertical",
+				"normal=%.3f->%.3f inv=%.3f->%.3f" % [p0, p_normal, p1, p_inverted]
+			)
+
+	root.remove_child(room_a)
+	room_a.free()
+	root.remove_child(room_b)
+	room_b.free()
+	await process_frame
+
+
+func _test_phase1_inventory_binder_and_save_persistence() -> void:
+	var card_db: Node = root.get_node_or_null("CardDatabase")
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	_assert_true(card_db != null and career != null, "Autoload CareerData presente junto a CardDatabase")
+	if card_db == null or career == null:
+		return
+
+	var career_cfg: Dictionary = card_db.call("get_career_config")
+	_assert_true(
+		int(career_cfg.get("save_schema_version", 0)) == 1 and is_equal_approx(float(career_cfg.get("starting_cash_usd", 0.0)), 180.0),
+		"career_config.json cargado con esquema v1 y saldo inicial $180.00"
+	)
+
+	# 1. PlayerProfile: Set Dex, caja/gastos y serialización round-trip
+	var raw_set: Variant = card_db.call("get_all_set_cards", "set_01_origins")
+	var set_cards: Array[CardDefinition] = []
+	if raw_set is Array:
+		var arr_s: Array = raw_set
+		for item: Variant in arr_s:
+			if item is CardDefinition:
+				set_cards.append(item)
+
+	var prof: PlayerProfile = PlayerProfile.create_default(career_cfg)
+	var disc1: bool = prof.record_card_discovered("gpr_001", "standard")
+	var disc1_dup: bool = prof.record_card_discovered("gpr_001", "standard")
+	var disc2: bool = prof.record_card_discovered("gpr_001", "reverse_holo")
+	var disc3: bool = prof.record_card_discovered("gpr_010", "gold_etched")
+	var spent_ok: bool = prof.try_spend_cash(30.0, "pack_purchase", "Test pack")
+	var spent_fail: bool = prof.try_spend_cash(9999.0, "too_much", "Fail")
+	var dex: Dictionary = prof.get_set_dex_progress(set_cards)
+	var prof_rt: PlayerProfile = PlayerProfile.from_dict(prof.to_dict(), career_cfg)
+	_assert_true(
+		disc1 and not disc1_dup and disc2 and disc3
+		and spent_ok and not spent_fail and is_equal_approx(prof_rt.cash_usd, 150.0)
+		and int(dex.get("discovered_species", 0)) == 2 and int(dex.get("discovered_variants", 0)) == 3
+		and prof_rt.is_card_discovered("gpr_010", "gold_etched"),
+		"PlayerProfile rastrea Set Dex por especie/variante, saldo y serializa round-trip",
+		"cash=%.2f sp=%d var=%d" % [prof_rt.cash_usd, int(dex.get("discovered_species", 0)), int(dex.get("discovered_variants", 0))]
+	)
+
+	# 2. InventoryService: unicidad de UID en sobres con misma semilla, filtros, enrutado y valuación
+	var inv: InventoryService = InventoryService.new()
+	var pack_cfg: Dictionary = card_db.call("get_set_pack_config", "set_01_origins")
+	var pack_a: Array[CardInstance] = PackGenerator.open_pack(set_cards, 777, pack_cfg)
+	var pack_b: Array[CardInstance] = PackGenerator.open_pack(set_cards, 777, pack_cfg)
+	for i: int in range(pack_a.size()):
+		inv.register_new_card(pack_a[i], InventoryEntry.LOC_PLAYMAT, i, 1)
+	var stowed_cnt: int = inv.stow_all_from_location(InventoryEntry.LOC_PLAYMAT)
+	for i: int in range(pack_b.size()):
+		inv.register_new_card(pack_b[i], InventoryEntry.LOC_PLAYMAT, i, 1)
+	_assert_true(
+		stowed_cnt == 5 and inv.get_total_count() == 10 and inv.get_entries_in_location(InventoryEntry.LOC_BINDER).size() == 5 and inv.get_entries_in_location(InventoryEntry.LOC_PLAYMAT).size() == 5,
+		"InventoryService evita colisión de UID en semillas repetidas y archiva tapete sin perder cartas",
+		"total=%d binder=%d mat=%d" % [inv.get_total_count(), inv.get_entries_in_location(InventoryEntry.LOC_BINDER).size(), inv.get_entries_in_location(InventoryEntry.LOC_PLAYMAT).size()]
+	)
+
+	var cfg_vgs: Dictionary = card_db.call("get_grading_config", "VGS")
+	var cfg_cga: Dictionary = card_db.call("get_grading_config", "CGA")
+	var cfg_lga: Dictionary = card_db.call("get_grading_config", "LGA")
+	var bl_inst: CardInstance = CardInstance.create_new("uid_bl_test", "gpr_010", "set_01_origins", "gold_etched", CardCondition.create_from_params(8801, 0.50, 0.50, 0.0, 0.0, 0.0))
+	GradingService.apply_grade_to_card(bl_inst, cfg_vgs)
+	inv.register_new_card(bl_inst, "", -1, 1)
+
+	var err_inst: CardInstance = CardInstance.create_new("uid_err_test", "gpr_008", "set_01_origins", "holo_foil", CardCondition.create_from_params(8802, 0.73, 0.50, 0.01, 0.01, 0.01))
+	GradingService.apply_grade_to_card(err_inst, cfg_cga)
+	inv.register_new_card(err_inst, "", -1, 1)
+
+	var lga_inst: CardInstance = CardInstance.create_new("uid_lga_test", "gpr_009", "set_01_origins", "full_art_holo", CardCondition.create_from_params(8803, 0.505, 0.505, 0.005, 0.005, 0.005))
+	GradingService.apply_grade_to_card(lga_inst, cfg_lga)
+	inv.register_new_card(lga_inst, InventoryEntry.LOC_TROPHY_SHELF, 0, 1)
+	inv.toggle_favorite("uid_bl_test")
+
+	var defs_map: Dictionary = card_db.call("get_cards_by_id_map")
+	var companies: Dictionary = card_db.call("get_all_grading_companies")
+	var q_slabs: Array[InventoryEntry] = inv.query_collection({"tab": "slab_vault", "sort_by": "value_desc"}, defs_map, companies, "PCA")
+	var q_vgs: Array[InventoryEntry] = inv.query_collection({"tab": "all", "company": "VGS"}, defs_map, companies, "PCA")
+	var q_mp: Array[InventoryEntry] = inv.query_collection({"tab": "all", "company": "MISPRINT"}, defs_map, companies, "PCA")
+	var p_stats: Dictionary = inv.compute_portfolio_stats(defs_map, companies, "PCA")
+	_assert_true(
+		q_slabs.size() == 3 and q_slabs[0].get_uid() == "uid_bl_test" and q_vgs.size() == 1 and q_mp.size() >= 1 and float(p_stats.get("slabs_value_usd", 0.0)) > 2600.0,
+		"InventoryService enruta slabs a Bóveda, filtra por certificadora/Misprint y valúa portafolio",
+		"slabs=%d top=%s vgs=%d mp=%d val=%.2f" % [q_slabs.size(), q_slabs[0].get_uid() if not q_slabs.is_empty() else "-", q_vgs.size(), q_mp.size(), float(p_stats.get("slabs_value_usd", 0.0))]
+	)
+
+	# 3. SaveService: guardado/carga atómico en archivo aislado
+	var test_save_a: String = "user://test_phase1_career_save.json"
+	SaveService.delete_save(test_save_a)
+	var saved_ok: bool = SaveService.save_career(prof, inv, test_save_a)
+	var loaded_res: Dictionary = SaveService.load_career(test_save_a, career_cfg)
+	var l_prof: PlayerProfile = loaded_res.get("profile", null) as PlayerProfile
+	var l_inv: InventoryService = loaded_res.get("inventory", null) as InventoryService
+	var loaded_bl: InventoryEntry = l_inv.get_entry("uid_bl_test") if l_inv != null else null
+	var loaded_lga: InventoryEntry = l_inv.get_entry("uid_lga_test") if l_inv != null else null
+	SaveService.delete_save(test_save_a)
+	_assert_true(
+		saved_ok and bool(loaded_res.get("ok", false))
+		and l_prof != null and is_equal_approx(l_prof.cash_usd, 150.0)
+		and l_inv != null and l_inv.get_total_count() == 13
+		and loaded_bl != null and loaded_bl.is_favorite and loaded_bl.card.is_black_label
+		and loaded_lga != null and loaded_lga.location == InventoryEntry.LOC_TROPHY_SHELF and loaded_lga.card.score_1000 >= 950,
+		"SaveService guarda y restaura atómicamente perfil, slabs multi-empresa, favoritos y ubicaciones"
+	)
+
+	# 4. Flujo completo 3D en desk_room.tscn: estantería interactuable, apertura no destructiva y restauración de escena
+	var test_save_scene: String = "user://test_phase1_scene_restore.json"
+	SaveService.delete_save(test_save_scene)
+	career.reset_career(false)
+
+	var packed: PackedScene = load("res://scenes/room/desk_room.tscn") as PackedScene
+	var room_1: Node3D = packed.instantiate() as Node3D
+	root.add_child(room_1)
+	await process_frame
+	await physics_frame
+
+	var bookshelf: CollectorBookshelf = room_1.get_node_or_null("RoomGeometry/StudioDecor/CollectorBookshelf") as CollectorBookshelf
+	var player_1: HybridPlayerController = room_1.get_node_or_null("Player") as HybridPlayerController
+	var showcase_1: DeskCardShowcase = room_1.get_node_or_null("DeskStation/CardShowcase") as DeskCardShowcase
+	var inspect_1: CardInspectionController = room_1.get_node_or_null("DeskStation/CardInspectionRig") as CardInspectionController
+	var pack_1: PackOpeningController = room_1.get_node_or_null("DeskStation/PackOpeningRig") as PackOpeningController
+	_assert_true(
+		bookshelf != null and bookshelf.collision_layer == 3 and bookshelf.get_prompt_text().contains("5 cartas"),
+		"CollectorBookshelf interactuable en capa 3 muestra conteo vivo de colección",
+		bookshelf.get_prompt_text() if bookshelf != null else "null"
+	)
+
+	# Abrir un sobre archiva las 5 cartas previas en el Álbum en lugar de borrarlas
+	player_1.enter_desk_station(true)
+	player_1.start_booster_pack(55555, true)
+	pack_1.complete_pack_tear(true)
+	for _r: int in range(5):
+		pack_1.reveal_next_card(true)
+	_assert_true(
+		career.inventory.get_total_count() == 10
+		and career.inventory.get_entries_in_location(InventoryEntry.LOC_BINDER).size() == 5
+		and showcase_1.get_spawned_cards().size() == 5,
+		"Abrir un sobre archiva las 5 cartas previas en el Álbum (10 cartas totales, 0 pérdidas)",
+		"total=%d binder=%d mat=%d" % [career.inventory.get_total_count(), career.inventory.get_entries_in_location(InventoryEntry.LOC_BINDER).size(), showcase_1.get_spawned_cards().size()]
+	)
+
+	# Gradear una carta en VGS, ponerla en Repisa, archivar otra desde inspección y guardar escena
+	var mat_cards_1: Array[Card3D] = showcase_1.get_spawned_cards()
+	var trophy_card: Card3D = mat_cards_1[4]
+	var stowed_card: Card3D = mat_cards_1[0]
+	player_1.inspect_card_in_hand(trophy_card, true)
+	inspect_1.set_selected_company("VGS")
+	inspect_1.grade_inspected_card(true)
+	var expected_cert: String = trophy_card.card_inst.cert_number
+	var expected_label: String = trophy_card.card_inst.grade_label
+	inspect_1.toggle_shelf_placement(true)
+
+	player_1.inspect_card_in_hand(stowed_card, true)
+	var stowed_from_inspect: bool = inspect_1.stow_inspected_card_to_collection(true)
+
+	player_1.set_binder_open(true)
+	var binder_opened: bool = player_1.is_binder_open()
+	player_1.set_binder_open(false)
+
+	var saved_scene_ok: bool = career.save_to_path(test_save_scene)
+	root.remove_child(room_1)
+	room_1.free()
+	await process_frame
+
+	# Cargar en una segunda instancia fresca de desk_room.tscn y comprobar restauración 3D completa
+	career.reset_career(false)
+	var loaded_scene_ok: bool = career.load_from_path(test_save_scene)
+	var room_2: Node3D = packed.instantiate() as Node3D
+	root.add_child(room_2)
+	await process_frame
+	await physics_frame
+
+	var showcase_2: DeskCardShowcase = room_2.get_node_or_null("DeskStation/CardShowcase") as DeskCardShowcase
+	var shelf_2: TrophyShelfController = room_2.get_node_or_null("DeskStation/TrophyShelfRig") as TrophyShelfController
+	var restored_shelf_cards: Array[Card3D] = shelf_2.get_displayed_cards() if shelf_2 != null else []
+	var restored_slab_ok: bool = false
+	if restored_shelf_cards.size() == 1:
+		var rc: Card3D = restored_shelf_cards[0]
+		var rslab: Node3D = rc.get_node_or_null("CgsSlab") as Node3D
+		restored_slab_ok = (
+			rc.card_inst.is_graded
+			and rc.card_inst.grading_company == "VGS"
+			and rc.card_inst.cert_number == expected_cert
+			and rc.card_inst.grade_label == expected_label
+			and rslab != null and rslab.visible
+		)
+	var restored_mat_count: int = showcase_2.get_spawned_cards().size() if showcase_2 != null else -1
+
+	# Sacar una carta archivada del Álbum de vuelta al Tapete
+	var binder_entries_2: Array[InventoryEntry] = career.inventory.get_entries_in_location(InventoryEntry.LOC_BINDER)
+	var pulled_ok: bool = false
+	if not binder_entries_2.is_empty() and showcase_2 != null:
+		var target_inst: CardInstance = binder_entries_2[0].card
+		var pulled_node: Card3D = showcase_2.spawn_inventory_card_to_mat(target_inst, -1, true)
+		var updated_entry: InventoryEntry = career.inventory.get_entry(target_inst.instance_uid)
+		pulled_ok = (
+			pulled_node != null
+			and showcase_2.get_spawned_cards().size() == restored_mat_count + 1
+			and updated_entry != null and updated_entry.location == InventoryEntry.LOC_PLAYMAT
+		)
+
+	_assert_true(
+		stowed_from_inspect and binder_opened and saved_scene_ok and loaded_scene_ok
+		and restored_slab_ok and restored_mat_count == 3 and pulled_ok,
+		"Restauración 3D completa desde disco (Slab VGS en repisa + tapete + sacar carta del Álbum)",
+		"stow=%s binder=%s save=%s load=%s slab=%s mat=%d pull=%s" % [
+			str(stowed_from_inspect), str(binder_opened), str(saved_scene_ok), str(loaded_scene_ok),
+			str(restored_slab_ok), restored_mat_count, str(pulled_ok)
+		]
+	)
+
+	var binder_wav: AudioStreamWAV = DeskAudioManager.synthesize_clip("binder_page", 0.085, 290.0)
+	_assert_true(
+		binder_wav != null and binder_wav.data.size() > 1000,
+		"DeskAudioManager sintetiza foley de página de álbum (binder_page)"
+	)
+
+	root.remove_child(room_2)
+	room_2.free()
+	career.reset_career(false)
+	SaveService.delete_save(test_save_scene)
+	await process_frame
+
+
+func _test_phase2_economy_shop_supplies_and_transit_wear() -> void:
+	var card_db: Node = root.get_node_or_null("CardDatabase")
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if card_db == null or career == null:
+		return
+
+	var econ_cfg: Dictionary = card_db.call("get_economy_config")
+	var catalog: Array[Dictionary] = EconomyService.get_shop_catalog(econ_cfg)
+	_assert_true(
+		catalog.size() >= 5 and is_equal_approx(float(econ_cfg.get("bulk_5_discount", 0.0)), 0.15),
+		"economy_config.json cargado con 5 productos mayoristas y descuento 15% por lote"
+	)
+
+	# 1. Compras mayoristas, control de stock y sandbox
+	career.reset_career(false)
+	career.enforce_costs_in_headless = true
+	var start_cash: float = career.profile.cash_usd
+	var buy_pack: Dictionary = career.purchase_shop_item("single_pack")
+	var buy_slv: Dictionary = career.purchase_shop_item("sleeves_25")
+	var buy_top: Dictionary = career.purchase_shop_item("toploaders_10")
+	var buy_overdraft: Dictionary = {}
+	career.profile.cash_usd = 2.0
+	buy_overdraft = career.purchase_shop_item("box_20_packs")
+	_assert_true(
+		bool(buy_pack.get("ok", false)) and bool(buy_slv.get("ok", false)) and bool(buy_top.get("ok", false))
+		and not bool(buy_overdraft.get("ok", false))
+		and career.profile.sealed_packs == 6 and career.profile.penny_sleeves == 50 and career.profile.toploaders == 20,
+		"Tienda mayorista suma sobres/sleeves/toploaders y rechaza sobregiros",
+		"packs=%d slv=%d top=%d start=%.2f" % [career.profile.sealed_packs, career.profile.penny_sleeves, career.profile.toploaders, start_cash]
+	)
+
+	# 2. Desgaste determinista en tránsito: toploader = 0%, raw >> sleeved
+	var top_damages: int = 0
+	var raw_damages: int = 0
+	var slv_damages: int = 0
+	for s: int in range(1, 31):
+		var c_top: CardCondition = CardCondition.create_from_params(s, 0.5, 0.5, 0.01, 0.01, 0.01)
+		var r_top: Dictionary = EconomyService.apply_transit_wear_if_unprotected(c_top, "toploader", s * 13, econ_cfg)
+		if bool(r_top.get("damaged", false)):
+			top_damages += 1
+		var c_raw: CardCondition = CardCondition.create_from_params(s, 0.5, 0.5, 0.01, 0.01, 0.01)
+		var r_raw: Dictionary = EconomyService.apply_transit_wear_if_unprotected(c_raw, "raw", s * 13, econ_cfg)
+		if bool(r_raw.get("damaged", false)):
+			raw_damages += 1
+		var c_slv: CardCondition = CardCondition.create_from_params(s, 0.5, 0.5, 0.01, 0.01, 0.01)
+		var r_slv: Dictionary = EconomyService.apply_transit_wear_if_unprotected(c_slv, "sleeved", s * 13, econ_cfg)
+		if bool(r_slv.get("damaged", false)):
+			slv_damages += 1
+	_assert_true(
+		top_damages == 0 and raw_damages > slv_damages and raw_damages >= 10,
+		"Desgaste en tránsito: Toploader protege 100%, Raw sufre mucho más daño que Sleeve",
+		"top=%d slv=%d raw=%d" % [top_damages, slv_damages, raw_damages]
+	)
+
+	# 3. En escena 3D: dispensador refleja stock real, fundas consumen/devuelven stock y Gradeo Express cobra x2
+	career.reset_career(false)
+	var packed: PackedScene = load("res://scenes/room/desk_room.tscn") as PackedScene
+	var room: Node3D = packed.instantiate() as Node3D
+	root.add_child(room)
+	await process_frame
+	await physics_frame
+
+	career.profile.sealed_packs = 1
+	career.profile.penny_sleeves = 1
+	career.profile.toploaders = 1
+	career.profile.cash_usd = 50.0
+	var events: Node = root.get_node_or_null("GameEvents")
+	if events != null and events.has_signal("career_state_changed"):
+		events.emit_signal("career_state_changed")
+
+	var player: HybridPlayerController = room.get_node_or_null("Player") as HybridPlayerController
+	var dispenser: PackDispenser = room.get_node_or_null("DeskStation/PackDispenserProp") as PackDispenser
+	var pack_ctrl: PackOpeningController = room.get_node_or_null("DeskStation/PackOpeningRig") as PackOpeningController
+	var showcase: DeskCardShowcase = room.get_node_or_null("DeskStation/CardShowcase") as DeskCardShowcase
+	var inspect: CardInspectionController = room.get_node_or_null("DeskStation/CardInspectionRig") as CardInspectionController
+
+	player.enter_desk_station(true)
+	pack_ctrl.start_pack_opening(10101, true)
+	var first_pack_ok: bool = pack_ctrl.is_active()
+	pack_ctrl.complete_pack_tear(true)
+	for _i: int in range(5):
+		pack_ctrl.reveal_next_card(true)
+	pack_ctrl.start_pack_opening(20202, true)
+	var second_pack_blocked: bool = not pack_ctrl.is_active()
+	var peek1: Node3D = dispenser.get_node_or_null("PackPeek1") as Node3D
+	_assert_true(
+		first_pack_ok and second_pack_blocked and career.profile.sealed_packs == 0 and peek1 != null and not peek1.visible,
+		"Dispensador 3D consume sobres sellados, oculta sobres al agotarse y bloquea apertura en 0"
+	)
+
+	var mat_cards: Array[Card3D] = showcase.get_spawned_cards()
+	player.inspect_card_in_hand(mat_cards[0], true)
+	var p_top: String = inspect.toggle_toploader(true)
+	var stock_after_top: Vector2i = Vector2i(career.profile.penny_sleeves, career.profile.toploaders)
+	inspect.end_inspection(true)
+	player.inspect_card_in_hand(mat_cards[1], true)
+	var p_blocked: String = inspect.toggle_sleeve(true)
+	inspect.end_inspection(true)
+	player.inspect_card_in_hand(mat_cards[0], true)
+	var cash_before_express: float = career.profile.cash_usd
+	inspect.set_selected_company("CGA")
+	var exp_rep: Dictionary = inspect.grade_inspected_card(true)
+	var cash_after_express: float = career.profile.cash_usd
+	inspect.end_inspection(true)
+	_assert_true(
+		p_top == "toploader" and stock_after_top == Vector2i(0, 0) and p_blocked == "raw"
+		and not exp_rep.is_empty() and is_equal_approx(cash_before_express - cash_after_express, 20.0),
+		"Fundas/Toploaders consumen stock exacto, bloquean al agotarse y Gradeo Express cobra 2x ($20 CGA)",
+		"stock=%s blocked=%s delta=$%.2f" % [str(stock_after_top), p_blocked, cash_before_express - cash_after_express]
+	)
+
+	# Audio procedural Fase 2-3
+	var cash_wav: AudioStreamWAV = DeskAudioManager.synthesize_clip("cash_register", 0.14, 1080.0)
+	var tape_wav: AudioStreamWAV = DeskAudioManager.synthesize_clip("parcel_tape", 0.15, 760.0)
+	_assert_true(
+		cash_wav != null and cash_wav.data.size() > 1000 and tape_wav != null and tape_wav.data.size() > 1000,
+		"DeskAudioManager sintetiza foley de caja registradora y cinta de paquete"
+	)
+
+	root.remove_child(room)
+	room.free()
+	career.enforce_costs_in_headless = false
+	career.reset_career(false)
+	await process_frame
+
+
+func _test_phase3_batch_grading_day_cycle_and_unboxing() -> void:
+	var card_db: Node = root.get_node_or_null("CardDatabase")
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if card_db == null or career == null:
+		return
+
+	career.reset_career(false)
+	career.enforce_costs_in_headless = true
+	var packed: PackedScene = load("res://scenes/room/desk_room.tscn") as PackedScene
+	var room: Node3D = packed.instantiate() as Node3D
+	root.add_child(room)
+	await process_frame
+	await physics_frame
+
+	var showcase: DeskCardShowcase = room.get_node_or_null("DeskStation/CardShowcase") as DeskCardShowcase
+	var counter: ShippingCounter = room.get_node_or_null("RoomGeometry/StudioDecor/ShippingCounter") as ShippingCounter
+	var door: StudioDoor = room.get_node_or_null("RoomGeometry/StudioDecor/StudioDoor") as StudioDoor
+	var parcel_box: Node3D = counter.get_node_or_null("ReturnParcelBox") as Node3D if counter != null else null
+	_assert_true(
+		counter != null and counter.collision_layer == 3 and door != null and door.collision_layer == 3
+		and parcel_box != null and not parcel_box.visible,
+		"Mostrador de Envíos y Puerta del Estudio son interactuables (capa 3) con caja de retorno oculta al inicio"
+	)
+
+	# Proteger 5 cartas con Toploader y enviar lote a CGA ($10 x 5 = $50 -> -15% = $42.50, 3 días -> llega Día 4)
+	var mat_cards: Array[Card3D] = showcase.get_spawned_cards()
+	var batch_uids: Array[String] = []
+	for c: Card3D in mat_cards:
+		if c != null and c.card_inst != null:
+			career.try_change_card_protection(c.card_inst, "toploader")
+			batch_uids.append(c.card_inst.instance_uid)
+
+	var cash_before: float = career.profile.cash_usd
+	var sub_res: Dictionary = career.submit_grading_batch(batch_uids, "CGA")
+	var order: GradingOrder = sub_res.get("order", null) as GradingOrder
+	_assert_true(
+		bool(sub_res.get("ok", false)) and order != null and is_equal_approx(cash_before - career.profile.cash_usd, 42.50)
+		and showcase.get_spawned_cards().size() == 0
+		and career.inventory.get_entries_in_location(InventoryEntry.LOC_IN_GRADING).size() == 5,
+		"Envío en lote de 5 cartas a CGA aplica -15% ($42.50), retira cartas del tapete sin fantasmas y marca IN_GRADING",
+		"delta=$%.2f mat=%d in_grad=%d" % [cash_before - career.profile.cash_usd, showcase.get_spawned_cards().size(), career.inventory.get_entries_in_location(InventoryEntry.LOC_IN_GRADING).size()]
+	)
+
+	# Persistencia en medio del tránsito
+	var save_mid: String = "user://test_phase3_mid_transit.json"
+	SaveService.delete_save(save_mid)
+	var saved_ok: bool = career.save_to_path(save_mid)
+	career.reset_career(false)
+	var loaded_ok: bool = career.load_from_path(save_mid)
+	SaveService.delete_save(save_mid)
+	_assert_true(
+		saved_ok and loaded_ok and career.grading_orders.size() == 1 and career.get_in_transit_grading_orders_count() == 1,
+		"Órdenes de gradeo en tránsito persisten íntegras en guardado/carga"
+	)
+
+	# Avanzar días hasta Día 4 (CGA = 3 días)
+	career.advance_day() # Día 2
+	career.advance_day() # Día 3
+	var ready_day3: int = career.get_ready_grading_orders_count()
+	var adv4: Dictionary = career.advance_day() # Día 4
+	var ready_day4: int = career.get_ready_grading_orders_count()
+	_assert_true(
+		ready_day3 == 0 and ready_day4 == 1 and int(adv4.get("arrived_orders", 0)) == 1
+		and parcel_box != null and parcel_box.visible,
+		"El paquete CGA llega exactamente el Día 4 y muestra la caja 3D ReturnParcelBox sobre el mostrador",
+		"d3=%d d4=%d box_vis=%s" % [ready_day3, ready_day4, str(parcel_box.visible if parcel_box != null else false)]
+	)
+
+	# Unboxing de los 5 slabs
+	var order_id_str: String = career.grading_orders[0].order_id
+	var unbox_reps: Array[Dictionary] = career.unbox_grading_order(order_id_str)
+	_assert_true(
+		unbox_reps.size() == 5 and career.get_ready_grading_orders_count() == 0
+		and career.inventory.get_entries_in_location(InventoryEntry.LOC_SLAB_VAULT).size() == 5
+		and career.profile.cards_graded_total == 5 and parcel_box != null and not parcel_box.visible,
+		"Unboxing encapsula los 5 slabs en Bóveda, suma cards_graded_total y oculta la caja 3D del mostrador",
+		"reps=%d vault=%d" % [unbox_reps.size(), career.inventory.get_entries_in_location(InventoryEntry.LOC_SLAB_VAULT).size()]
+	)
+
+	root.remove_child(room)
+	room.free()
+	career.enforce_costs_in_headless = false
+	career.reset_career(false)
+	await process_frame
+
+
+func _test_phase4_buyer_market_liquidity_and_raw_hunting() -> void:
+	var card_db: Node = root.get_node_or_null("CardDatabase")
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if card_db == null or career == null:
+		return
+
+	career.reset_career(false)
+	career.enforce_costs_in_headless = true
+
+	var packed: PackedScene = load("res://scenes/room/desk_room.tscn") as PackedScene
+	var room: Node3D = packed.instantiate() as Node3D
+	root.add_child(room)
+	await process_frame
+	await physics_frame
+
+	var laptop: DeskLaptop = room.get_node_or_null("RoomGeometry/StudioDecor/DeskLaptop") as DeskLaptop
+	var player: HybridPlayerController = room.get_node_or_null("Player") as HybridPlayerController
+	var inspect: CardInspectionController = room.get_node_or_null("DeskStation/CardInspectionRig") as CardInspectionController
+	_assert_true(
+		laptop != null and laptop.collision_layer == 3,
+		"Portátil 3D (DeskLaptop) interactuable presente sobre el escritorio"
+	)
+
+	# Exclusión mutua de modales [B]/[M]/[N]/[O]
+	player.set_market_open(true)
+	var m_open: bool = player.is_market_open()
+	player.set_shipping_open(true)
+	var switched_to_ship: bool = (not player.is_market_open()) and player.is_shipping_open()
+	player.set_shipping_open(false)
+	_assert_true(
+		m_open and switched_to_ship and not player.is_any_modal_open(),
+		"Exclusión mutua de modales Mercado/Envíos en HybridPlayerController funciona limpiamente"
+	)
+
+	# Crear 4 slabs representativos (PCA 10, VGS Black Label, CGA Error, LGA 980+) y probar arquetipos de compradores
+	var cfg_pca: Dictionary = card_db.call("get_grading_config", "PCA")
+	var cfg_vgs: Dictionary = card_db.call("get_grading_config", "VGS")
+	var cfg_cga: Dictionary = card_db.call("get_grading_config", "CGA")
+	var cfg_lga: Dictionary = card_db.call("get_grading_config", "LGA")
+
+	var c_pca: CardInstance = CardInstance.create_new("mkt_pca", "gpr_008", "set_01_origins", "holo_foil", CardCondition.create_from_params(501, 0.50, 0.50, 0.005, 0.005, 0.005))
+	GradingService.apply_grade_to_card(c_pca, cfg_pca)
+	career.inventory.register_new_card(c_pca, InventoryEntry.LOC_SLAB_VAULT, -1, 1)
+
+	var c_vgs: CardInstance = CardInstance.create_new("mkt_vgs_bl", "gpr_010", "set_01_origins", "gold_etched", CardCondition.create_from_params(502, 0.50, 0.50, 0.0, 0.0, 0.0))
+	GradingService.apply_grade_to_card(c_vgs, cfg_vgs)
+	career.inventory.register_new_card(c_vgs, InventoryEntry.LOC_SLAB_VAULT, -1, 1)
+
+	var c_cga: CardInstance = CardInstance.create_new("mkt_cga_err", "gpr_008", "set_01_origins", "holo_foil", CardCondition.create_from_params(503, 0.74, 0.50, 0.01, 0.01, 0.01))
+	GradingService.apply_grade_to_card(c_cga, cfg_cga)
+	career.inventory.register_new_card(c_cga, InventoryEntry.LOC_SLAB_VAULT, -1, 1)
+
+	var c_lga: CardInstance = CardInstance.create_new("mkt_lga", "gpr_009", "set_01_origins", "full_art_holo", CardCondition.create_from_params(504, 0.502, 0.502, 0.004, 0.004, 0.004))
+	GradingService.apply_grade_to_card(c_lga, cfg_lga)
+	career.inventory.register_new_card(c_lga, InventoryEntry.LOC_SLAB_VAULT, -1, 1)
+
+	var defs_map: Dictionary = card_db.call("get_cards_by_id_map")
+	var companies: Dictionary = card_db.call("get_all_grading_companies")
+	var mkt_cfg: Dictionary = card_db.call("get_market_config")
+
+	for uid_m: String in ["mkt_pca", "mkt_vgs_bl", "mkt_cga_err", "mkt_lga"]:
+		var e_m: InventoryEntry = career.inventory.get_entry(uid_m)
+		var est_m: float = career.estimate_entry_value(e_m)
+		MarketService.list_card_for_sale(career.inventory, career.active_listings, uid_m, est_m, 1)
+
+	var created_offers: Array[Dictionary] = MarketService.generate_offers_for_listings(
+		1, career.inventory, career.active_listings, career.buyer_offers, defs_map, companies, mkt_cfg, true
+	)
+	var arch_by_uid: Dictionary = {}
+	for off: Dictionary in created_offers:
+		arch_by_uid[str(off.get("uid", ""))] = str(off.get("archetype_id", ""))
+	_assert_true(
+		str(arch_by_uid.get("mkt_pca", "")) == "casual_collector"
+		and str(arch_by_uid.get("mkt_vgs_bl", "")) == "vip_whale"
+		and str(arch_by_uid.get("mkt_cga_err", "")) == "error_hunter"
+		and str(arch_by_uid.get("mkt_lga", "")) == "forensic_purist",
+		"Los 4 arquetipos de compradores coinciden 1:1 con PCA, VGS Black Label, CGA Error y LGA",
+		str(arch_by_uid)
+	)
+
+	# Aceptar oferta de VGS Black Label y retirar oferta de PCA
+	var vgs_offer_id: String = ""
+	for off2: Dictionary in career.buyer_offers:
+		if str(off2.get("uid", "")) == "mkt_vgs_bl":
+			vgs_offer_id = str(off2.get("offer_id", ""))
+	var cash_pre_sale: float = career.profile.cash_usd
+	var acc_res: Dictionary = career.accept_buyer_offer(vgs_offer_id)
+	var unl_ok: bool = career.unlist_card("mkt_pca")
+	_assert_true(
+		bool(acc_res.get("ok", false)) and float(acc_res.get("payout_usd", 0.0)) > 1000.0
+		and career.profile.cash_usd > cash_pre_sale + 1000.0
+		and not career.inventory.has_uid("mkt_vgs_bl")
+		and unl_ok and career.inventory.get_entry("mkt_pca").location == InventoryEntry.LOC_SLAB_VAULT,
+		"Aceptar oferta cobra efectivo y remueve carta; retirar oferta la devuelve a Bóveda",
+		"payout=$%.2f" % float(acc_res.get("payout_usd", 0.0))
+	)
+
+	# Caza de cartas Raw: vista previa 360° bajo lámpara + compra + bloqueo de compra doble
+	var prospects: Array[Dictionary] = career.ensure_daily_prospects()
+	var p0: Dictionary = prospects[0]
+	var p0_id: String = str(p0.get("prospect_id", ""))
+	var p0_inst: CardInstance = CardInstance.from_dict(p0["card_dict"] as Dictionary)
+	var p0_def: CardDefinition = card_db.call("get_card_def", p0_inst.definition_id) as CardDefinition
+	var count_before_preview: int = career.inventory.get_total_count()
+	player.enter_desk_station(true)
+	var prev_ok: bool = inspect.begin_prospect_preview(p0_def, p0_inst, p0_id, float(p0["asking_price_usd"]), "market", true)
+	var blocked_grade_in_preview: Dictionary = inspect.grade_inspected_card(true)
+	inspect.flip_180(true)
+	inspect.end_inspection(true)
+	var count_after_preview: int = career.inventory.get_total_count()
+	var buy_res: Dictionary = career.purchase_raw_prospect(p0_id)
+	var buy_dup: Dictionary = career.purchase_raw_prospect(p0_id)
+	_assert_true(
+		prospects.size() == 4 and prev_ok and blocked_grade_in_preview.is_empty()
+		and count_before_preview == count_after_preview
+		and bool(buy_res.get("ok", false)) and not bool(buy_dup.get("ok", false))
+		and career.inventory.get_total_count() == count_before_preview + 1,
+		"Caza Raw soporta inspección 360° bajo lámpara sin mutar inventario, compra y bloqueo de duplicado"
+	)
+
+	root.remove_child(room)
+	room.free()
+	career.enforce_costs_in_headless = false
+	career.reset_career(false)
+	await process_frame
+
+
+func _test_phase5_convention_booth_haggling_and_trades() -> void:
+	var card_db: Node = root.get_node_or_null("CardDatabase")
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if card_db == null or career == null:
+		return
+
+	career.reset_career(false)
+	career.enforce_costs_in_headless = true
+	var conv_cfg: Dictionary = card_db.call("get_convention_config")
+
+	# 1. Reglas de calendario (fin de semana sin recargo vs entre semana +$20) y reputación por tier
+	career.profile.current_day = 1 # Lunes
+	var chk_mon: Dictionary = ConventionService.can_enter_convention(career.profile, "local_meetup", conv_cfg, true)
+	var chk_nat_locked: Dictionary = ConventionService.can_enter_convention(career.profile, "national_championship", conv_cfg, true)
+	career.profile.current_day = 6 # Sábado
+	var chk_sat: Dictionary = ConventionService.can_enter_convention(career.profile, "local_meetup", conv_cfg, true)
+	_assert_true(
+		bool(chk_mon.get("ok", false)) and is_equal_approx(float(chk_mon.get("total_fee_usd", 0.0)), 45.0)
+		and bool(chk_sat.get("ok", false)) and is_equal_approx(float(chk_sat.get("total_fee_usd", 0.0)), 25.0)
+		and not bool(chk_nat_locked.get("ok", false)),
+		"Convención cobra $25 en fin de semana, +$20 en pase rápido entre semana y exige reputación para Nacional"
+	)
+
+	# 2. Instanciar escena, llenar vitrina 3D de 8 ranuras con slabs, correr los 6 encuentros y cerrar balance
+	var packed: PackedScene = load("res://scenes/room/desk_room.tscn") as PackedScene
+	var room: Node3D = packed.instantiate() as Node3D
+	root.add_child(room)
+	await process_frame
+	await physics_frame
+
+	var booth: ConventionBoothBuilder = room.get_node_or_null("RoomGeometry/StudioDecor/ConventionBoothRig") as ConventionBoothBuilder
+	var player: HybridPlayerController = room.get_node_or_null("Player") as HybridPlayerController
+	var cfg_vgs: Dictionary = card_db.call("get_grading_config", "VGS")
+	var cfg_pca: Dictionary = card_db.call("get_grading_config", "PCA")
+
+	# Agregar 3 slabs potentes para subir Hype
+	var showcase_uids: Array[String] = []
+	for i: int in range(3):
+		var c_s: CardInstance = CardInstance.create_new("conv_slab_%d" % i, "gpr_010" if i == 0 else "gpr_008", "set_01_origins", "gold_etched" if i == 0 else "holo_foil", CardCondition.create_from_params(900 + i, 0.50, 0.50, 0.0, 0.0, 0.0))
+		GradingService.apply_grade_to_card(c_s, cfg_vgs if i == 0 else cfg_pca)
+		career.inventory.register_new_card(c_s, InventoryEntry.LOC_SLAB_VAULT, -1, 6)
+		showcase_uids.append(c_s.instance_uid)
+	for entry_e: InventoryEntry in career.inventory.get_all_entries():
+		if showcase_uids.size() >= 6:
+			break
+		if not showcase_uids.has(entry_e.get_uid()):
+			showcase_uids.append(entry_e.get_uid())
+
+	career.profile.current_day = 6 # Sábado
+	career.profile.cash_usd = 200.0
+	var start_res: Dictionary = career.start_convention("local_meetup", showcase_uids, true)
+	booth.populate_showcase(showcase_uids)
+	player.enter_convention_camera(booth.get_camera_anchor())
+	var initial_booth_cards: int = booth.get_displayed_card_count()
+	var hype_dict: Dictionary = career.active_convention.get("hype", {}) as Dictionary
+	_assert_true(
+		bool(start_res.get("ok", false)) and initial_booth_cards == showcase_uids.size()
+		and int(hype_dict.get("hype_score", 0)) >= 40 and is_equal_approx(career.profile.cash_usd, 175.0),
+		"Convención cobra mesa ($25), calcula Hype de vitrina y renderiza todos los Slabs 3D en ConventionBoothRig",
+		"cards=%d hype=%d cash=%.2f" % [initial_booth_cards, int(hype_dict.get("hype_score", 0)), career.profile.cash_usd]
+	)
+
+	var seen_types: Dictionary = {}
+	var sales_done: int = 0
+	var buys_done: int = 0
+	var trades_done: int = 0
+	for _t: int in range(6):
+		var enc: Dictionary = career.active_convention.get("current_encounter", {}) as Dictionary
+		if enc.is_empty():
+			break
+		var etype: String = str(enc.get("type", ""))
+		seen_types[etype] = true
+		if etype == "buy_haggle":
+			var r_h: Dictionary = career.resolve_convention_haggle("counter_mild")
+			if not bool(r_h.get("turn_ended", false)):
+				r_h = career.resolve_convention_haggle("accept")
+			if bool(r_h.get("sold", false)):
+				sales_done += 1
+				booth.remove_card_by_uid(str(r_h.get("removed_uid", "")))
+		elif etype == "walkup_sell":
+			var r_w: Dictionary = career.resolve_convention_walkup("buy")
+			if bool(r_w.get("bought", false)):
+				buys_done += 1
+		elif etype == "live_trade":
+			var r_tr: Dictionary = career.resolve_convention_trade(true)
+			if bool(r_tr.get("traded", false)):
+				trades_done += 1
+				booth.remove_card_by_uid(str(r_tr.get("removed_uid", "")))
+		career.next_convention_encounter()
+
+	var cash_before_finish: float = career.profile.cash_usd
+	var rep_before: int = career.profile.reputation_points
+	var summary: Dictionary = career.finish_convention(true)
+	booth.clear_showcase()
+	player.exit_convention_camera()
+	var expected_net: float = snappedf(
+		float(summary.get("gross_sales_usd", 0.0))
+		+ float(summary.get("trade_cash_delta_usd", 0.0))
+		- float(summary.get("table_fee_usd", 0.0))
+		- float(summary.get("spent_on_buys_usd", 0.0)),
+		0.01
+	)
+	_assert_true(
+		seen_types.has("buy_haggle") and seen_types.has("walkup_sell") and seen_types.has("live_trade")
+		and sales_done >= 1 and trades_done >= 1
+		and is_equal_approx(float(summary.get("net_profit_usd", 0.0)), expected_net)
+		and is_equal_approx(cash_before_finish, 200.0 + expected_net)
+		and career.profile.reputation_points > rep_before
+		and career.profile.conventions_completed == 1
+		and career.profile.current_day == 7,
+		"Convención completa regateo/compra/trueque con balance exacto al centavo, reputación y avance al Día 7",
+		"types=%s sales=%d buys=%d trades=%d net=%.2f cash=%.2f" % [str(seen_types.keys()), sales_done, buys_done, trades_done, expected_net, cash_before_finish]
+	)
+
+	root.remove_child(room)
+	room.free()
+	career.enforce_costs_in_headless = false
+	career.reset_career(false)
+	await process_frame
+
+
+func _check_world_and_inventory_invariants(
+	career: CareerManager,
+	showcase: DeskCardShowcase,
+	shelf: TrophyShelfController,
+	booth: ConventionBoothBuilder,
+	expected_cash: float
+) -> Dictionary:
+	if career.profile.cash_usd < -0.001:
+		return {"ok": false, "reason": "Cash negativo: %.2f" % career.profile.cash_usd}
+	if absf(career.profile.cash_usd - expected_cash) > 0.025:
+		return {"ok": false, "reason": "Descuadre de caja: real=%.2f esperado=%.2f" % [career.profile.cash_usd, expected_cash]}
+
+	var seen_uids: Dictionary = {}
+	for e: InventoryEntry in career.inventory.get_all_entries():
+		if e == null or e.card == null:
+			return {"ok": false, "reason": "Entrada nula en inventario"}
+		var u: String = e.get_uid()
+		if seen_uids.has(u):
+			return {"ok": false, "reason": "UID duplicado en inventario: %s" % u}
+		seen_uids[u] = true
+
+	if showcase != null:
+		for c3: Card3D in showcase.get_spawned_cards():
+			if not is_instance_valid(c3) or c3.card_inst == null:
+				return {"ok": false, "reason": "Card3D inválido en tapete"}
+			var entry_m: InventoryEntry = career.inventory.get_entry(c3.card_inst.instance_uid)
+			if entry_m == null or entry_m.location != InventoryEntry.LOC_PLAYMAT:
+				return {"ok": false, "reason": "Carta fantasma en tapete: %s (loc=%s)" % [c3.card_inst.instance_uid, entry_m.location if entry_m != null else "MISSING"]}
+
+	if shelf != null:
+		for c_sh: Card3D in shelf.get_displayed_cards():
+			if not is_instance_valid(c_sh) or c_sh.card_inst == null:
+				return {"ok": false, "reason": "Card3D inválido en repisa"}
+			var entry_s: InventoryEntry = career.inventory.get_entry(c_sh.card_inst.instance_uid)
+			if entry_s == null or entry_s.location != InventoryEntry.LOC_TROPHY_SHELF:
+				return {"ok": false, "reason": "Carta fantasma en repisa: %s (loc=%s)" % [c_sh.card_inst.instance_uid, entry_s.location if entry_s != null else "MISSING"]}
+
+	if booth != null and booth.visible:
+		if booth.get_displayed_card_count() > 8:
+			return {"ok": false, "reason": "Vitrina de convención excede 8 cartas"}
+
+	return {"ok": true, "reason": ""}
+
+
+func _test_full_career_14_day_simulation_and_invariants() -> void:
+	var card_db: Node = root.get_node_or_null("CardDatabase")
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if card_db == null or career == null:
+		return
+
+	var save_path: String = "user://test_qa2_14day_mid.json"
+	SaveService.delete_save(save_path)
+	career.reset_career(false)
+	career.enforce_costs_in_headless = true
+
+	var packed: PackedScene = load("res://scenes/room/desk_room.tscn") as PackedScene
+	var room: Node3D = packed.instantiate() as Node3D
+	root.add_child(room)
+	await process_frame
+	await physics_frame
+
+	var player: HybridPlayerController = room.get_node_or_null("Player") as HybridPlayerController
+	var pack_ctrl: PackOpeningController = room.get_node_or_null("DeskStation/PackOpeningRig") as PackOpeningController
+	var showcase: DeskCardShowcase = room.get_node_or_null("DeskStation/CardShowcase") as DeskCardShowcase
+	var shelf: TrophyShelfController = room.get_node_or_null("DeskStation/TrophyShelfRig") as TrophyShelfController
+	var inspect: CardInspectionController = room.get_node_or_null("DeskStation/CardInspectionRig") as CardInspectionController
+	var booth: ConventionBoothBuilder = room.get_node_or_null("RoomGeometry/StudioDecor/ConventionBoothRig") as ConventionBoothBuilder
+
+	var expected_cash: float = career.profile.cash_usd
+	var all_invariants_ok: bool = true
+	var first_inv_error: String = ""
+	var unboxed_companies: Dictionary = {}
+	var vgs_submitted: bool = false
+	var mid_reload_ok: bool = false
+	var prospects_bought: int = 0
+
+	player.enter_desk_station(true)
+
+	for sim_day: int in range(1, 15):
+		# Día 1: abrir 2 sobres, comprar fundas/toploaders, enviar lotes a CGA (5 cartas) y LGA (2 cartas) y cazar 1 Raw
+		if sim_day == 1:
+			for p_i: int in range(2):
+				pack_ctrl.start_pack_opening(4100 + p_i, true)
+				pack_ctrl.complete_pack_tear(true)
+				for _r: int in range(5):
+					pack_ctrl.reveal_next_card(true)
+
+			var b_slv: Dictionary = career.purchase_shop_item("sleeves_25")
+			if bool(b_slv.get("ok", false)):
+				expected_cash = snappedf(expected_cash - float((b_slv["item"] as Dictionary)["price_usd"]), 0.01)
+			var b_top: Dictionary = career.purchase_shop_item("toploaders_10")
+			if bool(b_top.get("ok", false)):
+				expected_cash = snappedf(expected_cash - float((b_top["item"] as Dictionary)["price_usd"]), 0.01)
+
+			var elig1: Array[InventoryEntry] = career.query_collection({"tab": "raw", "sort_by": "value_desc"})
+			var cga_uids: Array[String] = []
+			var lga_uids: Array[String] = []
+			var vgs_uids: Array[String] = []
+			for e1: InventoryEntry in elig1:
+				if cga_uids.size() < 5:
+					career.try_change_card_protection(e1.card, "toploader")
+					cga_uids.append(e1.get_uid())
+				elif lga_uids.size() < 2:
+					career.try_change_card_protection(e1.card, "toploader")
+					lga_uids.append(e1.get_uid())
+				elif vgs_uids.size() < 1:
+					career.try_change_card_protection(e1.card, "toploader")
+					vgs_uids.append(e1.get_uid())
+
+			var sub_cga: Dictionary = career.submit_grading_batch(cga_uids, "CGA")
+			if bool(sub_cga.get("ok", false)):
+				expected_cash = snappedf(expected_cash - float((sub_cga["quote"] as Dictionary)["total_fee_usd"]), 0.01)
+			var sub_lga: Dictionary = career.submit_grading_batch(lga_uids, "LGA")
+			if bool(sub_lga.get("ok", false)):
+				expected_cash = snappedf(expected_cash - float((sub_lga["quote"] as Dictionary)["total_fee_usd"]), 0.01)
+			var sub_vgs1: Dictionary = career.submit_grading_batch(vgs_uids, "VGS")
+			if bool(sub_vgs1.get("ok", false)):
+				expected_cash = snappedf(expected_cash - float((sub_vgs1["quote"] as Dictionary)["total_fee_usd"]), 0.01)
+				vgs_submitted = true
+
+			# Inspeccionar 360° y comprar un prospecto Raw asequible
+			var day_p: Array[Dictionary] = career.ensure_daily_prospects()
+			for pr: Dictionary in day_p:
+				var ask_p: float = float(pr.get("asking_price_usd", 9999.0))
+				if ask_p <= expected_cash - 50.0:
+					var p_inst: CardInstance = CardInstance.from_dict(pr["card_dict"] as Dictionary)
+					var p_def: CardDefinition = card_db.call("get_card_def", p_inst.definition_id) as CardDefinition
+					inspect.begin_prospect_preview(p_def, p_inst, str(pr["prospect_id"]), ask_p, "market", true)
+					inspect.end_inspection(true)
+					var buy_p: Dictionary = career.purchase_raw_prospect(str(pr["prospect_id"]))
+					if bool(buy_p.get("ok", false)):
+						expected_cash = snappedf(expected_cash - ask_p, 0.01)
+						prospects_bought += 1
+					break
+
+		# Día 2: publicar 2 cartas raw y enviar 2 cartas a PCA
+		if sim_day == 2:
+			var elig2: Array[InventoryEntry] = career.query_collection({"tab": "raw", "sort_by": "value_desc"})
+			var pca_uids: Array[String] = []
+			var listed_raw: int = 0
+			for e2: InventoryEntry in elig2:
+				if e2.location == InventoryEntry.LOC_IN_GRADING or e2.location == InventoryEntry.LOC_LISTED_FOR_SALE:
+					continue
+				if pca_uids.size() < 2:
+					career.try_change_card_protection(e2.card, "toploader")
+					pca_uids.append(e2.get_uid())
+				elif listed_raw < 2:
+					career.list_card_for_sale(e2.get_uid(), maxf(1.0, career.estimate_entry_value(e2) * 0.95))
+					listed_raw += 1
+			if not pca_uids.is_empty():
+				var sub_pca: Dictionary = career.submit_grading_batch(pca_uids, "PCA")
+				if bool(sub_pca.get("ok", false)):
+					expected_cash = snappedf(expected_cash - float((sub_pca["quote"] as Dictionary)["total_fee_usd"]), 0.01)
+
+		# Día 3: Guardado/recarga en caliente con 3 lotes en tránsito + cartas listadas en mercado
+		if sim_day == 3:
+			if career.active_listings.is_empty():
+				for e3: InventoryEntry in career.query_collection({"tab": "raw", "sort_by": "value_desc"}):
+					if e3.location != InventoryEntry.LOC_IN_GRADING and e3.location != InventoryEntry.LOC_LISTED_FOR_SALE:
+						career.list_card_for_sale(e3.get_uid(), maxf(1.5, career.estimate_entry_value(e3) * 1.10))
+						break
+			var pre_orders: int = career.grading_orders.size()
+			var pre_listings: int = career.active_listings.size()
+			var pre_total: int = career.inventory.get_total_count()
+			var saved_mid: bool = career.save_to_path(save_path)
+			root.remove_child(room)
+			room.free()
+			await process_frame
+
+			career.reset_career(false)
+			var loaded_mid: bool = career.load_from_path(save_path)
+			room = packed.instantiate() as Node3D
+			root.add_child(room)
+			await process_frame
+			await physics_frame
+
+			player = room.get_node_or_null("Player") as HybridPlayerController
+			pack_ctrl = room.get_node_or_null("DeskStation/PackOpeningRig") as PackOpeningController
+			showcase = room.get_node_or_null("DeskStation/CardShowcase") as DeskCardShowcase
+			shelf = room.get_node_or_null("DeskStation/TrophyShelfRig") as TrophyShelfController
+			inspect = room.get_node_or_null("DeskStation/CardInspectionRig") as CardInspectionController
+			booth = room.get_node_or_null("RoomGeometry/StudioDecor/ConventionBoothRig") as ConventionBoothBuilder
+			player.enter_desk_station(true)
+
+			mid_reload_ok = (
+				saved_mid and loaded_mid
+				and career.grading_orders.size() == pre_orders and pre_orders >= 3
+				and career.active_listings.size() == pre_listings and pre_listings >= 1
+				and career.inventory.get_total_count() == pre_total
+			)
+
+		# Unboxing de cualquier paquete que haya llegado hoy
+		var ready_orders: Array[GradingOrder] = career.get_ready_grading_orders()
+		for ro: GradingOrder in ready_orders:
+			if sim_day == 4:
+				# Smoke test real de ShippingStationModal y MerchantHubModal en vivo
+				var hud_sim: DeskHUD = room.get_node_or_null("DeskHUD") as DeskHUD
+				if hud_sim != null:
+					player.set_shipping_open(true)
+					var sm_sim: ShippingStationModal = hud_sim.get_node_or_null("ShippingStationModal") as ShippingStationModal
+					if sm_sim != null:
+						sm_sim.set_active_tab("submit")
+						sm_sim.set_active_tab("orders")
+					player.set_shipping_open(false)
+					player.set_market_open(true)
+					var mm_sim: MerchantHubModal = hud_sim.get_node_or_null("MerchantHubModal") as MerchantHubModal
+					if mm_sim != null:
+						mm_sim.set_active_tab("shop")
+						mm_sim.set_active_tab("sell")
+						mm_sim.set_active_tab("hunt")
+					player.set_market_open(false)
+			var reps: Array[Dictionary] = career.unbox_grading_order(ro.order_id)
+			if not reps.is_empty():
+				unboxed_companies[ro.company_code] = true
+				# Exhibir el mejor slab en repisa si hay espacio, y listar el resto para generar flujo de caja
+				for r_idx: int in range(reps.size()):
+					var rep_uid: String = str(reps[r_idx].get("uid", ""))
+					var rep_entry: InventoryEntry = career.inventory.get_entry(rep_uid)
+					if rep_entry == null:
+						continue
+					if r_idx == 0 and shelf.get_displayed_cards().size() < 3:
+						shelf.spawn_inventory_card_to_shelf(rep_entry.card, -1, true, showcase)
+					elif r_idx == 1:
+						career.list_card_for_sale(rep_uid, maxf(2.0, career.estimate_entry_value(rep_entry) * 0.96))
+
+		# Aceptar todas las ofertas de compradores online que llegaron
+		var offer_ids: Array[String] = []
+		for off: Dictionary in career.buyer_offers:
+			offer_ids.append(str(off.get("offer_id", "")))
+		for oid: String in offer_ids:
+			var acc: Dictionary = career.accept_buyer_offer(oid)
+			if bool(acc.get("ok", false)):
+				expected_cash = snappedf(expected_cash + float(acc.get("payout_usd", 0.0)), 0.01)
+
+		# Enviar a VGS en cuanto haya fondos (>= $30) para que regrese antes del Día 14 (7 días de espera)
+		if not vgs_submitted and sim_day >= 4 and sim_day <= 7 and expected_cash >= 30.0:
+			var elig_v: Array[InventoryEntry] = career.query_collection({"tab": "raw", "sort_by": "value_desc"})
+			for ev: InventoryEntry in elig_v:
+				if ev.location != InventoryEntry.LOC_IN_GRADING and ev.location != InventoryEntry.LOC_LISTED_FOR_SALE:
+					career.try_change_card_protection(ev.card, "toploader")
+					var v_uids: Array[String] = [ev.get_uid()]
+					var sub_vgs: Dictionary = career.submit_grading_batch(v_uids, "VGS")
+					if bool(sub_vgs.get("ok", false)):
+						expected_cash = snappedf(expected_cash - float((sub_vgs["quote"] as Dictionary)["total_fee_usd"]), 0.01)
+						vgs_submitted = true
+					break
+
+		# Día 8: reabastecer sobres y abrir 1 sobre adicional
+		if sim_day == 8 and expected_cash >= 30.0:
+			var b_bun: Dictionary = career.purchase_shop_item("bundle_6_packs")
+			if bool(b_bun.get("ok", false)):
+				expected_cash = snappedf(expected_cash - float((b_bun["item"] as Dictionary)["price_usd"]), 0.01)
+				pack_ctrl.start_pack_opening(8808, true)
+				pack_ctrl.complete_pack_tear(true)
+				for _r8: int in range(5):
+					pack_ctrl.reveal_next_card(true)
+
+		# Fines de semana (Día 6 y Día 13): correr convención completa
+		if sim_day == 6 or sim_day == 13:
+			var conv_uids: Array[String] = []
+			for ce: InventoryEntry in career.query_collection({"tab": "all", "sort_by": "value_desc"}):
+				if conv_uids.size() >= 6:
+					break
+				if ce.location != InventoryEntry.LOC_IN_GRADING and ce.location != InventoryEntry.LOC_LISTED_FOR_SALE:
+					conv_uids.append(ce.get_uid())
+			var target_tier: String = "regional_expo" if (sim_day == 13 and career.profile.reputation_points >= 12 and expected_cash >= 70.0) else "local_meetup"
+			var st_c: Dictionary = career.start_convention(target_tier, conv_uids, false)
+			if bool(st_c.get("ok", false)):
+				booth.populate_showcase(conv_uids)
+				var total_e: int = int(career.active_convention.get("total_encounters", 6))
+				for _k: int in range(total_e):
+					var enc_c: Dictionary = career.active_convention.get("current_encounter", {}) as Dictionary
+					if enc_c.is_empty():
+						break
+					var et: String = str(enc_c.get("type", ""))
+					if et == "buy_haggle":
+						var rh: Dictionary = career.resolve_convention_haggle("accept")
+						if bool(rh.get("sold", false)):
+							booth.remove_card_by_uid(str(rh.get("removed_uid", "")))
+					elif et == "walkup_sell":
+						if career.profile.cash_usd >= float(enc_c.get("asking_price_usd", 9999.0)) + 20.0:
+							career.resolve_convention_walkup("buy")
+						else:
+							career.resolve_convention_walkup("pass")
+					elif et == "live_trade":
+						var rt: Dictionary = career.resolve_convention_trade(true)
+						if bool(rt.get("traded", false)):
+							booth.remove_card_by_uid(str(rt.get("removed_uid", "")))
+					career.next_convention_encounter()
+				var sum_c: Dictionary = career.finish_convention(false)
+				expected_cash = snappedf(expected_cash + float(sum_c.get("net_profit_usd", 0.0)), 0.01)
+				booth.clear_showcase()
+				booth.visible = false
+
+		# Verificar TODAS las invariantes de caja, inventario y 0 fantasmas 3D al cierre de cada día
+		var inv_chk: Dictionary = _check_world_and_inventory_invariants(career, showcase, shelf, booth, expected_cash)
+		if not bool(inv_chk.get("ok", false)) and all_invariants_ok:
+			all_invariants_ok = false
+			first_inv_error = "Día %d: %s" % [sim_day, str(inv_chk.get("reason", ""))]
+
+		if sim_day < 14:
+			career.advance_day()
+
+	_assert_true(
+		mid_reload_ok and all_invariants_ok
+		and unboxed_companies.has("CGA") and unboxed_companies.has("LGA") and unboxed_companies.has("PCA") and unboxed_companies.has("VGS")
+		and prospects_bought >= 1 and career.profile.conventions_completed == 2
+		and career.profile.cards_sold_total >= 2 and career.profile.reputation_points >= 8
+		and career.profile.current_day == 14,
+		"Simulación de carrera completa de 14 días: 4 certificadoras unboxeadas, recarga mid-transit, 2 convenciones, caja exacta y 0 cartas fantasma",
+		"mid=%s inv=%s (%s) cos=%s sold=%d conv=%d rep=%d cash=%.2f/%.2f" % [
+			str(mid_reload_ok), str(all_invariants_ok), first_inv_error, str(unboxed_companies.keys()),
+			career.profile.cards_sold_total, career.profile.conventions_completed, career.profile.reputation_points,
+			career.profile.cash_usd, expected_cash
+		]
+	)
+
+	root.remove_child(room)
+	room.free()
+	career.enforce_costs_in_headless = false
+	career.reset_career(false)
+	SaveService.delete_save(save_path)
+	await process_frame
+
+
+func _test_comprehensive_polish_milestones_loupe_and_ux() -> void:
+	var card_db: Node = root.get_node_or_null("CardDatabase")
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if card_db == null or career == null:
+		return
+
+	# 1. milestones_config.json + MilestoneService evaluación, reclamo, anti-doble-reclamo y persistencia
+	var miles_cfg: Dictionary = card_db.call("get_milestones_config")
+	var raw_ml: Variant = miles_cfg.get("milestones", [])
+	_assert_true(
+		raw_ml is Array and (raw_ml as Array).size() == 8,
+		"milestones_config.json cargado con las 8 metas progresivas de carrera"
+	)
+
+	career.reset_career(false)
+	career.enforce_costs_in_headless = true
+	var premature: Dictionary = career.claim_milestone("first_slab")
+	career.profile.cards_graded_total = 1
+	var cfg_vgs: Dictionary = card_db.call("get_grading_config", "VGS")
+	var grail_card: CardInstance = CardInstance.create_new("uid_grail_m", "gpr_010", "set_01_origins", "gold_etched", CardCondition.create_from_params(555, 0.50, 0.50, 0.0, 0.0, 0.0))
+	GradingService.apply_grade_to_card(grail_card, cfg_vgs)
+	career.inventory.register_new_card(grail_card, InventoryEntry.LOC_SLAB_VAULT, -1, 1)
+
+	var claimable_now: int = career.get_claimable_milestones_count()
+	var cash_pre_m: float = career.profile.cash_usd
+	var rep_pre_m: int = career.profile.reputation_points
+	var claim_ok: Dictionary = career.claim_milestone("first_slab")
+	var claim_dup: Dictionary = career.claim_milestone("first_slab")
+	var claim_grail: Dictionary = career.claim_milestone("grail_owner")
+
+	var m_save_path: String = "user://test_milestones_persist.json"
+	SaveService.delete_save(m_save_path)
+	career.save_to_path(m_save_path)
+	career.reset_career(false)
+	career.load_from_path(m_save_path)
+	SaveService.delete_save(m_save_path)
+
+	_assert_true(
+		not bool(premature.get("ok", false))
+		and claimable_now >= 2
+		and bool(claim_ok.get("ok", false)) and not bool(claim_dup.get("ok", false))
+		and bool(claim_grail.get("ok", false))
+		and is_equal_approx(career.profile.cash_usd, cash_pre_m + 225.0)
+		and career.profile.reputation_points == rep_pre_m + 18
+		and career.profile.has_claimed_milestone("first_slab")
+		and career.profile.has_claimed_milestone("grail_owner"),
+		"MilestoneService evalúa, otorga efectivo+reputación, bloquea doble reclamo y persiste en disco",
+		"claimable=%d cash=%.2f/%.2f rep=%d" % [claimable_now, career.profile.cash_usd, cash_pre_m + 225.0, career.profile.reputation_points]
+	)
+
+	# 2. Lupa de Tasación 10x (GradingService.build_loupe_observation)
+	var obs_gem: Dictionary = GradingService.build_loupe_observation(
+		CardInstance.create_new("obs_gem", "gpr_010", "set_01_origins", "gold_etched", CardCondition.create_from_params(1, 0.504, 0.502, 0.004, 0.005, 0.004, [], "", 0.51, 0.50))
+	)
+	var obs_mp: Dictionary = GradingService.build_loupe_observation(
+		CardInstance.create_new("obs_mp", "gpr_008", "set_01_origins", "holo_foil", CardCondition.create_from_params(2, 0.73, 0.50, 0.01, 0.01, 0.01, [], "factory_miscut", 0.50, 0.50))
+	)
+	var obs_sc: Dictionary = GradingService.build_loupe_observation(
+		CardInstance.create_new("obs_sc", "gpr_008", "set_01_origins", "holo_foil", CardCondition.create_from_params(3, 0.51, 0.50, 0.02, 0.02, 0.02, [{"uv": Vector2(0.5, 0.5), "angle": 0.2, "length": 0.2, "severity": 0.45}], "", 0.51, 0.50))
+	)
+	_assert_true(
+		str(obs_gem.get("centering_verdict", "")).contains("VGS Sub-10")
+		and str(obs_mp.get("centering_verdict", "")).contains("CGA ERROR 10")
+		and int(obs_sc.get("scratch_count", 0)) == 1 and str(obs_sc.get("surface_verdict", "")).contains("rayón"),
+		"Lupa de tasación diagnostica gemas 50/50, Misprints CGA ERROR y micro-rayones sin revelar nota final"
+	)
+
+	# 3. Escena 3D: [R] consume sobre en carrera (cierra exploit), funciona gratis en Sandbox, y UX cross-modal + Booth 3D highlight
+	career.reset_career(false)
+	var packed: PackedScene = load("res://scenes/room/desk_room.tscn") as PackedScene
+	var room: Node3D = packed.instantiate() as Node3D
+	root.add_child(room)
+	await process_frame
+	await physics_frame
+
+	var player: HybridPlayerController = room.get_node_or_null("Player") as HybridPlayerController
+	var hud: DeskHUD = room.get_node_or_null("DeskHUD") as DeskHUD
+	var showcase: DeskCardShowcase = room.get_node_or_null("DeskStation/CardShowcase") as DeskCardShowcase
+	var booth: ConventionBoothBuilder = room.get_node_or_null("RoomGeometry/StudioDecor/ConventionBoothRig") as ConventionBoothBuilder
+	var guide: CenteringGuideOverlay = hud.get_node_or_null("CenteringGuideOverlay") as CenteringGuideOverlay
+	var accessories: Node3D = room.get_node_or_null("RoomGeometry/StudioDecor/DeskCollectorAccessories") as Node3D
+	var ship_light: OmniLight3D = room.get_node_or_null("RoomGeometry/StudioDecor/ShippingCornerLight") as OmniLight3D
+
+	career.profile.sealed_packs = 1
+	showcase.deal_random_pack_sample(12312)
+	var packs_after_one: int = career.profile.sealed_packs
+	var count_after_one: int = career.inventory.get_total_count()
+	showcase.deal_random_pack_sample(12313)
+	var blocked_at_zero: bool = (career.inventory.get_total_count() == count_after_one)
+	career.set_sandbox_free_mode(true)
+	showcase.deal_random_pack_sample(12314)
+	var sandbox_allowed: bool = (career.inventory.get_total_count() == count_after_one + 5)
+	career.set_sandbox_free_mode(false)
+	_assert_true(
+		packs_after_one == 0 and blocked_at_zero and sandbox_allowed,
+		"Reparto rápido [R] consume sobres en Carrera (cierra exploit infinito) y permite reparto libre en Sandbox"
+	)
+
+	# CenteringGuideOverlay multi-empresa + Tema unificado + Accesorios 3D + Luz de envíos
+	guide.configure_overlay("VGS", 0.85, Vector2(0.01, -0.01), false, "50/50 H")
+	var th: Theme = StudioThemeBuilder.get_theme()
+	hud.push_toast("Prueba de notificación HUD", Color("#FDE047"))
+	_assert_true(
+		guide.company_code == "VGS" and is_equal_approx(guide.zoom_ratio, 0.85)
+		and th != null and accessories != null and ship_light != null,
+		"Guía de centrado multi-empresa, StudioThemeBuilder, Toast HUD y accesorios 3D de estudio operativos"
+	)
+
+	# Cross-modal UX: Binder Set Dex + Favorita omitida en selección masiva de Envíos + Tab 4 Metas y Finanzas + Booth 3D highlight
+	var all_e: Array[InventoryEntry] = career.inventory.get_all_entries()
+	var fav_uid: String = all_e[0].get_uid()
+	career.toggle_card_favorite(fav_uid)
+	var binder_m: CollectionBinderModal = hud.get_node_or_null("CollectionBinderModal") as CollectionBinderModal
+	var ship_m: ShippingStationModal = hud.get_node_or_null("ShippingStationModal") as ShippingStationModal
+	var mkt_m: MerchantHubModal = hud.get_node_or_null("MerchantHubModal") as MerchantHubModal
+
+	player.set_binder_open(true)
+	binder_m.call("_on_tab_selected", "set_dex")
+	player.set_binder_open(false)
+
+	hud.call("_on_binder_send_to_grading", all_e[1].get_uid())
+	var bulk_n: int = ship_m.select_eligible_hits_only()
+	player.set_shipping_open(false)
+
+	player.set_market_open(true)
+	mkt_m.set_active_tab("career")
+	mkt_m.set_active_tab("sell")
+	player.set_market_open(false)
+
+	var booth_uids: Array[String] = [all_e[0].get_uid(), all_e[1].get_uid()]
+	booth.populate_showcase(booth_uids)
+	booth.highlight_card_by_uid(all_e[1].get_uid())
+	var hl_active: String = booth.get_highlighted_uid()
+	booth.remove_card_by_uid(all_e[1].get_uid())
+	var hl_cleared: String = booth.get_highlighted_uid()
+	booth.clear_showcase()
+
+	# 4 nuevos foleys procedurales
+	var w_tick: AudioStreamWAV = DeskAudioManager.synthesize_clip("ui_tick", 0.03, 1450.0)
+	var w_day: AudioStreamWAV = DeskAudioManager.synthesize_clip("day_chime", 0.34, 440.0)
+	var w_err: AudioStreamWAV = DeskAudioManager.synthesize_clip("error_buzz", 0.16, 155.0)
+	var w_mil: AudioStreamWAV = DeskAudioManager.synthesize_clip("milestone_fanfare", 0.52, 587.33)
+	_assert_true(
+		bulk_n >= 0 and hl_active == all_e[1].get_uid() and hl_cleared.is_empty()
+		and w_tick != null and w_tick.data.size() > 500
+		and w_day != null and w_day.data.size() > 1000
+		and w_err != null and w_err.data.size() > 1000
+		and w_mil != null and w_mil.data.size() > 1000,
+		"Flujo cross-modal, resaltador 3D en vitrina de convención y 4 nuevos foleys procedurales verificados"
+	)
+
+	root.remove_child(room)
+	room.free()
+	career.enforce_costs_in_headless = false
+	career.reset_career(false)
+	await process_frame
+
+
+func _test_block1_counterfeits_uv_and_authenticity_rejection() -> void:
+	var card_db: Node = root.get_node_or_null("CardDatabase")
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if card_db == null or career == null:
+		return
+
+	var pca_cfg: Dictionary = card_db.call("get_grading_config", "PCA")
+	var chase_def: CardDefinition = card_db.call("get_card_def", "gpr_010") as CardDefinition
+
+	# 1. Falsificación y tinta alterada rechazadas por certificadora ($0 valor, sin encapsular)
+	var fake_cond: CardCondition = CardCondition.create_from_params(901, 0.50, 0.50, 0.0, 0.0, 0.0)
+	fake_cond.authenticity_flag = "counterfeit"
+	var fake_card: CardInstance = CardInstance.create_new("uid_fake_1", "gpr_010", "set_01_origins", "gold_etched", fake_cond)
+	var fake_rep: Dictionary = GradingService.apply_grade_to_card(fake_card, pca_cfg)
+	var fake_val: float = GradingService.estimate_value_usd(fake_card, chase_def, pca_cfg)
+
+	var alt_cond: CardCondition = CardCondition.create_from_params(902, 0.50, 0.50, 0.0, 0.0, 0.0)
+	alt_cond.authenticity_flag = "altered_ink"
+	var alt_card: CardInstance = CardInstance.create_new("uid_alt_1", "gpr_010", "set_01_origins", "gold_etched", alt_cond)
+	var alt_rep: Dictionary = GradingService.apply_grade_to_card(alt_card, pca_cfg)
+
+	var obs_fake_pro: Dictionary = GradingService.build_loupe_observation(fake_card, true, true)
+	var obs_alt_pro: Dictionary = GradingService.build_loupe_observation(alt_card, true, true)
+	_assert_true(
+		bool(fake_rep.get("rejected_authenticity", false)) and not fake_card.is_graded
+		and is_zero_approx(fake_val) and bool(alt_rep.get("rejected_authenticity", false))
+		and str(obs_fake_pro.get("authenticity_alert", "")) == "counterfeit"
+		and str(obs_alt_pro.get("authenticity_alert", "")) == "altered_ink",
+		"Bloque 1: Falsificaciones y tinta alterada son rechazadas ($0, sin encapsular) y alertadas por Escáner UV Pro"
+	)
+
+	# 2. Lote de envío devuelve falsificación al Álbum (no Bóveda) + disputa de venta online (-4 Rep, $0)
+	career.reset_career(false)
+	career.enforce_costs_in_headless = true
+	career.profile.reputation_points = 10
+	career.profile.cash_usd = 200.0
+	var fake_for_batch: CardInstance = CardInstance.create_new("uid_fake_batch", "gpr_008", "set_01_origins", "holo_foil", CardCondition.from_dict(fake_cond.to_dict()))
+	career.inventory.register_new_card(fake_for_batch, InventoryEntry.LOC_BINDER, -1, 1)
+	var sub_f: Dictionary = career.submit_grading_batch(["uid_fake_batch"], "PCA")
+	var ord_f: GradingOrder = sub_f.get("order", null) as GradingOrder
+	career.profile.current_day = ord_f.due_day
+	GradingSubmissionService.process_arrivals_for_day(career.profile.current_day, career.grading_orders)
+	var unbox_f: Array[Dictionary] = career.unbox_grading_order(ord_f.order_id)
+	var entry_after: InventoryEntry = career.inventory.get_entry("uid_fake_batch")
+	var loc_after_unbox: String = entry_after.location if entry_after != null else ""
+
+	# Intentar vender la carta falsa en mercado online -> disputa forense ($0 y -4 Rep)
+	career.list_card_for_sale("uid_fake_batch", 10.0)
+	MarketService.generate_offers_for_listings(
+		career.profile.current_day,
+		career.inventory,
+		career.active_listings,
+		career.buyer_offers,
+		card_db.call("get_cards_by_id_map"),
+		card_db.call("get_all_grading_companies"),
+		card_db.call("get_market_config"),
+		true
+	)
+	var offer_id_f: String = str(career.buyer_offers[0].get("offer_id", "")) if not career.buyer_offers.is_empty() else ""
+	var disp_res: Dictionary = career.accept_buyer_offer(offer_id_f)
+	_assert_true(
+		not unbox_f.is_empty() and bool(unbox_f[0].get("rejected_authenticity", false))
+		and loc_after_unbox == InventoryEntry.LOC_BINDER
+		and career.profile.cards_graded_total == 0
+		and bool(disp_res.get("counterfeit_dispute", false))
+		and is_zero_approx(float(disp_res.get("payout_usd", 1.0)))
+		and career.profile.reputation_points == 6,
+		"Bloque 1: Unboxing rechaza carta falsa sin sumar gradeadas y venta online aplica disputa (-4 Rep, $0)"
+	)
+
+	# 3. Lámpara UV [U] en escena 3D activa shader uv_blacklight sin romper ciclo estándar de DeskLamp
+	var packed: PackedScene = load("res://scenes/room/desk_room.tscn") as PackedScene
+	var room: Node3D = packed.instantiate() as Node3D
+	root.add_child(room)
+	await process_frame
+	var lamp: DeskLamp = room.get_node_or_null("DeskStation/DeskLamp") as DeskLamp
+	var showcase: DeskCardShowcase = room.get_node_or_null("DeskStation/CardShowcase") as DeskCardShowcase
+	var first_card: Card3D = showcase.get_spawned_cards()[0] if not showcase.get_spawned_cards().is_empty() else null
+
+	var uv_on: bool = lamp.toggle_uv_blacklight()
+	var uv_param_on: float = float(first_card.get_front_material().get_shader_parameter("uv_blacklight")) if first_card != null else 0.0
+	lamp.interact() # Debe salir de UV y pasar al siguiente modo estándar (5.2)
+	var uv_after_interact: bool = lamp.uv_blacklight_active
+	var energy_after_interact: float = lamp.get_current_energy()
+	_assert_true(
+		uv_on and is_equal_approx(uv_param_on, 1.0)
+		and not uv_after_interact and is_equal_approx(energy_after_interact, 5.2),
+		"Bloque 1: DeskLamp activa Luz Negra UV en Card3D y preserva ciclo estándar (2.6 -> 5.2 -> 0.0)"
+	)
+
+	root.remove_child(room)
+	room.free()
+	career.enforce_costs_in_headless = false
+	career.reset_career(false)
+	await process_frame
+
+
+func _test_block2_crack_and_resubmit_cross_grade() -> void:
+	var card_db: Node = root.get_node_or_null("CardDatabase")
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if card_db == null or career == null:
+		return
+
+	var vgs_cfg: Dictionary = card_db.call("get_grading_config", "VGS")
+	var pca_cfg: Dictionary = card_db.call("get_grading_config", "PCA")
+
+	# 1. Cross-Grade real: frente 51/49 impecable + reverso 72/28 -> VGS 9.0 -> Crack con herramienta Pro (0% daño) -> PCA 10!
+	var cg_cond: CardCondition = CardCondition.create_from_params(2026, 0.51, 0.50, 0.004, 0.004, 0.004, [], "", 0.72, 0.50)
+	var cg_card: CardInstance = CardInstance.create_new("uid_cg_test", "gpr_009", "set_01_origins", "full_art_holo", cg_cond)
+	GradingService.apply_grade_to_card(cg_card, vgs_cfg)
+	var vgs_score_before: float = cg_card.grade_score
+
+	career.reset_career(false)
+	career.profile.grant_upgrade("slab_cracker_pro")
+	career.inventory.register_new_card(cg_card, InventoryEntry.LOC_SLAB_VAULT, -1, 1)
+	var crack_res: Dictionary = career.crack_card_slab("uid_cg_test")
+	var loc_after_crack: String = career.inventory.get_entry("uid_cg_test").location
+	GradingService.apply_grade_to_card(cg_card, pca_cfg)
+
+	# 2. Comparar riesgo sin herramienta (25% determinista) vs con Cortador de Precisión (0%)
+	var dmg_no_tool: int = 0
+	var dmg_with_tool: int = 0
+	for s_i: int in range(40):
+		var c1: CardInstance = CardInstance.create_new("ck_a_%d" % s_i, "gpr_001", "set_01_origins", "standard", CardCondition.create_from_params(s_i + 1, 0.50, 0.50, 0.0, 0.0, 0.0))
+		GradingService.apply_grade_to_card(c1, pca_cfg)
+		if bool(GradingService.crack_slab(c1, false, s_i + 500).get("damaged", false)):
+			dmg_no_tool += 1
+		var c2: CardInstance = CardInstance.create_new("ck_b_%d" % s_i, "gpr_001", "set_01_origins", "standard", CardCondition.create_from_params(s_i + 1, 0.50, 0.50, 0.0, 0.0, 0.0))
+		GradingService.apply_grade_to_card(c2, pca_cfg)
+		if bool(GradingService.crack_slab(c2, true, s_i + 500).get("damaged", false)):
+			dmg_with_tool += 1
+
+	_assert_true(
+		vgs_score_before < 9.5 and bool(crack_res.get("ok", false)) and not bool(crack_res.get("damaged", true))
+		and loc_after_crack == InventoryEntry.LOC_BINDER
+		and cg_card.grading_company == "PCA" and cg_card.psa_grade == 10
+		and dmg_no_tool > 0 and dmg_no_tool < 25 and dmg_with_tool == 0,
+		"Bloque 2: Crack & Resubmit convierte VGS %.1f en PCA 10 (0%% daño con Cortador vs %d/40 a mano)" % [vgs_score_before, dmg_no_tool]
+	)
+	career.reset_career(false)
+	await process_frame
+
+
+func _test_block3_multi_set_expansions_and_cosmos_holo() -> void:
+	var card_db: Node = root.get_node_or_null("CardDatabase")
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if card_db == null or career == null:
+		return
+
+	var set_ids: Array = card_db.call("get_set_ids")
+	var eab_cards: Array = card_db.call("get_all_set_cards", "set_02_abyss")
+	var ori_cards: Array = card_db.call("get_all_set_cards", "set_vintage_1999")
+	var cosmos_mode: int = CardMaterialFactory.finish_to_mode("cosmos_holo")
+
+	var eab_typed: Array[CardDefinition] = []
+	for c: Variant in eab_cards:
+		if c is CardDefinition:
+			eab_typed.append(c)
+	var ori_typed: Array[CardDefinition] = []
+	for c: Variant in ori_cards:
+		if c is CardDefinition:
+			ori_typed.append(c)
+
+	var eab_pack: Array[CardInstance] = PackGenerator.open_pack(eab_typed, 40404, card_db.call("get_set_pack_config", "set_02_abyss"))
+	var ori_pack: Array[CardInstance] = PackGenerator.open_pack(ori_typed, 19991, card_db.call("get_set_pack_config", "set_vintage_1999"))
+
+	var econ_cfg: Dictionary = card_db.call("get_economy_config")
+	var shop_items: Array[Dictionary] = EconomyService.get_shop_catalog(econ_cfg)
+	var has_eab_shop: bool = false
+	var has_ori_shop: bool = false
+	for sh: Dictionary in shop_items:
+		if str(sh.get("set_id", "")) == "set_02_abyss":
+			has_eab_shop = true
+		if str(sh.get("set_id", "")) == "set_vintage_1999":
+			has_ori_shop = true
+
+	career.reset_career(false)
+	career.enforce_costs_in_headless = true
+	var buy_eab: Dictionary = career.purchase_shop_item("eab_single_pack")
+	career.set_selected_pack_set_id("set_02_abyss")
+	var consume_eab: Dictionary = career.try_consume_pack_for_opening()
+	career.enforce_costs_in_headless = false
+	career.reset_career(false)
+
+	_assert_true(
+		set_ids.size() == 3 and eab_cards.size() == 8 and ori_cards.size() == 6
+		and cosmos_mode == 5
+		and eab_pack.size() == 5 and eab_pack[4].set_id == "set_02_abyss"
+		and ori_pack.size() == 5 and ori_pack[4].set_id == "set_vintage_1999"
+		and has_eab_shop and not has_ori_shop
+		and bool(buy_eab.get("ok", false)) and bool(consume_eab.get("ok", false))
+		and str(consume_eab.get("set_id", "")) == "set_02_abyss",
+		"Bloque 3: 3 expansiones cargadas (GPR/EAB/ORI 1999), shader finish_mode=5 (cosmos_holo), ORI descatalogado en tienda y stock por set"
+	)
+
+
+func _test_block4_vip_bounties_and_night_auctions() -> void:
+	var card_db: Node = root.get_node_or_null("CardDatabase")
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if card_db == null or career == null:
+		return
+
+	career.reset_career(false)
+	career.enforce_costs_in_headless = true
+	career.profile.cash_usd = 500.0
+	career.ensure_bounties_and_auctions(true)
+
+	var bounties_cnt: int = career.active_bounties.size()
+	var auctions_cnt: int = career.daily_auctions.size()
+
+	# Cumplir el Encargo VIP de grado 10 (que entrega sobre Vintage 1999 de bono!)
+	var grail_bounty_id: String = ""
+	for b: Dictionary in career.active_bounties:
+		if int(b.get("bonus_vintage_pack", 0)) > 0:
+			grail_bounty_id = str(b.get("bounty_id", ""))
+			break
+	var pca_cfg: Dictionary = card_db.call("get_grading_config", "PCA")
+	var perf_slab: CardInstance = CardInstance.create_new("uid_vip_10", "gpr_009", "set_01_origins", "full_art_holo", CardCondition.create_from_params(707, 0.50, 0.50, 0.0, 0.0, 0.0))
+	GradingService.apply_grade_to_card(perf_slab, pca_cfg)
+	career.inventory.register_new_card(perf_slab, InventoryEntry.LOC_SLAB_VAULT, -1, 1)
+	var cash_pre_vip: float = career.profile.cash_usd
+	var vip_res: Dictionary = career.fulfill_vip_bounty(grail_bounty_id, "uid_vip_10")
+	var ori_packs_after_vip: int = career.profile.get_packs_for_set("set_vintage_1999")
+
+	# Pujar y ganar la Subasta Nocturna del Sobre Vintage 1999 (lote 0) y del Slab Cross-Grade (lote 1)
+	var lot0_id: String = str(career.daily_auctions[0].get("lot_id", ""))
+	var lot0_status: String = ""
+	for _r: int in range(6):
+		var br: Dictionary = career.bid_on_auction(lot0_id)
+		lot0_status = str(br.get("status", ""))
+		if lot0_status != "open":
+			break
+	var ori_packs_after_auc: int = career.profile.get_packs_for_set("set_vintage_1999")
+
+	_assert_true(
+		bounties_cnt == 3 and auctions_cnt == 3
+		and bool(vip_res.get("ok", false))
+		and career.profile.cash_usd > cash_pre_vip + 200.0
+		and ori_packs_after_vip >= 1
+		and (lot0_status == "won" or lot0_status == "lost")
+		and (lot0_status != "won" or ori_packs_after_auc == ori_packs_after_vip + 1),
+		"Bloque 4: 3 Encargos VIP (sobrepago + bono Sobre 1999) y 3 Subastas Nocturnas con pujas interactivas operativas"
+	)
+
+	career.enforce_costs_in_headless = false
+	career.reset_career(false)
+
+
+func _test_block5_studio_upgrades_cleaning_and_neighbor_booths() -> void:
+	var card_db: Node = root.get_node_or_null("CardDatabase")
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if card_db == null or career == null:
+		return
+
+	var packed: PackedScene = load("res://scenes/room/desk_room.tscn") as PackedScene
+	var room: Node3D = packed.instantiate() as Node3D
+	root.add_child(room)
+	await process_frame
+
+	var props_builder: StudioPropsBuilder = room.get_node_or_null("RoomGeometry/StudioDecor") as StudioPropsBuilder
+	var booth: ConventionBoothBuilder = room.get_node_or_null("RoomGeometry/StudioDecor/ConventionBoothRig") as ConventionBoothBuilder
+	var hud: DeskHUD = room.get_node_or_null("DeskHUD") as DeskHUD
+
+	career.enforce_costs_in_headless = true
+	career.profile.cash_usd = 600.0
+
+	# 1. Polvo superficial baja la nota; sin kit falla limpieza; tras comprar las 4 mejoras se ven en 3D y limpia a 10
+	var dusty_cond: CardCondition = CardCondition.create_from_params(808, 0.50, 0.50, 0.0, 0.0, 0.005)
+	dusty_cond.surface_dust = 0.095
+	var dusty_card: CardInstance = CardInstance.create_new("uid_dusty", "gpr_010", "set_01_origins", "gold_etched", dusty_cond)
+	var pca_cfg: Dictionary = card_db.call("get_grading_config", "PCA")
+	var grade_dirty: int = int(GradingService.evaluate_condition(dusty_cond, pca_cfg).get("grade", 10))
+	var clean_blocked: Dictionary = career.clean_card_surface(dusty_card)
+
+	var all_bought: bool = true
+	for upg_id: String in ["microfiber_kit", "uv_pro_scanner", "slab_cracker_pro", "wall_display_case"]:
+		var r_u: Dictionary = career.purchase_upgrade(upg_id)
+		if not bool(r_u.get("ok", false)):
+			all_bought = false
+
+	var clean_ok: Dictionary = career.clean_card_surface(dusty_card)
+	var grade_clean: int = int(GradingService.evaluate_condition(dusty_cond, pca_cfg).get("grade", 0))
+
+	var visible_props: int = 0
+	for pname: String in ["UpgradeProp_MicrofiberKit", "UpgradeProp_UvScannerRing", "UpgradeProp_SlabCrackerTool", "UpgradeProp_WallGrailCase"]:
+		var pnode: Node3D = props_builder.get_node_or_null(pname) as Node3D
+		if pnode != null and pnode.visible:
+			visible_props += 1
+
+	# 2. Vitrina mural (+12 Hype) y 3 stands vecinos explorables en 3D
+	var hype_no_case: Dictionary = ConventionService.compute_booth_hype([], card_db.call("get_cards_by_id_map"), card_db.call("get_all_grading_companies"), false)
+	var hype_with_case: Dictionary = ConventionService.compute_booth_hype([], card_db.call("get_cards_by_id_map"), card_db.call("get_all_grading_companies"), true)
+
+	var showcase_uids: Array[String] = []
+	for e: InventoryEntry in career.inventory.get_all_entries():
+		if showcase_uids.size() < 3:
+			showcase_uids.append(e.get_uid())
+	career.start_convention("local_meetup", showcase_uids, true)
+	var nb_list: Array[Dictionary] = career.get_neighbor_booths()
+	var nb0_items: Array = nb_list[0]["items"] if (not nb_list.is_empty() and nb_list[0]["items"] is Array) else []
+	var pack_item_id: String = str((nb0_items[0] as Dictionary).get("item_id", "")) if not nb0_items.is_empty() else ""
+	var nb_buy_res: Dictionary = career.buy_from_neighbor_booth(0, pack_item_id, false)
+	booth.populate_neighbor_booth(1, nb_list[1])
+	var nb_anchor_ok: bool = (booth.get_neighbor_camera_anchor(1) != null and booth.get_neighbor_camera_anchor(1) != booth.get_camera_anchor())
+	booth.clear_showcase()
+
+	# Verificar también Tab 5 del MerchantHubModal sin errores
+	var mkt_m: MerchantHubModal = hud.get_node_or_null("MerchantHubModal") as MerchantHubModal
+	mkt_m.open_modal("vip")
+	mkt_m.close_modal()
+
+	_assert_true(
+		grade_dirty < 10 and not bool(clean_blocked.get("ok", false))
+		and all_bought and visible_props == 4
+		and bool(clean_ok.get("ok", false)) and grade_clean == 10
+		and int(hype_with_case.get("hype_score", 0)) == int(hype_no_case.get("hype_score", 0)) + 12
+		and nb_list.size() == 3 and bool(nb_buy_res.get("bought", false))
+		and career.profile.get_packs_for_set("set_vintage_1999") >= 1 and nb_anchor_ok,
+		"Bloque 5: 4 mejoras físicas 3D, limpieza microfibra (sube nota a 10), +12 Hype vitrina y 3 stands vecinos 3D operativos"
+	)
+
+	root.remove_child(room)
+	room.free()
+	career.enforce_costs_in_headless = false
+	career.reset_career(false)
+	await process_frame
+
+
+func _test_block6_main_menu_three_slots_and_ci() -> void:
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if career == null:
+		return
+
+	# 1. 3 ranuras independientes + retrocompatibilidad Ranura 1 == DEFAULT_SAVE_PATH
+	var p1: String = SaveService.get_slot_path(1)
+	var p2: String = SaveService.get_slot_path(2)
+	var p3: String = SaveService.get_slot_path(3)
+	SaveService.delete_save(p2)
+	SaveService.delete_save(p3)
+
+	career.switch_save_slot(2, true)
+	career.profile.cash_usd = 432.10
+	career.profile.current_day = 5
+	career.save_now()
+
+	career.switch_save_slot(3, true)
+	career.profile.cash_usd = 987.65
+	career.profile.current_day = 9
+	career.save_now()
+
+	var sums: Array[Dictionary] = career.get_slot_summaries()
+	career.switch_save_slot(2, false)
+	var loaded_slot2_ok: bool = (career.profile.current_day == 5 and is_equal_approx(career.profile.cash_usd, 432.10))
+
+	# 2. MainMenuOverlay oculto automáticamente en headless, pero operativo al abrir explícitamente
+	var packed: PackedScene = load("res://scenes/room/desk_room.tscn") as PackedScene
+	var room: Node3D = packed.instantiate() as Node3D
+	root.add_child(room)
+	await process_frame
+	var hud: DeskHUD = room.get_node_or_null("DeskHUD") as DeskHUD
+	var menu: MainMenuOverlay = hud.get_main_menu()
+	var hidden_in_headless: bool = (menu != null and not menu.visible)
+	hud.open_main_menu()
+	var opened_explicitly: bool = (menu != null and menu.visible)
+	hud.close_main_menu()
+
+	# 3. Nuevos foleys + CI sigiloso presente
+	var w_uv: AudioStreamWAV = DeskAudioManager.synthesize_clip("uv_hum", 0.145, 185.0)
+	var w_ck: AudioStreamWAV = DeskAudioManager.synthesize_clip("slab_crack", 0.170, 1280.0)
+	var w_cw: AudioStreamWAV = DeskAudioManager.synthesize_clip("cloth_wipe", 0.150, 440.0)
+	var ci_exists: bool = FileAccess.file_exists("res://.github/workflows/ci.yml")
+
+	_assert_true(
+		p1 == SaveService.DEFAULT_SAVE_PATH and p2 != p1 and p3 != p2
+		and sums.size() == 3 and bool(sums[1].get("exists", false)) and bool(sums[2].get("exists", false))
+		and loaded_slot2_ok and hidden_in_headless and opened_explicitly
+		and w_uv != null and w_uv.data.size() > 1000
+		and w_ck != null and w_ck.data.size() > 1000
+		and w_cw != null and w_cw.data.size() > 1000
+		and ci_exists,
+		"Bloque 6: 3 ranuras independientes, MainMenuOverlay (oculto en headless), 3 foleys UV/Crack/Limpieza y CI sigiloso verificados"
+	)
+
+	root.remove_child(room)
+	room.free()
+	SaveService.delete_save(p2)
+	SaveService.delete_save(p3)
+	career.active_slot = 1
+	career._active_save_path = SaveService.DEFAULT_SAVE_PATH
+	career.reset_career(false)
+	await process_frame
+
+
+func _test_pack_fresh_vs_used_profiles() -> void:
+	var card_db: Node = root.get_node_or_null("CardDatabase")
+	if card_db == null:
+		return
+	var pca_cfg: Dictionary = card_db.call("get_grading_config", "PCA")
+	var pack_cfg: Dictionary = card_db.call("get_set_pack_config", "set_01_origins")
+	var raw_cards: Variant = card_db.call("get_all_set_cards", "set_01_origins")
+	var set_cards: Array[CardDefinition] = []
+	if raw_cards is Array:
+		for item: Variant in (raw_cards as Array):
+			if item is CardDefinition:
+				set_cards.append(item)
+
+	# 1. 100 sobres nuevos (500 cartas Pack Fresh): 95%+ en PCA 8-10, 0 bordes comidos, 0 rayones diagonales
+	var total_pf: int = 0
+	var non_mp_pf: int = 0
+	var pf_10: int = 0
+	var pf_9: int = 0
+	var pf_8: int = 0
+	var pf_8_to_10: int = 0
+	var pf_misprints: int = 0
+	var pf_bad_edge: int = 0
+	var pf_diagonal_scratches: int = 0
+	var pf_print_lines_seen: int = 0
+
+	for p_i: int in range(100):
+		var pack: Array[CardInstance] = PackGenerator.open_pack(set_cards, 80000 + p_i, pack_cfg)
+		for c: CardInstance in pack:
+			total_pf += 1
+			var cond: CardCondition = c.condition
+			if cond.edge_wear > 0.012:
+				pf_bad_edge += 1
+			for s: Dictionary in cond.scratches:
+				if CardCondition.is_axis_aligned_print_line(s):
+					pf_print_lines_seen += 1
+				else:
+					pf_diagonal_scratches += 1
+			if not cond.detect_misprint_kind().is_empty():
+				pf_misprints += 1
+			else:
+				non_mp_pf += 1
+				var g: int = int(GradingService.evaluate_condition(cond, pca_cfg).get("grade", 0))
+				if g == 10:
+					pf_10 += 1
+				elif g == 9:
+					pf_9 += 1
+				elif g == 8:
+					pf_8 += 1
+				if g >= 8 and g <= 10:
+					pf_8_to_10 += 1
+
+	var r10: float = float(pf_10) / float(maxi(1, non_mp_pf))
+	var r9: float = float(pf_9) / float(maxi(1, non_mp_pf))
+	var r8: float = float(pf_8) / float(maxi(1, non_mp_pf))
+	var r810: float = float(pf_8_to_10) / float(maxi(1, non_mp_pf))
+	var rmp: float = float(pf_misprints) / float(maxi(1, total_pf))
+	_assert_true(
+		total_pf == 500
+		and r810 >= 0.98
+		and r10 >= 0.33 and r10 <= 0.47
+		and r9 >= 0.42 and r9 <= 0.54
+		and r8 >= 0.06 and r8 <= 0.16
+		and rmp < 0.025
+		and pf_bad_edge == 0
+		and pf_diagonal_scratches == 0
+		and pf_print_lines_seen > 0,
+		"Pack Fresh (500 cartas): %.1f%% en PCA 8-10 (10=%.1f%%, 9=%.1f%%, 8=%.1f%%, misprints=%.1f%%), 0 bordes comidos, 0 rayones diagonales" % [
+			r810 * 100.0, r10 * 100.0, r9 * 100.0, r8 * 100.0, rmp * 100.0
+		],
+		"bad_edge=%d diag=%d pl=%d" % [pf_bad_edge, pf_diagonal_scratches, pf_print_lines_seen]
+	)
+
+	# 2. 120 cartas usadas (create_used_condition): desgaste real PCA 3-8, bordes usados y rayones diagonales humanos
+	var used_in_range: int = 0
+	var used_gem_or_mint: int = 0
+	var used_diag_count: int = 0
+	var used_edge_sum: float = 0.0
+	var used_grades_seen: Dictionary = {}
+
+	for u_i: int in range(120):
+		var u_cond: CardCondition = CardCondition.create_used_condition(9000 + u_i, "mixed")
+		used_edge_sum += u_cond.edge_wear
+		for s: Dictionary in u_cond.scratches:
+			if not CardCondition.is_axis_aligned_print_line(s):
+				used_diag_count += 1
+		var ug: int = int(GradingService.evaluate_condition(u_cond, pca_cfg).get("grade", 0))
+		used_grades_seen[ug] = true
+		if ug >= 3 and ug <= 8:
+			used_in_range += 1
+		if ug >= 9:
+			used_gem_or_mint += 1
+
+	var avg_used_edge: float = used_edge_sum / 120.0
+	_assert_true(
+		used_in_range == 120 and used_gem_or_mint == 0
+		and avg_used_edge > 0.10
+		and used_diag_count >= 120
+		and used_grades_seen.size() >= 3,
+		"Perfil Played/Used (120 cartas): 100%% en PCA 3-8 (0 Gem/Mint), borde medio %.2f y %d rayones diagonales" % [avg_used_edge, used_diag_count],
+		"in_range=%d gem_mint=%d grades=%s" % [used_in_range, used_gem_or_mint, str(used_grades_seen.keys())]
 	)

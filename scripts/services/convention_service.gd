@@ -1,0 +1,913 @@
+class_name ConventionService
+extends RefCounted
+## Servicio puro de Convenciones de Fin de Semana (Card Show): vitrina, hype, regateo, compra y trueque en vivo.
+
+
+static func get_tier_config(tier_id: String, conv_cfg: Dictionary) -> Dictionary:
+	var raw_tiers: Variant = conv_cfg.get("tiers", {})
+	if raw_tiers is Dictionary:
+		var tiers: Dictionary = raw_tiers
+		if tiers.has(tier_id):
+			var raw_t: Variant = tiers[tier_id]
+			if raw_t is Dictionary:
+				return (raw_t as Dictionary).duplicate(true)
+	return {
+		"id": "local_meetup",
+		"name": "Bazar Local de Cartas",
+		"table_fee_usd": 25.0,
+		"encounters": 6,
+		"min_reputation": 0,
+		"budget_mult": 1.0,
+		"vip_weight_mult": 0.7,
+		"rep_reward_base": 4,
+	}
+
+
+static func get_all_tiers(conv_cfg: Dictionary) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for tid: String in ["local_meetup", "regional_expo", "national_championship"]:
+		var t: Dictionary = get_tier_config(tid, conv_cfg)
+		if not t.is_empty():
+			result.append(t)
+	return result
+
+
+static func can_enter_convention(
+	profile: PlayerProfile,
+	tier_id: String,
+	conv_cfg: Dictionary,
+	allow_weekday_pass: bool = true
+) -> Dictionary:
+	if profile == null:
+		return {"ok": false, "total_fee_usd": 0.0, "is_weekday_pass": false, "reason": "Perfil inválido."}
+
+	var tier: Dictionary = get_tier_config(tier_id, conv_cfg)
+	var min_rep: int = int(tier.get("min_reputation", 0))
+	if profile.reputation_points < min_rep and not profile.sandbox_free_mode:
+		return {
+			"ok": false,
+			"total_fee_usd": float(tier.get("table_fee_usd", 25.0)),
+			"is_weekday_pass": false,
+			"reason": "Requiere %d puntos de reputación (tienes %d)." % [min_rep, profile.reputation_points],
+		}
+
+	var is_wknd: bool = profile.is_weekend()
+	var base_fee: float = float(tier.get("table_fee_usd", 25.0))
+	var surcharge: float = 0.0
+	if not is_wknd:
+		if not allow_weekday_pass:
+			return {
+				"ok": false,
+				"total_fee_usd": base_fee,
+				"is_weekday_pass": false,
+				"reason": "Las convenciones regulares son Sábado y Domingo (actualmente %s)." % profile.get_weekday_name(),
+			}
+		surcharge = float(conv_cfg.get("weekday_pass_surcharge_usd", 20.0))
+
+	var total_fee: float = snappedf(base_fee + surcharge, 0.01)
+	if not profile.sandbox_free_mode and profile.cash_usd + 0.0001 < total_fee:
+		return {
+			"ok": false,
+			"total_fee_usd": total_fee,
+			"is_weekday_pass": not is_wknd,
+			"reason": "Efectivo insuficiente para mesa ($%.2f requeridos)." % total_fee,
+		}
+
+	return {
+		"ok": true,
+		"total_fee_usd": total_fee,
+		"is_weekday_pass": not is_wknd,
+		"reason": "",
+	}
+
+
+static func compute_booth_hype(
+	showcase_entries: Array[InventoryEntry],
+	defs_by_id: Dictionary,
+	grading_companies: Dictionary,
+	has_wall_display_case: bool = false
+) -> Dictionary:
+	var hype_score: float = 12.0 if has_wall_display_case else 0.0
+	var slab_count: int = 0
+	for entry: InventoryEntry in showcase_entries:
+		if entry == null or entry.card == null:
+			continue
+		var c: CardInstance = entry.card
+		if c.is_graded:
+			slab_count += 1
+			if c.is_black_label:
+				hype_score += 32.0
+			elif c.is_pristine or c.score_1000 >= 990:
+				hype_score += 22.0
+			elif c.is_error_certified or c.psa_grade >= 10:
+				hype_score += 14.0
+			elif c.grade_score >= 9.0:
+				hype_score += 7.0
+			else:
+				hype_score += 3.0
+		else:
+			var raw_def: Variant = defs_by_id.get(c.definition_id, null)
+			if raw_def is CardDefinition:
+				var cdef: CardDefinition = raw_def
+				if cdef.rarity == "hyper_rare_gold" or cdef.rarity == "illustration_rare":
+					hype_score += 8.0
+				else:
+					hype_score += 2.0
+
+	var clamped_hype: float = clampf(hype_score, 0.0, 100.0)
+	var budget_bonus: float = 1.0 + (clamped_hype / 100.0) * 0.22
+	var vip_bonus: float = (clamped_hype / 100.0) * 0.35
+	return {
+		"hype_score": roundi(clamped_hype),
+		"slab_count": slab_count,
+		"budget_bonus_mult": snappedf(budget_bonus, 0.01),
+		"vip_bonus": snappedf(vip_bonus, 0.02),
+		"company_count": grading_companies.size(),
+	}
+
+
+static func start_session(
+	profile: PlayerProfile,
+	inventory: InventoryService,
+	tier_id: String,
+	showcase_uids: Array[String],
+	defs_by_id: Dictionary,
+	grading_companies: Dictionary,
+	conv_cfg: Dictionary,
+	allow_weekday_pass: bool = true
+) -> Dictionary:
+	var check: Dictionary = can_enter_convention(profile, tier_id, conv_cfg, allow_weekday_pass)
+	if not bool(check.get("ok", false)):
+		return {"ok": false, "session": {}, "reason": str(check.get("reason", "No se pudo abrir mesa."))}
+
+	var max_slots: int = int(conv_cfg.get("max_showcase_cards", 8))
+	var valid_uids: Array[String] = []
+	var entries: Array[InventoryEntry] = []
+	for uid: String in showcase_uids:
+		if valid_uids.size() >= max_slots:
+			break
+		var e: InventoryEntry = inventory.get_entry(uid)
+		if e != null and e.card != null and e.location != InventoryEntry.LOC_IN_GRADING and not valid_uids.has(uid):
+			valid_uids.append(uid)
+			entries.append(e)
+
+	if valid_uids.is_empty():
+		return {"ok": false, "session": {}, "reason": "Coloca al menos 1 carta o slab en tu vitrina."}
+
+	var tier: Dictionary = get_tier_config(tier_id, conv_cfg)
+	var total_fee: float = float(check.get("total_fee_usd", 25.0))
+	var tier_name: String = str(tier.get("name", tier_id))
+	if not profile.try_spend_cash(total_fee, "convention_fee", "Mesa en %s" % tier_name):
+		return {"ok": false, "session": {}, "reason": "Efectivo insuficiente para pagar la mesa."}
+
+	var hype: Dictionary = compute_booth_hype(entries, defs_by_id, grading_companies, profile.has_upgrade("wall_display_case"))
+	var session: Dictionary = {
+		"active": true,
+		"tier_id": tier_id,
+		"tier_name": tier_name,
+		"day": profile.current_day,
+		"table_fee_usd": total_fee,
+		"total_encounters": int(tier.get("encounters", 6)),
+		"current_turn": 0,
+		"budget_mult": float(tier.get("budget_mult", 1.0)) * float(hype.get("budget_bonus_mult", 1.0)),
+		"hype": hype,
+		"showcase_uids": valid_uids,
+		"gross_sales_usd": 0.0,
+		"spent_on_buys_usd": 0.0,
+		"trade_cash_delta_usd": 0.0,
+		"sales_count": 0,
+		"buys_count": 0,
+		"trades_count": 0,
+		"rep_gained": int(tier.get("rep_reward_base", 4)),
+		"current_encounter": {},
+	}
+	return {"ok": true, "session": session, "reason": "¡Mesa abierta en %s!" % tier_name}
+
+
+static func generate_next_encounter(
+	session: Dictionary,
+	inventory: InventoryService,
+	defs_by_id: Dictionary,
+	grading_companies: Dictionary,
+	set_cards: Array[CardDefinition],
+	market_cfg: Dictionary
+) -> Dictionary:
+	if session.is_empty() or not bool(session.get("active", false)):
+		return {}
+
+	var turn_idx: int = int(session.get("current_turn", 0))
+	var total_turns: int = int(session.get("total_encounters", 6))
+	if turn_idx >= total_turns:
+		session["current_encounter"] = {}
+		return {}
+
+	var day: int = int(session.get("day", 1))
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = absi(day * 13007 + turn_idx * 3571 + str(session.get("tier_id", "")).hash())
+
+	var live_showcase_uids: Array[String] = []
+	var raw_uids: Variant = session.get("showcase_uids", [])
+	if raw_uids is Array:
+		var arr: Array = raw_uids
+		for item: Variant in arr:
+			var uid: String = str(item)
+			if inventory.has_uid(uid):
+				live_showcase_uids.append(uid)
+	session["showcase_uids"] = live_showcase_uids
+
+	# Determinar tipo de encuentro asegurando variedad (compra/regateo, vendedor walk-up, trueque en vivo)
+	var enc_type: String = "walkup_sell"
+	if not live_showcase_uids.is_empty():
+		if turn_idx == 0:
+			enc_type = "buy_haggle"
+		elif turn_idx == 2:
+			enc_type = "walkup_sell"
+		elif turn_idx == 4:
+			enc_type = "live_trade"
+		else:
+			var r: float = rng.randf()
+			if r < 0.52:
+				enc_type = "buy_haggle"
+			elif r < 0.78:
+				enc_type = "walkup_sell"
+			else:
+				enc_type = "live_trade"
+
+	var budget_mult: float = float(session.get("budget_mult", 1.0))
+	var encounter: Dictionary = {}
+
+	if enc_type == "buy_haggle":
+		var target_uid: String = live_showcase_uids[rng.randi_range(0, live_showcase_uids.size() - 1)]
+		var entry: InventoryEntry = inventory.get_entry(target_uid)
+		var card: CardInstance = entry.card
+		var raw_def: Variant = defs_by_id.get(card.definition_id, null)
+		var cdef: CardDefinition = raw_def if raw_def is CardDefinition else null
+		var market_val: float = inventory.estimate_entry_value(entry, defs_by_id, grading_companies, "PCA")
+
+		var arch_id: String = _choose_booth_archetype(card, market_val)
+		var arch_label: String = _archetype_label(arch_id, market_cfg)
+		var visitor_name: String = _visitor_name(arch_id, market_cfg, rng)
+		var open_mult: float = rng.randf_range(0.86, 1.02) * budget_mult
+		if card.is_graded and card.is_black_label:
+			open_mult = maxf(open_mult, 1.04)
+		elif card.is_graded and card.is_error_certified:
+			open_mult = maxf(open_mult, 1.06)
+
+		var open_offer: float = snappedf(maxf(1.0, market_val * open_mult), 0.01)
+		var max_willing: float = snappedf(maxf(open_offer, market_val * rng.randf_range(1.08, 1.24) * budget_mult), 0.01)
+		var label_txt: String = "%s %s" % [card.grading_company, card.grade_label] if card.is_graded else card.finish.to_upper().replace("_", " ")
+
+		encounter = {
+			"type": "buy_haggle",
+			"turn": turn_idx + 1,
+			"visitor_name": visitor_name,
+			"archetype_id": arch_id,
+			"archetype_label": arch_label,
+			"target_uid": target_uid,
+			"card_name": cdef.name if cdef != null else card.definition_id,
+			"card_badge": label_txt,
+			"market_val_usd": market_val,
+			"current_offer_usd": open_offer,
+			"max_willing_usd": max_willing,
+			"patience": 100,
+			"speech": "¡Me encanta tu %s (%s)! ¿Te sirven $%.2f en efectivo ahora mismo?" % [
+				cdef.name if cdef != null else card.definition_id,
+				label_txt,
+				open_offer,
+			],
+			"resolved": false,
+		}
+	elif enc_type == "walkup_sell":
+		var raw_prospect: Dictionary = _build_convention_raw_card(day, turn_idx, set_cards, rng)
+		var c_dict: Dictionary = raw_prospect["card_dict"]
+		var ask_usd: float = float(raw_prospect["asking_price_usd"])
+		encounter = {
+			"type": "walkup_sell",
+			"turn": turn_idx + 1,
+			"visitor_name": str(raw_prospect["seller_name"]),
+			"archetype_id": "walkup_seller",
+			"archetype_label": "Asistente Vendedor",
+			"card_name": str(raw_prospect["card_name"]),
+			"card_badge": str(raw_prospect["finish"]).to_upper().replace("_", " "),
+			"asking_price_usd": ask_usd,
+			"min_accept_usd": snappedf(ask_usd * 0.82, 0.01),
+			"card_dict": c_dict,
+			"patience": 100,
+			"speech": "Traigo esta %s sin gradear. Te la dejo en $%.2f, puedes revisarla con tu lupa." % [
+				str(raw_prospect["card_name"]),
+				ask_usd,
+			],
+			"resolved": false,
+		}
+	else:
+		# Trueque en vivo: carta raw del visitante + diferencia en efectivo por un slab/carta tuya
+		var target_uid: String = live_showcase_uids[rng.randi_range(0, live_showcase_uids.size() - 1)]
+		var entry: InventoryEntry = inventory.get_entry(target_uid)
+		var card: CardInstance = entry.card
+		var raw_def: Variant = defs_by_id.get(card.definition_id, null)
+		var cdef: CardDefinition = raw_def if raw_def is CardDefinition else null
+		var my_val: float = inventory.estimate_entry_value(entry, defs_by_id, grading_companies, "PCA")
+
+		var offer_raw: Dictionary = _build_convention_raw_card(day, turn_idx + 50, set_cards, rng)
+		var their_raw_val: float = float(offer_raw["base_raw_usd"])
+		var cash_topup: float = snappedf(maxf(0.0, my_val * rng.randf_range(0.92, 1.12) - their_raw_val * 0.90), 0.01)
+		var badge_mine: String = "%s %s" % [card.grading_company, card.grade_label] if card.is_graded else card.finish.to_upper().replace("_", " ")
+
+		encounter = {
+			"type": "live_trade",
+			"turn": turn_idx + 1,
+			"visitor_name": "Coleccionista de Trueque #%d" % (turn_idx + 1),
+			"archetype_id": "trader",
+			"archetype_label": "Trader en Vivo",
+			"target_uid": target_uid,
+			"my_card_name": cdef.name if cdef != null else card.definition_id,
+			"my_card_badge": badge_mine,
+			"my_val_usd": my_val,
+			"offered_card_name": str(offer_raw["card_name"]),
+			"offered_card_finish": str(offer_raw["finish"]),
+			"offered_card_base_usd": their_raw_val,
+			"card_dict": offer_raw["card_dict"],
+			"cash_topup_usd": cash_topup,
+			"patience": 100,
+			"speech": "¿Cambias tu %s (%s) por mi %s Raw + $%.2f en efectivo? Revísala bajo la luz." % [
+				cdef.name if cdef != null else card.definition_id,
+				badge_mine,
+				str(offer_raw["card_name"]),
+				cash_topup,
+			],
+			"resolved": false,
+		}
+
+	session["current_encounter"] = encounter
+	return encounter
+
+
+static func resolve_haggle_action(
+	session: Dictionary,
+	action: String,
+	profile: PlayerProfile,
+	inventory: InventoryService
+) -> Dictionary:
+	var raw_enc: Variant = session.get("current_encounter", {})
+	if not (raw_enc is Dictionary) or (raw_enc as Dictionary).is_empty():
+		return {"ok": false, "turn_ended": true, "message": "Sin cliente activo."}
+	var enc: Dictionary = raw_enc
+	if str(enc.get("type", "")) != "buy_haggle" or bool(enc.get("resolved", false)):
+		return {"ok": false, "turn_ended": true, "message": "Encuentro ya resuelto."}
+
+	var target_uid: String = str(enc.get("target_uid", ""))
+	var cur_offer: float = float(enc.get("current_offer_usd", 0.0))
+	var max_willing: float = float(enc.get("max_willing_usd", cur_offer))
+	var patience: int = int(enc.get("patience", 100))
+
+	if action == "decline":
+		enc["resolved"] = true
+		session["current_turn"] = int(session.get("current_turn", 0)) + 1
+		return {"ok": true, "turn_ended": true, "sold": false, "message": "Declinaste la oferta. Siguiente visitante."}
+
+	if action == "accept":
+		return _finalize_booth_sale(session, enc, target_uid, cur_offer, profile, inventory)
+
+	var raise_mult: float = 1.08 if action == "counter_mild" else 1.18
+	var asked: float = snappedf(cur_offer * raise_mult, 0.01)
+	if asked <= max_willing + 0.01:
+		return _finalize_booth_sale(session, enc, target_uid, asked, profile, inventory)
+
+	var pat_drop: int = 38 if action == "counter_mild" else 65
+	patience = maxi(0, patience - pat_drop)
+	enc["patience"] = patience
+	if patience <= 0:
+		enc["resolved"] = true
+		session["current_turn"] = int(session.get("current_turn", 0)) + 1
+		return {
+			"ok": true,
+			"turn_ended": true,
+			"sold": false,
+			"message": "%s perdió la paciencia ante $%.2f y se fue a otra mesa." % [str(enc.get("visitor_name", "El cliente")), asked],
+		}
+
+	var bumped_offer: float = snappedf(minf(max_willing, lerpf(cur_offer, max_willing, 0.60)), 0.01)
+	enc["current_offer_usd"] = bumped_offer
+	enc["speech"] = "Es demasiado alto... puedo subir hasta $%.2f como máximo, ¿trato hecho?" % bumped_offer
+	return {
+		"ok": true,
+		"turn_ended": false,
+		"sold": false,
+		"message": "Contraoferta parcial: subió a $%.2f (paciencia %d%%)." % [bumped_offer, patience],
+	}
+
+
+static func resolve_walkup_buy(
+	session: Dictionary,
+	action: String,
+	profile: PlayerProfile,
+	inventory: InventoryService
+) -> Dictionary:
+	var raw_enc: Variant = session.get("current_encounter", {})
+	if not (raw_enc is Dictionary) or (raw_enc as Dictionary).is_empty():
+		return {"ok": false, "turn_ended": true, "message": "Sin vendedor activo."}
+	var enc: Dictionary = raw_enc
+	if str(enc.get("type", "")) != "walkup_sell" or bool(enc.get("resolved", false)):
+		return {"ok": false, "turn_ended": true, "message": "Encuentro ya resuelto."}
+
+	if action == "pass":
+		enc["resolved"] = true
+		session["current_turn"] = int(session.get("current_turn", 0)) + 1
+		return {"ok": true, "turn_ended": true, "bought": false, "message": "Pasaste de esta compra."}
+
+	var price: float = float(enc.get("asking_price_usd", 0.0))
+	if action == "haggle_15":
+		var counter_usd: float = snappedf(price * 0.85, 0.01)
+		var min_acc: float = float(enc.get("min_accept_usd", price * 0.82))
+		if counter_usd >= min_acc - 0.01:
+			price = counter_usd
+		else:
+			enc["resolved"] = true
+			session["current_turn"] = int(session.get("current_turn", 0)) + 1
+			return {"ok": true, "turn_ended": true, "bought": false, "message": "El vendedor rechazó tu oferta baja y siguió caminando."}
+
+	var c_name: String = str(enc.get("card_name", "Carta"))
+	if not profile.try_spend_cash(price, "convention_buy", "Compra en convención: %s" % c_name):
+		return {"ok": false, "turn_ended": false, "bought": false, "message": "Efectivo insuficiente ($%.2f)." % price}
+
+	var raw_cd: Variant = enc.get("card_dict", {})
+	var inst: CardInstance = CardInstance.from_dict(raw_cd as Dictionary if raw_cd is Dictionary else {})
+	inventory.register_new_card(inst, InventoryEntry.LOC_BINDER, -1, profile.current_day)
+	profile.record_card_discovered(inst.definition_id, inst.finish)
+
+	session["spent_on_buys_usd"] = snappedf(float(session.get("spent_on_buys_usd", 0.0)) + price, 0.01)
+	session["buys_count"] = int(session.get("buys_count", 0)) + 1
+	enc["resolved"] = true
+	session["current_turn"] = int(session.get("current_turn", 0)) + 1
+	return {
+		"ok": true,
+		"turn_ended": true,
+		"bought": true,
+		"card": inst,
+		"message": "¡Compraste %s por $%.2f! Guardada en tu Álbum." % [c_name, price],
+	}
+
+
+static func resolve_live_trade(
+	session: Dictionary,
+	accept: bool,
+	profile: PlayerProfile,
+	inventory: InventoryService
+) -> Dictionary:
+	var raw_enc: Variant = session.get("current_encounter", {})
+	if not (raw_enc is Dictionary) or (raw_enc as Dictionary).is_empty():
+		return {"ok": false, "turn_ended": true, "message": "Sin trueque activo."}
+	var enc: Dictionary = raw_enc
+	if str(enc.get("type", "")) != "live_trade" or bool(enc.get("resolved", false)):
+		return {"ok": false, "turn_ended": true, "message": "Encuentro ya resuelto."}
+
+	if not accept:
+		enc["resolved"] = true
+		session["current_turn"] = int(session.get("current_turn", 0)) + 1
+		return {"ok": true, "turn_ended": true, "traded": false, "message": "Rechazaste el trueque."}
+
+	var target_uid: String = str(enc.get("target_uid", ""))
+	if not inventory.has_uid(target_uid):
+		enc["resolved"] = true
+		session["current_turn"] = int(session.get("current_turn", 0)) + 1
+		return {"ok": false, "turn_ended": true, "traded": false, "message": "Tu carta ya no estaba disponible."}
+
+	var cash_topup: float = float(enc.get("cash_topup_usd", 0.0))
+	var raw_cd: Variant = enc.get("card_dict", {})
+	var received_inst: CardInstance = CardInstance.from_dict(raw_cd as Dictionary if raw_cd is Dictionary else {})
+
+	inventory.remove_card(target_uid)
+	_remove_uid_from_showcase(session, target_uid)
+	inventory.register_new_card(received_inst, InventoryEntry.LOC_BINDER, -1, profile.current_day)
+	profile.record_card_discovered(received_inst.definition_id, received_inst.finish)
+
+	if cash_topup > 0.0:
+		profile.add_cash(cash_topup, "convention_trade", "Trueque en vivo (+efectivo)")
+		session["trade_cash_delta_usd"] = snappedf(float(session.get("trade_cash_delta_usd", 0.0)) + cash_topup, 0.01)
+
+	session["trades_count"] = int(session.get("trades_count", 0)) + 1
+	session["rep_gained"] = int(session.get("rep_gained", 0)) + 2
+	enc["resolved"] = true
+	session["current_turn"] = int(session.get("current_turn", 0)) + 1
+	return {
+		"ok": true,
+		"turn_ended": true,
+		"traded": true,
+		"removed_uid": target_uid,
+		"received_card": received_inst,
+		"message": "¡Trueque cerrado! Recibiste %s + $%.2f." % [str(enc.get("offered_card_name", "Carta")), cash_topup],
+	}
+
+
+static func finish_session(session: Dictionary, profile: PlayerProfile) -> Dictionary:
+	if session.is_empty():
+		return {}
+	session["active"] = false
+	var rep_gain: int = int(session.get("rep_gained", 0))
+	if profile != null:
+		profile.conventions_completed += 1
+		profile.reputation_points += rep_gain
+
+	var fee: float = float(session.get("table_fee_usd", 0.0))
+	var gross: float = float(session.get("gross_sales_usd", 0.0))
+	var spent: float = float(session.get("spent_on_buys_usd", 0.0))
+	var trade_cash: float = float(session.get("trade_cash_delta_usd", 0.0))
+	var net: float = snappedf(gross + trade_cash - fee - spent, 0.01)
+	return {
+		"tier_name": str(session.get("tier_name", "Convención")),
+		"table_fee_usd": fee,
+		"gross_sales_usd": gross,
+		"trade_cash_delta_usd": trade_cash,
+		"spent_on_buys_usd": spent,
+		"net_profit_usd": net,
+		"sales_count": int(session.get("sales_count", 0)),
+		"buys_count": int(session.get("buys_count", 0)),
+		"trades_count": int(session.get("trades_count", 0)),
+		"rep_gained": rep_gain,
+	}
+
+
+static func _finalize_booth_sale(
+	session: Dictionary,
+	enc: Dictionary,
+	target_uid: String,
+	price_usd: float,
+	profile: PlayerProfile,
+	inventory: InventoryService
+) -> Dictionary:
+	if not inventory.has_uid(target_uid):
+		enc["resolved"] = true
+		session["current_turn"] = int(session.get("current_turn", 0)) + 1
+		return {"ok": false, "turn_ended": true, "sold": false, "message": "La carta ya fue vendida."}
+
+	inventory.remove_card(target_uid)
+	_remove_uid_from_showcase(session, target_uid)
+	var card_lbl: String = str(enc.get("card_name", target_uid))
+	var buyer_lbl: String = str(enc.get("visitor_name", "Visitante"))
+	profile.add_cash(price_usd, "convention_sale", "Venta Convención: %s a %s" % [card_lbl, buyer_lbl])
+	profile.cards_sold_total += 1
+
+	session["gross_sales_usd"] = snappedf(float(session.get("gross_sales_usd", 0.0)) + price_usd, 0.01)
+	session["sales_count"] = int(session.get("sales_count", 0)) + 1
+	session["rep_gained"] = int(session.get("rep_gained", 0)) + 2
+	enc["resolved"] = true
+	session["current_turn"] = int(session.get("current_turn", 0)) + 1
+	return {
+		"ok": true,
+		"turn_ended": true,
+		"sold": true,
+		"removed_uid": target_uid,
+		"sale_usd": price_usd,
+		"message": "¡Trato cerrado! Vendiste %s por $%.2f a %s." % [card_lbl, price_usd, buyer_lbl],
+	}
+
+
+static func _remove_uid_from_showcase(session: Dictionary, uid: String) -> void:
+	var raw_uids: Variant = session.get("showcase_uids", [])
+	if raw_uids is Array:
+		var arr: Array = raw_uids
+		arr.erase(uid)
+
+
+static func _choose_booth_archetype(card: CardInstance, market_val: float) -> String:
+	if card.is_graded:
+		var co: String = card.grading_company.to_upper()
+		if co == "VGS" and (card.is_black_label or card.is_pristine or market_val >= 200.0):
+			return "vip_whale"
+		if co == "CGA":
+			return "error_hunter"
+		if co == "LGA":
+			return "forensic_purist"
+	return "casual_collector"
+
+
+static func _archetype_label(arch_id: String, market_cfg: Dictionary) -> String:
+	var raw_a: Variant = market_cfg.get("buyer_archetypes", {})
+	if raw_a is Dictionary:
+		var d: Dictionary = raw_a
+		if d.has(arch_id) and d[arch_id] is Dictionary:
+			return str((d[arch_id] as Dictionary).get("display_name", "Visitante"))
+	return "Visitante"
+
+
+static func _visitor_name(arch_id: String, market_cfg: Dictionary, rng: RandomNumberGenerator) -> String:
+	var raw_a: Variant = market_cfg.get("buyer_archetypes", {})
+	if raw_a is Dictionary:
+		var d: Dictionary = raw_a
+		if d.has(arch_id) and d[arch_id] is Dictionary:
+			var raw_names: Variant = (d[arch_id] as Dictionary).get("names", [])
+			if raw_names is Array and not (raw_names as Array).is_empty():
+				var arr: Array = raw_names
+				return str(arr[rng.randi_range(0, arr.size() - 1)])
+	return "Visitante de Convención"
+
+
+static func _build_convention_raw_card(
+	day: int,
+	salt: int,
+	set_cards: Array[CardDefinition],
+	rng: RandomNumberGenerator
+) -> Dictionary:
+	var pool: Array[CardDefinition] = []
+	for cdef: CardDefinition in set_cards:
+		if cdef != null and cdef.rarity != "common":
+			pool.append(cdef)
+	if pool.is_empty():
+		pool = set_cards.duplicate()
+	var chosen: CardDefinition = pool[rng.randi_range(0, pool.size() - 1)]
+	var finish: String = chosen.supported_finishes[rng.randi_range(0, chosen.supported_finishes.size() - 1)] if not chosen.supported_finishes.is_empty() else "standard"
+	var seed_val: int = int(rng.randi() & 0x7FFFFFFF)
+
+	var cond: CardCondition = null
+	var ask_mult: float = rng.randf_range(0.68, 0.90)
+	var kind_roll: float = rng.randf()
+	if kind_roll < 0.26:
+		cond = CardCondition.create_from_params(seed_val, 0.504, 0.502, 0.005, 0.005, 0.004, [], "", 0.506, 0.504)
+		ask_mult = rng.randf_range(0.76, 0.94)
+	elif kind_roll < 0.40:
+		cond = CardCondition.create_from_params(seed_val, 0.72, 0.50, 0.015, 0.015, 0.01, [], "factory_miscut", 0.50, 0.50)
+		ask_mult = rng.randf_range(0.68, 0.85)
+	else:
+		# Cartas jugadas / usadas que traen los asistentes en la convención (PCA 4-8)
+		cond = CardCondition.create_used_condition(seed_val, "mixed")
+		ask_mult = rng.randf_range(0.42, 0.68)
+
+	var uid: String = "conv_raw_d%d_%d_%s" % [day, salt, chosen.id]
+	var inst: CardInstance = CardInstance.create_new(uid, chosen.id, chosen.set_id, finish, cond)
+	var base_raw: float = maxf(1.0, chosen.get_base_price(finish))
+	var ask_usd: float = snappedf(maxf(0.75, base_raw * ask_mult), 0.01)
+	return {
+		"seller_name": "Asistente #%d" % (salt + 1),
+		"card_name": chosen.name,
+		"finish": finish,
+		"base_raw_usd": base_raw,
+		"asking_price_usd": ask_usd,
+		"card_dict": inst.to_dict(),
+	}
+
+
+static func generate_neighbor_booths(
+	day: int,
+	tier_id: String,
+	modern_cards: Array[CardDefinition],
+	vintage_cards: Array[CardDefinition],
+	grading_companies: Dictionary
+) -> Array[Dictionary]:
+	var booths: Array[Dictionary] = []
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = absi(day * 19301 + tier_id.hash()) ^ 0x4E1B07
+
+	var eab_pool: Array[CardDefinition] = []
+	var hits_pool: Array[CardDefinition] = []
+	for cdef: CardDefinition in modern_cards:
+		if cdef == null:
+			continue
+		if cdef.set_id == "set_02_abyss":
+			eab_pool.append(cdef)
+		if cdef.rarity != "common":
+			hits_pool.append(cdef)
+	if hits_pool.is_empty():
+		hits_pool = modern_cards.duplicate()
+	if eab_pool.is_empty():
+		eab_pool = hits_pool.duplicate()
+	var v_pool: Array[CardDefinition] = vintage_cards.duplicate() if not vintage_cards.is_empty() else hits_pool.duplicate()
+
+	# Stand 0: Archivo Vintage 1999 (Don Héctor)
+	var b0_items: Array[Dictionary] = []
+	b0_items.append({
+		"item_id": "nb0_pack_1999",
+		"kind": "sealed_pack",
+		"set_id": "set_vintage_1999",
+		"title": "Sobre Sellado Orígenes 1999 (1.ª Ed.)",
+		"subtitle": "Out-of-Print • Guardado en caja acrílica desde 1999",
+		"badge": "VINTAGE 1999",
+		"asking_price_usd": snappedf(rng.randf_range(33.0, 41.0), 1.0),
+		"haggled": false,
+		"sold": false,
+		"card_name": "Sobre Orígenes 1999",
+		"card_dict": {},
+	})
+	if not v_pool.is_empty():
+		var v_def: CardDefinition = v_pool[rng.randi_range(0, v_pool.size() - 1)]
+		var v_fin: String = v_def.supported_finishes[0] if not v_def.supported_finishes.is_empty() else "standard"
+		var v_cond: CardCondition = CardCondition.create_from_params(int(rng.randi() & 0x7FFFFFFF), 0.518, 0.512, 0.014, 0.015, 0.012, [], "", 0.56, 0.52)
+		v_cond.surface_dust = 0.08
+		var v_inst: CardInstance = CardInstance.create_new("nb0_vraw_d%d_%s" % [day, v_def.id], v_def.id, v_def.set_id, v_fin, v_cond)
+		var v_ask: float = snappedf(maxf(6.0, v_def.get_base_price(v_fin) * rng.randf_range(0.76, 0.94)), 0.01)
+		b0_items.append({
+			"item_id": "nb0_vintage_raw",
+			"kind": "card",
+			"set_id": v_def.set_id,
+			"title": "%s (%s)" % [v_def.name, v_fin.to_upper().replace("_", " ")],
+			"subtitle": "Carta 1.ª Ed. 1999 con polvo leve de álbum",
+			"badge": "RAW 1999",
+			"asking_price_usd": v_ask,
+			"haggled": false,
+			"sold": false,
+			"card_name": v_def.name,
+			"card_dict": v_inst.to_dict(),
+		})
+	booths.append({
+		"booth_index": 0,
+		"vendor_name": "Don Héctor — Archivo 1999",
+		"specialty": "Sobres Vintage Descatalogados y Primera Edición",
+		"accent_hex": "#F59E0B",
+		"items": b0_items,
+	})
+
+	# Stand 1: Cross-Grade Lab (Kira) — Slab VGS 9.0 ideal para Crack & Resubmit + Eclipse Abisal Cosmos
+	var b1_items: Array[Dictionary] = []
+	if not hits_pool.is_empty():
+		var cg_def: CardDefinition = hits_pool[rng.randi_range(0, hits_pool.size() - 1)]
+		var cg_fin: String = cg_def.supported_finishes[0] if not cg_def.supported_finishes.is_empty() else "standard"
+		var cg_cond: CardCondition = CardCondition.create_from_params(int(rng.randi() & 0x7FFFFFFF), 0.508, 0.504, 0.004, 0.004, 0.004, [], "", 0.67, 0.50)
+		var cg_inst: CardInstance = CardInstance.create_new("nb1_cg_d%d_%s" % [day, cg_def.id], cg_def.id, cg_def.set_id, cg_fin, cg_cond)
+		var raw_vgs: Variant = grading_companies.get("VGS", {})
+		var vgs_cfg: Dictionary = raw_vgs if raw_vgs is Dictionary else {}
+		GradingService.apply_grade_to_card(cg_inst, vgs_cfg)
+		var cg_ask: float = snappedf(maxf(14.0, GradingService.estimate_value_usd(cg_inst, cg_def, vgs_cfg) * 0.86), 0.01)
+		b1_items.append({
+			"item_id": "nb1_cross_slab",
+			"kind": "card",
+			"set_id": cg_def.set_id,
+			"title": "%s — %s %s" % [cg_def.name, cg_inst.grading_company, cg_inst.grade_label],
+			"subtitle": "Slab VGS con frente perfecto • Revisa centrado para Cross-Grade",
+			"badge": "CROSS-GRADE",
+			"asking_price_usd": cg_ask,
+			"haggled": false,
+			"sold": false,
+			"card_name": cg_def.name,
+			"card_dict": cg_inst.to_dict(),
+		})
+	if not eab_pool.is_empty():
+		var ab_def: CardDefinition = eab_pool[rng.randi_range(0, eab_pool.size() - 1)]
+		var ab_fin: String = "cosmos_holo" if ab_def.supports_finish("cosmos_holo") else (ab_def.supported_finishes[0] if not ab_def.supported_finishes.is_empty() else "standard")
+		var ab_cond: CardCondition = CardCondition.create_from_params(int(rng.randi() & 0x7FFFFFFF), 0.506, 0.505, 0.006, 0.006, 0.005, [], "", 0.52, 0.51)
+		var ab_inst: CardInstance = CardInstance.create_new("nb1_eab_d%d_%s" % [day, ab_def.id], ab_def.id, ab_def.set_id, ab_fin, ab_cond)
+		var ab_ask: float = snappedf(maxf(5.0, ab_def.get_base_price(ab_fin) * 0.88), 0.01)
+		b1_items.append({
+			"item_id": "nb1_eab_raw",
+			"kind": "card",
+			"set_id": ab_def.set_id,
+			"title": "%s (%s)" % [ab_def.name, ab_fin.to_upper().replace("_", " ")],
+			"subtitle": "Eclipse Abisal seleccionada a mano • Alta claridad",
+			"badge": "EAB COSMOS",
+			"asking_price_usd": ab_ask,
+			"haggled": false,
+			"sold": false,
+			"card_name": ab_def.name,
+			"card_dict": ab_inst.to_dict(),
+		})
+	booths.append({
+		"booth_index": 1,
+		"vendor_name": "Kira — Cross-Grade Lab",
+		"specialty": "Slabs Subvalorados y Eclipse Abisal Cosmos Holo",
+		"accent_hex": "#38BDF8",
+		"items": b1_items,
+	})
+
+	# Stand 2: Gangas del Pasillo (Rico) — 1 ganga genuina + 1 trampa UV (falsa o tinta alterada!) + sobre EAB
+	var b2_items: Array[Dictionary] = []
+	if not hits_pool.is_empty():
+		var gem_def: CardDefinition = hits_pool[rng.randi_range(0, hits_pool.size() - 1)]
+		var gem_fin: String = gem_def.supported_finishes[0] if not gem_def.supported_finishes.is_empty() else "standard"
+		var gem_cond: CardCondition = CardCondition.create_from_params(int(rng.randi() & 0x7FFFFFFF), 0.504, 0.503, 0.005, 0.005, 0.004, [], "", 0.508, 0.505)
+		var gem_inst: CardInstance = CardInstance.create_new("nb2_gem_d%d_%s" % [day, gem_def.id], gem_def.id, gem_def.set_id, gem_fin, gem_cond)
+		b2_items.append({
+			"item_id": "nb2_hidden_gem",
+			"kind": "card",
+			"set_id": gem_def.set_id,
+			"title": "%s (%s) — Lote Rápido" % [gem_def.name, gem_fin.to_upper().replace("_", " ")],
+			"subtitle": "Inspecciona con lupa y luz UV [U] antes de comprar",
+			"badge": "GANGA RAW",
+			"asking_price_usd": snappedf(maxf(3.0, gem_def.get_base_price(gem_fin) * 0.74), 0.01),
+			"haggled": false,
+			"sold": false,
+			"card_name": gem_def.name,
+			"card_dict": gem_inst.to_dict(),
+		})
+
+		var trap_def: CardDefinition = hits_pool[(rng.randi_range(0, hits_pool.size() - 1) + 1) % hits_pool.size()]
+		var trap_fin: String = trap_def.supported_finishes[0] if not trap_def.supported_finishes.is_empty() else "standard"
+		var trap_cond: CardCondition = CardCondition.create_from_params(int(rng.randi() & 0x7FFFFFFF), 0.503, 0.502, 0.004, 0.004, 0.004, [], "", 0.505, 0.504)
+		trap_cond.authenticity_flag = "counterfeit" if (day % 2 == 0) else "altered_ink"
+		var trap_inst: CardInstance = CardInstance.create_new("nb2_trap_d%d_%s" % [day, trap_def.id], trap_def.id, trap_def.set_id, trap_fin, trap_cond)
+		b2_items.append({
+			"item_id": "nb2_shady_deal",
+			"kind": "card",
+			"set_id": trap_def.set_id,
+			"title": "%s (%s) — ¡Oferta Sin Garantía!" % [trap_def.name, trap_fin.to_upper().replace("_", " ")],
+			"subtitle": "Precio sospechosamente bajo • Revisa con luz UV [U]",
+			"badge": "LIQUIDACIÓN",
+			"asking_price_usd": snappedf(maxf(2.5, trap_def.get_base_price(trap_fin) * 0.55), 0.01),
+			"haggled": false,
+			"sold": false,
+			"card_name": trap_def.name,
+			"card_dict": trap_inst.to_dict(),
+		})
+	b2_items.append({
+		"item_id": "nb2_pack_eab",
+		"kind": "sealed_pack",
+		"set_id": "set_02_abyss",
+		"title": "Sobre Eclipse Abisal (Precio Expo)",
+		"subtitle": "Descuento de pasillo en sobre sellado Set 02",
+		"badge": "SOBRE EAB",
+		"asking_price_usd": 5.25,
+		"haggled": false,
+		"sold": false,
+		"card_name": "Sobre Eclipse Abisal",
+		"card_dict": {},
+	})
+	booths.append({
+		"booth_index": 2,
+		"vendor_name": "Rico — Gangas del Pasillo",
+		"specialty": "Liquidaciones Raw (¡Usa Lámpara UV [U]!)",
+		"accent_hex": "#A855F7",
+		"items": b2_items,
+	})
+
+	return booths
+
+
+static func buy_from_neighbor_booth(
+	booths: Array[Dictionary],
+	booth_idx: int,
+	item_id: String,
+	haggle_discount: bool,
+	profile: PlayerProfile,
+	inventory: InventoryService
+) -> Dictionary:
+	if profile == null or inventory == null or booth_idx < 0 or booth_idx >= booths.size():
+		return {"ok": false, "bought": false, "haggled": false, "reason": "Stand vecino inválido."}
+
+	var booth: Dictionary = booths[booth_idx]
+	var raw_items: Variant = booth.get("items", [])
+	if not (raw_items is Array):
+		return {"ok": false, "bought": false, "haggled": false, "reason": "Sin artículos en este stand."}
+	var items_arr: Array = raw_items
+
+	var target_item: Dictionary = {}
+	for it_var: Variant in items_arr:
+		if it_var is Dictionary and str((it_var as Dictionary).get("item_id", "")) == item_id:
+			target_item = it_var
+			break
+	if target_item.is_empty():
+		return {"ok": false, "bought": false, "haggled": false, "reason": "Artículo no encontrado."}
+	if bool(target_item.get("sold", false)):
+		return {"ok": false, "bought": false, "haggled": false, "reason": "Este artículo ya fue vendido."}
+
+	if haggle_discount:
+		if bool(target_item.get("haggled", false)):
+			return {"ok": false, "bought": false, "haggled": false, "reason": "Ya negociaste el precio de este artículo."}
+		target_item["haggled"] = true
+		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng.seed = absi(item_id.hash() ^ (profile.current_day * 401 + booth_idx * 97))
+		var success_chance: float = 0.88 if profile.reputation_points >= 15 else 0.72
+		if rng.randf() <= success_chance:
+			var old_p: float = float(target_item.get("asking_price_usd", 1.0))
+			var new_p: float = snappedf(maxf(1.0, old_p * 0.90), 0.01)
+			target_item["asking_price_usd"] = new_p
+			return {
+				"ok": true,
+				"bought": false,
+				"haggled": true,
+				"new_price_usd": new_p,
+				"reason": "¡Regateo exitoso (-10%%)! Nuevo precio: $%.2f." % new_p,
+			}
+		return {
+			"ok": true,
+			"bought": false,
+			"haggled": false,
+			"reason": "El vendedor mantuvo su precio firme de $%.2f." % float(target_item.get("asking_price_usd", 0.0)),
+		}
+
+	var price: float = float(target_item.get("asking_price_usd", 0.0))
+	var title: String = str(target_item.get("title", "Artículo"))
+	if not profile.try_spend_cash(price, "neighbor_booth_buy", "Stand Vecino: %s" % title):
+		return {"ok": false, "bought": false, "haggled": false, "reason": "Efectivo insuficiente ($%.2f requeridos)." % price}
+
+	target_item["sold"] = true
+	var kind: String = str(target_item.get("kind", "card"))
+	if kind == "sealed_pack":
+		var sid: String = str(target_item.get("set_id", "set_vintage_1999"))
+		profile.add_packs_for_set(sid, 1)
+		return {
+			"ok": true,
+			"bought": true,
+			"haggled": false,
+			"reason": "¡Compraste %s por $%.2f! Añadido a tus sobres sellados." % [title, price],
+		}
+
+	var raw_cd: Variant = target_item.get("card_dict", {})
+	var cd: Dictionary = raw_cd if raw_cd is Dictionary else {}
+	var inst: CardInstance = CardInstance.from_dict(cd)
+	var loc: String = InventoryEntry.LOC_SLAB_VAULT if inst.is_graded else InventoryEntry.LOC_BINDER
+	inventory.register_new_card(inst, loc, -1, profile.current_day)
+	profile.record_card_discovered(inst.definition_id, inst.finish)
+	return {
+		"ok": true,
+		"bought": true,
+		"haggled": false,
+		"card": inst,
+		"reason": "¡Compraste %s por $%.2f! Guardada en tu colección." % [str(target_item.get("card_name", title)), price],
+	}

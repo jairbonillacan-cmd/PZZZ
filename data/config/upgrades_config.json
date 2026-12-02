@@ -1,0 +1,36 @@
+{
+  "upgrades": [
+    {
+      "id": "microfiber_kit",
+      "name": "Paño de Microfibra Pro",
+      "short_label": "Kit Microfibra",
+      "price_usd": 35.0,
+      "description": "Habilita [Limpiar] en mesa de inspección para eliminar polvo superficial antes de enviar a gradear.",
+      "prop_group": "UpgradeProp_MicrofiberKit"
+    },
+    {
+      "id": "uv_pro_scanner",
+      "name": "Escáner UV Forense Pro",
+      "short_label": "Escáner UV Pro",
+      "price_usd": 50.0,
+      "description": "Añade diagnóstico automático de falsificaciones y tinta alterada en la Lupa 10x al encender la luz UV [U].",
+      "prop_group": "UpgradeProp_UvScannerRing"
+    },
+    {
+      "id": "slab_cracker_pro",
+      "name": "Cortador de Precisión de Slabs",
+      "short_label": "Cortador Slabs",
+      "price_usd": 65.0,
+      "description": "Reduce a 0% el riesgo de daño al romper cápsulas (Crack & Resubmit con [Y] o desde la Carpeta).",
+      "prop_group": "UpgradeProp_SlabCrackerTool"
+    },
+    {
+      "id": "wall_display_case",
+      "name": "Vitrina Mural de Griales",
+      "short_label": "Vitrina Mural",
+      "price_usd": 120.0,
+      "description": "Instala una vitrina iluminada en tu estudio: +5% valor en ventas de mercado y +12 Hype inicial en convenciones.",
+      "prop_group": "UpgradeProp_WallGrailCase"
+    }
+  ]
+}

@@ -1,0 +1,904 @@
+class_name CollectionBinderModal
+extends Control
+## Modal de Álbum (9 bolsillos por página), Bóveda de Slabs y Set Dex conectado a CareerData.
+
+signal close_requested()
+signal pull_to_mat_requested(card_uid: String)
+signal pull_to_shelf_requested(card_uid: String)
+signal stow_card_requested(card_uid: String)
+signal stow_all_mat_requested()
+signal send_to_grading_requested(card_uid: String)
+signal open_in_market_requested(card_uid: String)
+signal slab_cracked(card_uid: String, message: String)
+
+const PAGE_SIZE: int = 9
+
+var _active_tab: String = "all"
+var _dex_set_id: String = "set_01_origins"
+var _company_filter: String = ""
+var _sort_by: String = "value_desc"
+var _search_text: String = ""
+var _current_page: int = 0
+var _selected_uid: String = ""
+var _queried_entries: Array[InventoryEntry] = []
+
+var _header_stats_label: Label = null
+var _dex_progress_bar: ProgressBar = null
+var _dex_progress_label: Label = null
+var _tab_buttons: Dictionary = {}
+var _company_option: OptionButton = null
+var _sort_option: OptionButton = null
+var _search_edit: LineEdit = null
+
+var _collection_pane: VBoxContainer = null
+var _grid_container: GridContainer = null
+var _pocket_slots: Array[Dictionary] = []
+var _empty_label: Label = null
+var _btn_prev_page: Button = null
+var _page_label: Label = null
+var _btn_next_page: Button = null
+
+var _dex_scroll: ScrollContainer = null
+var _dex_grid: GridContainer = null
+var _dex_set_option: OptionButton = null
+
+var _inspector_panel: PanelContainer = null
+var _preview_tex: TextureRect = null
+var _detail_title: Label = null
+var _detail_subtitle: Label = null
+var _detail_body: Label = null
+var _btn_to_mat: Button = null
+var _btn_to_shelf: Button = null
+var _btn_stow_one: Button = null
+var _btn_favorite: Button = null
+var _btn_send_grade: Button = null
+var _btn_open_market: Button = null
+var _btn_crack_slab: Button = null
+var _btn_stow_all: Button = null
+
+
+func _ready() -> void:
+	name = "CollectionBinderModal"
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visible = false
+	_build_ui()
+
+
+func open_modal() -> void:
+	visible = true
+	refresh_view()
+	if DisplayServer.get_name() != "headless":
+		var audio: Node = get_node_or_null("/root/DeskAudio")
+		if audio != null and audio.has_method("play_binder_page"):
+			audio.call("play_binder_page")
+
+
+func close_modal() -> void:
+	visible = false
+
+
+func refresh_view() -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null or career.profile == null:
+		return
+
+	var stats: Dictionary = career.get_portfolio_stats()
+	var dex: Dictionary = career.get_set_dex_progress(_dex_set_id)
+	var card_db_h: Node = get_node_or_null("/root/CardDatabase")
+	var set_title: String = str(card_db_h.call("get_set_display_name", _dex_set_id)) if (card_db_h != null and card_db_h.has_method("get_set_display_name")) else _dex_set_id
+
+	if _header_stats_label != null:
+		_header_stats_label.text = "Día %d  •  Efectivo: $%.2f  •  Colección: %d cartas ($%.2f)  •  Álbum: %d  |  Bóveda: %d  |  Mesa: %d" % [
+			career.profile.current_day,
+			career.profile.cash_usd,
+			int(stats.get("total_cards", 0)),
+			float(stats.get("total_value_usd", 0.0)),
+			int(stats.get("binder_count", 0)),
+			int(stats.get("vault_count", 0)),
+			int(stats.get("playmat_count", 0)) + int(stats.get("shelf_count", 0)),
+		]
+
+	if _dex_progress_bar != null:
+		_dex_progress_bar.value = float(dex.get("completion_pct", 0.0))
+	if _dex_progress_label != null:
+		_dex_progress_label.text = "Set Dex (%s): %d/%d especies  •  %d/%d variantes (%.1f%%)" % [
+			set_title,
+			int(dex.get("discovered_species", 0)),
+			int(dex.get("total_species", 0)),
+			int(dex.get("discovered_variants", 0)),
+			int(dex.get("total_variants", 0)),
+			float(dex.get("completion_pct", 0.0)),
+		]
+
+	if _btn_stow_all != null:
+		var mat_c: int = int(stats.get("playmat_count", 0))
+		_btn_stow_all.disabled = mat_c <= 0
+		_btn_stow_all.text = "Guardar Tapete en Álbum (%d)" % mat_c
+
+	_refresh_tab_highlights()
+
+	var is_dex_tab: bool = (_active_tab == "set_dex")
+	if _collection_pane != null:
+		_collection_pane.visible = not is_dex_tab
+	if _inspector_panel != null:
+		_inspector_panel.visible = not is_dex_tab
+	if _dex_scroll != null:
+		_dex_scroll.visible = is_dex_tab
+	if _company_option != null:
+		_company_option.visible = not is_dex_tab
+	if _sort_option != null:
+		_sort_option.visible = not is_dex_tab
+	if _search_edit != null:
+		_search_edit.visible = not is_dex_tab
+	if _dex_set_option != null:
+		_dex_set_option.visible = is_dex_tab
+
+	if is_dex_tab:
+		_rebuild_set_dex_grid(career)
+		return
+
+	var filter_opts: Dictionary = {
+		"tab": _active_tab,
+		"company": _company_filter,
+		"search": _search_text,
+		"sort_by": _sort_by,
+	}
+	_queried_entries = career.query_collection(filter_opts)
+
+	var total_pages: int = maxi(1, int(ceil(float(_queried_entries.size()) / float(PAGE_SIZE))))
+	_current_page = clampi(_current_page, 0, total_pages - 1)
+
+	if not _selected_uid.is_empty():
+		var still_present: bool = false
+		for e: InventoryEntry in _queried_entries:
+			if e.get_uid() == _selected_uid:
+				still_present = true
+				break
+		if not still_present:
+			_selected_uid = ""
+	if _selected_uid.is_empty() and not _queried_entries.is_empty():
+		var first_idx: int = mini(_current_page * PAGE_SIZE, _queried_entries.size() - 1)
+		_selected_uid = _queried_entries[first_idx].get_uid()
+
+	_render_binder_page(career, total_pages)
+	_render_inspector(career)
+
+
+func _build_ui() -> void:
+	var backdrop: ColorRect = ColorRect.new()
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.color = Color(0.02, 0.03, 0.06, 0.78)
+	add_child(backdrop)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(1380.0, 860.0)
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = Color("#111827")
+	style.border_color = Color("#E5B84B")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(10)
+	style.set_content_margin_all(18)
+	panel.add_theme_stylebox_override("panel", style)
+	center.add_child(panel)
+
+	var root_vbox: VBoxContainer = VBoxContainer.new()
+	root_vbox.add_theme_constant_override("separation", 10)
+	panel.add_child(root_vbox)
+
+	# 1. Encabezado + Resumen de Portafolio
+	var top_hbox: HBoxContainer = HBoxContainer.new()
+	top_hbox.add_theme_constant_override("separation", 12)
+	root_vbox.add_child(top_hbox)
+
+	var title_lbl: Label = Label.new()
+	title_lbl.text = "ÁLBUM Y BÓVEDA DE SLABS — DEKIMON TCG"
+	title_lbl.add_theme_font_size_override("font_size", 20)
+	title_lbl.add_theme_color_override("font_color", Color("#FDE047"))
+	top_hbox.add_child(title_lbl)
+
+	_header_stats_label = Label.new()
+	_header_stats_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_header_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_header_stats_label.add_theme_font_size_override("font_size", 14)
+	_header_stats_label.add_theme_color_override("font_color", Color("#E2E8F0"))
+	top_hbox.add_child(_header_stats_label)
+
+	# Barra Set Dex
+	var dex_row: HBoxContainer = HBoxContainer.new()
+	dex_row.add_theme_constant_override("separation", 12)
+	root_vbox.add_child(dex_row)
+
+	_dex_progress_label = Label.new()
+	_dex_progress_label.add_theme_font_size_override("font_size", 13)
+	_dex_progress_label.add_theme_color_override("font_color", Color("#CBD5E1"))
+	dex_row.add_child(_dex_progress_label)
+
+	_dex_progress_bar = ProgressBar.new()
+	_dex_progress_bar.min_value = 0.0
+	_dex_progress_bar.max_value = 100.0
+	_dex_progress_bar.show_percentage = false
+	_dex_progress_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_dex_progress_bar.custom_minimum_size = Vector2(200.0, 14.0)
+	var bar_bg: StyleBoxFlat = StyleBoxFlat.new()
+	bar_bg.bg_color = Color("#1E293B")
+	bar_bg.border_color = Color("#334155")
+	bar_bg.set_border_width_all(1)
+	bar_bg.set_corner_radius_all(6)
+	var bar_fill: StyleBoxFlat = StyleBoxFlat.new()
+	bar_fill.bg_color = Color("#E5B84B")
+	bar_fill.set_corner_radius_all(6)
+	_dex_progress_bar.add_theme_stylebox_override("background", bar_bg)
+	_dex_progress_bar.add_theme_stylebox_override("fill", bar_fill)
+	dex_row.add_child(_dex_progress_bar)
+
+	# 2. Pestañas y Filtros
+	var filter_hbox: HBoxContainer = HBoxContainer.new()
+	filter_hbox.add_theme_constant_override("separation", 8)
+	root_vbox.add_child(filter_hbox)
+
+	var tabs: Array[Dictionary] = [
+		{"id": "all", "label": "Todo"},
+		{"id": "binder", "label": "Álbum (Raw)"},
+		{"id": "slab_vault", "label": "Bóveda Slabs"},
+		{"id": "active_desk", "label": "En Mesa / Repisa"},
+		{"id": "favorites", "label": "★ Favoritas"},
+		{"id": "set_dex", "label": "Set Dex (3 Sets)"},
+	]
+	for t_spec: Dictionary in tabs:
+		var t_id: String = str(t_spec["id"])
+		var btn: Button = Button.new()
+		btn.text = str(t_spec["label"])
+		btn.toggle_mode = true
+		btn.pressed.connect(_on_tab_selected.bind(t_id))
+		filter_hbox.add_child(btn)
+		_tab_buttons[t_id] = btn
+
+	var spacer: Control = Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	filter_hbox.add_child(spacer)
+
+	_company_option = OptionButton.new()
+	_company_option.custom_minimum_size = Vector2(148.0, 0.0)
+	_company_option.add_item("Cert: Todas", 0)
+	_company_option.add_item("PCA", 1)
+	_company_option.add_item("VGS", 2)
+	_company_option.add_item("CGA", 3)
+	_company_option.add_item("LGA", 4)
+	_company_option.add_item("Con Misprint", 5)
+	_company_option.item_selected.connect(_on_company_filter_selected)
+	filter_hbox.add_child(_company_option)
+
+	_sort_option = OptionButton.new()
+	_sort_option.custom_minimum_size = Vector2(165.0, 0.0)
+	_sort_option.add_item("Orden: Mayor Valor $", 0)
+	_sort_option.add_item("Orden: #001–010", 1)
+	_sort_option.add_item("Orden: Mejor Nota", 2)
+	_sort_option.add_item("Orden: Recientes", 3)
+	_sort_option.item_selected.connect(_on_sort_selected)
+	filter_hbox.add_child(_sort_option)
+
+	_search_edit = LineEdit.new()
+	_search_edit.placeholder_text = "Buscar nombre, # o cert..."
+	_search_edit.custom_minimum_size = Vector2(205.0, 0.0)
+	_search_edit.text_changed.connect(_on_search_changed)
+	filter_hbox.add_child(_search_edit)
+
+	_dex_set_option = OptionButton.new()
+	_dex_set_option.custom_minimum_size = Vector2(245.0, 0.0)
+	_dex_set_option.add_item("Génesis Prismática (GPR)", 0)
+	_dex_set_option.add_item("Eclipse Abisal (EAB)", 1)
+	_dex_set_option.add_item("Orígenes 1999 — 1.ª Ed. (ORI)", 2)
+	_dex_set_option.visible = false
+	_dex_set_option.item_selected.connect(_on_dex_set_selected)
+	filter_hbox.add_child(_dex_set_option)
+
+	var sep_top: HSeparator = HSeparator.new()
+	root_vbox.add_child(sep_top)
+
+	# 3. Cuerpo Principal: Rejilla 3x3 + Inspector Derecho (o Set Dex)
+	var body_hbox: HBoxContainer = HBoxContainer.new()
+	body_hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_hbox.add_theme_constant_override("separation", 14)
+	root_vbox.add_child(body_hbox)
+
+	_collection_pane = VBoxContainer.new()
+	_collection_pane.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_collection_pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_collection_pane.add_theme_constant_override("separation", 10)
+	body_hbox.add_child(_collection_pane)
+
+	_empty_label = Label.new()
+	_empty_label.text = "No hay cartas en esta vista con los filtros actuales."
+	_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_empty_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_empty_label.add_theme_color_override("font_color", Color("#94A3B8"))
+	_empty_label.visible = false
+	_collection_pane.add_child(_empty_label)
+
+	_grid_container = GridContainer.new()
+	_grid_container.columns = 3
+	_grid_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_grid_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_grid_container.add_theme_constant_override("h_separation", 10)
+	_grid_container.add_theme_constant_override("v_separation", 10)
+	_collection_pane.add_child(_grid_container)
+
+	for i: int in range(PAGE_SIZE):
+		var slot_info: Dictionary = _create_pocket_widget(i)
+		_pocket_slots.append(slot_info)
+		var slot_panel: PanelContainer = slot_info["panel"] as PanelContainer
+		_grid_container.add_child(slot_panel)
+
+	var pager_hbox: HBoxContainer = HBoxContainer.new()
+	pager_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	pager_hbox.add_theme_constant_override("separation", 14)
+	_collection_pane.add_child(pager_hbox)
+
+	_btn_prev_page = Button.new()
+	_btn_prev_page.text = "◀ Página Anterior"
+	_btn_prev_page.pressed.connect(_on_prev_page)
+	pager_hbox.add_child(_btn_prev_page)
+
+	_page_label = Label.new()
+	_page_label.text = "Página 1 / 1"
+	_page_label.custom_minimum_size = Vector2(200.0, 0.0)
+	_page_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pager_hbox.add_child(_page_label)
+
+	_btn_next_page = Button.new()
+	_btn_next_page.text = "Página Siguiente ▶"
+	_btn_next_page.pressed.connect(_on_next_page)
+	pager_hbox.add_child(_btn_next_page)
+
+	# Vista Set Dex
+	_dex_scroll = ScrollContainer.new()
+	_dex_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_dex_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_dex_scroll.visible = false
+	body_hbox.add_child(_dex_scroll)
+
+	_dex_grid = GridContainer.new()
+	_dex_grid.columns = 2
+	_dex_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_dex_grid.add_theme_constant_override("h_separation", 12)
+	_dex_grid.add_theme_constant_override("v_separation", 10)
+	_dex_scroll.add_child(_dex_grid)
+
+	# Inspector Derecho
+	_inspector_panel = PanelContainer.new()
+	_inspector_panel.custom_minimum_size = Vector2(360.0, 0.0)
+	_inspector_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var insp_style: StyleBoxFlat = StyleBoxFlat.new()
+	insp_style.bg_color = Color("#0B1120")
+	insp_style.border_color = Color("#334155")
+	insp_style.set_border_width_all(1)
+	insp_style.set_corner_radius_all(8)
+	insp_style.set_content_margin_all(14)
+	_inspector_panel.add_theme_stylebox_override("panel", insp_style)
+	body_hbox.add_child(_inspector_panel)
+
+	var insp_vbox: VBoxContainer = VBoxContainer.new()
+	insp_vbox.add_theme_constant_override("separation", 8)
+	_inspector_panel.add_child(insp_vbox)
+
+	var preview_center: CenterContainer = CenterContainer.new()
+	insp_vbox.add_child(preview_center)
+
+	_preview_tex = TextureRect.new()
+	_preview_tex.custom_minimum_size = Vector2(198.0, 276.0)
+	_preview_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_preview_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	preview_center.add_child(_preview_tex)
+
+	_detail_title = Label.new()
+	_detail_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_detail_title.add_theme_font_size_override("font_size", 17)
+	_detail_title.add_theme_color_override("font_color", Color("#FDE047"))
+	insp_vbox.add_child(_detail_title)
+
+	_detail_subtitle = Label.new()
+	_detail_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_detail_subtitle.add_theme_font_size_override("font_size", 13)
+	_detail_subtitle.add_theme_color_override("font_color", Color("#93C5FD"))
+	insp_vbox.add_child(_detail_subtitle)
+
+	_detail_body = Label.new()
+	_detail_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_detail_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_body.add_theme_font_size_override("font_size", 13)
+	_detail_body.add_theme_color_override("font_color", Color("#E2E8F0"))
+	insp_vbox.add_child(_detail_body)
+
+	_btn_to_mat = Button.new()
+	_btn_to_mat.text = "Sacar al Tapete"
+	_btn_to_mat.pressed.connect(func() -> void:
+		if not _selected_uid.is_empty():
+			pull_to_mat_requested.emit(_selected_uid)
+	)
+	insp_vbox.add_child(_btn_to_mat)
+
+	_btn_to_shelf = Button.new()
+	_btn_to_shelf.text = "Exhibir en Repisa"
+	_btn_to_shelf.pressed.connect(func() -> void:
+		if not _selected_uid.is_empty():
+			pull_to_shelf_requested.emit(_selected_uid)
+	)
+	insp_vbox.add_child(_btn_to_shelf)
+
+	_btn_stow_one = Button.new()
+	_btn_stow_one.text = "Guardar en Álbum / Bóveda"
+	_btn_stow_one.pressed.connect(func() -> void:
+		if not _selected_uid.is_empty():
+			stow_card_requested.emit(_selected_uid)
+	)
+	insp_vbox.add_child(_btn_stow_one)
+
+	_btn_favorite = Button.new()
+	_btn_favorite.text = "★ Marcar Favorita"
+	_btn_favorite.pressed.connect(_on_toggle_favorite_pressed)
+	insp_vbox.add_child(_btn_favorite)
+
+	var quick_row: HBoxContainer = HBoxContainer.new()
+	quick_row.add_theme_constant_override("separation", 6)
+	insp_vbox.add_child(quick_row)
+
+	_btn_send_grade = Button.new()
+	_btn_send_grade.text = "Enviar a Lote [N]"
+	_btn_send_grade.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_send_grade.pressed.connect(func() -> void:
+		if not _selected_uid.is_empty():
+			send_to_grading_requested.emit(_selected_uid)
+	)
+	quick_row.add_child(_btn_send_grade)
+
+	_btn_open_market = Button.new()
+	_btn_open_market.text = "Vender en [M]"
+	_btn_open_market.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_open_market.pressed.connect(func() -> void:
+		if not _selected_uid.is_empty():
+			open_in_market_requested.emit(_selected_uid)
+	)
+	quick_row.add_child(_btn_open_market)
+
+	_btn_crack_slab = Button.new()
+	_btn_crack_slab.text = "Romper Slab (Re-gradear)"
+	_btn_crack_slab.visible = false
+	_btn_crack_slab.pressed.connect(_on_crack_slab_pressed)
+	insp_vbox.add_child(_btn_crack_slab)
+
+	# 4. Pie de página
+	var sep_bot: HSeparator = HSeparator.new()
+	root_vbox.add_child(sep_bot)
+
+	var footer_hbox: HBoxContainer = HBoxContainer.new()
+	footer_hbox.add_theme_constant_override("separation", 12)
+	root_vbox.add_child(footer_hbox)
+
+	_btn_stow_all = Button.new()
+	_btn_stow_all.text = "Guardar Tapete en Álbum"
+	_btn_stow_all.pressed.connect(func() -> void: stow_all_mat_requested.emit())
+	footer_hbox.add_child(_btn_stow_all)
+
+	var foot_spacer: Control = Control.new()
+	foot_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer_hbox.add_child(foot_spacer)
+
+	var btn_close: Button = Button.new()
+	btn_close.text = "Cerrar [B / Esc]"
+	btn_close.custom_minimum_size = Vector2(160.0, 36.0)
+	btn_close.pressed.connect(func() -> void: close_requested.emit())
+	footer_hbox.add_child(btn_close)
+
+
+func _create_pocket_widget(slot_idx: int) -> Dictionary:
+	var p: PanelContainer = PanelContainer.new()
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	p.custom_minimum_size = Vector2(280.0, 178.0)
+
+	var st: StyleBoxFlat = StyleBoxFlat.new()
+	st.bg_color = Color("#1E293B")
+	st.border_color = Color("#334155")
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(8)
+	st.set_content_margin_all(10)
+	p.add_theme_stylebox_override("panel", st)
+
+	var hbox: HBoxContainer = HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 10)
+	p.add_child(hbox)
+
+	var thumb: TextureRect = TextureRect.new()
+	thumb.custom_minimum_size = Vector2(102.0, 142.0)
+	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hbox.add_child(thumb)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", 4)
+	hbox.add_child(vbox)
+
+	var lbl_name: Label = Label.new()
+	lbl_name.add_theme_font_size_override("font_size", 15)
+	lbl_name.add_theme_color_override("font_color", Color("#F8FAFC"))
+	lbl_name.clip_text = true
+	vbox.add_child(lbl_name)
+
+	var lbl_meta: Label = Label.new()
+	lbl_meta.add_theme_font_size_override("font_size", 12)
+	lbl_meta.add_theme_color_override("font_color", Color("#CBD5E1"))
+	lbl_meta.clip_text = true
+	vbox.add_child(lbl_meta)
+
+	var lbl_badge: Label = Label.new()
+	lbl_badge.add_theme_font_size_override("font_size", 12)
+	lbl_badge.add_theme_color_override("font_color", Color("#FDE047"))
+	lbl_badge.clip_text = true
+	vbox.add_child(lbl_badge)
+
+	var lbl_loc: Label = Label.new()
+	lbl_loc.add_theme_font_size_override("font_size", 12)
+	lbl_loc.add_theme_color_override("font_color", Color("#93C5FD"))
+	vbox.add_child(lbl_loc)
+
+	var lbl_val: Label = Label.new()
+	lbl_val.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lbl_val.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	lbl_val.add_theme_font_size_override("font_size", 15)
+	lbl_val.add_theme_color_override("font_color", Color("#4ADE80"))
+	vbox.add_child(lbl_val)
+
+	var btn_select: Button = Button.new()
+	btn_select.text = "Seleccionar"
+	btn_select.pressed.connect(_on_pocket_clicked.bind(slot_idx))
+	vbox.add_child(btn_select)
+
+	return {
+		"panel": p,
+		"style": st,
+		"thumb": thumb,
+		"name": lbl_name,
+		"meta": lbl_meta,
+		"badge": lbl_badge,
+		"loc": lbl_loc,
+		"val": lbl_val,
+		"btn": btn_select,
+		"uid": "",
+	}
+
+
+func _render_binder_page(career: CareerManager, total_pages: int) -> void:
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var start_idx: int = _current_page * PAGE_SIZE
+	var has_any: bool = not _queried_entries.is_empty()
+
+	if _empty_label != null:
+		_empty_label.visible = not has_any
+	if _grid_container != null:
+		_grid_container.visible = has_any
+
+	if _page_label != null:
+		_page_label.text = "Página %d / %d  (%d cartas)" % [_current_page + 1, total_pages, _queried_entries.size()]
+	if _btn_prev_page != null:
+		_btn_prev_page.disabled = (_current_page <= 0)
+	if _btn_next_page != null:
+		_btn_next_page.disabled = (_current_page >= total_pages - 1)
+
+	for i: int in range(PAGE_SIZE):
+		var slot: Dictionary = _pocket_slots[i]
+		var panel: PanelContainer = slot["panel"] as PanelContainer
+		var entry_idx: int = start_idx + i
+		if entry_idx >= _queried_entries.size():
+			panel.visible = false
+			slot["uid"] = ""
+			continue
+
+		var entry: InventoryEntry = _queried_entries[entry_idx]
+		var card: CardInstance = entry.card
+		var card_def: CardDefinition = card_db.call("get_card_def", card.definition_id) as CardDefinition if card_db != null else null
+		var est_val: float = career.estimate_entry_value(entry)
+
+		panel.visible = true
+		slot["uid"] = entry.get_uid()
+
+		var is_sel: bool = (entry.get_uid() == _selected_uid)
+		var st: StyleBoxFlat = slot["style"] as StyleBoxFlat
+		st.border_color = Color("#FDE047") if is_sel else (Color("#64748B") if card.is_graded else Color("#334155"))
+		st.bg_color = Color("#1E3A5F") if is_sel else Color("#1E293B")
+
+		var star_prefix: String = "★ " if entry.is_favorite else ""
+		(slot["name"] as Label).text = "%s%s" % [star_prefix, card_def.name if card_def != null else card.definition_id]
+		var col_num: String = card_def.collector_number if card_def != null else ""
+		(slot["meta"] as Label).text = "#%s • %s" % [col_num, card.finish.to_upper().replace("_", " ")]
+
+		var badge_lbl: Label = slot["badge"] as Label
+		if card.is_graded:
+			var co: String = card.grading_company if not card.grading_company.is_empty() else "PCA"
+			badge_lbl.text = "%s %s" % [co, card.grade_label]
+			if card.is_black_label:
+				badge_lbl.add_theme_color_override("font_color", Color("#FACC15"))
+			elif card.is_error_certified:
+				badge_lbl.add_theme_color_override("font_color", Color("#34D399"))
+			else:
+				badge_lbl.add_theme_color_override("font_color", Color("#FDE047"))
+		else:
+			var prot_txt: String = card.protection.to_upper()
+			var mp: String = card.condition.detect_misprint_kind() if card.condition != null else ""
+			badge_lbl.text = "%s • POSIBLE ERROR" % prot_txt if not mp.is_empty() else prot_txt
+			badge_lbl.add_theme_color_override("font_color", Color("#34D399") if not mp.is_empty() else Color("#94A3B8"))
+
+		(slot["loc"] as Label).text = "Ubicación: %s" % _format_location(entry.location)
+		(slot["val"] as Label).text = "$%.2f" % est_val
+
+		var thumb: TextureRect = slot["thumb"] as TextureRect
+		if card_def != null:
+			CardFaceRenderer.apply_front_to_texture_rect(self, card_def, card, thumb)
+		else:
+			thumb.texture = null
+
+
+func _render_inspector(career: CareerManager) -> void:
+	var entry: InventoryEntry = career.inventory.get_entry(_selected_uid)
+	if entry == null or entry.card == null:
+		_preview_tex.texture = null
+		_detail_title.text = "Sin selección"
+		_detail_subtitle.text = ""
+		_detail_body.text = "Selecciona una carta de tu álbum o bóveda para ver sus detalles y sacarla al escritorio."
+		_btn_to_mat.disabled = true
+		_btn_to_shelf.disabled = true
+		_btn_stow_one.disabled = true
+		_btn_favorite.disabled = true
+		if _btn_send_grade != null:
+			_btn_send_grade.disabled = true
+		if _btn_open_market != null:
+			_btn_open_market.disabled = true
+		if _btn_crack_slab != null:
+			_btn_crack_slab.visible = false
+		return
+
+	var card: CardInstance = entry.card
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_def: CardDefinition = card_db.call("get_card_def", card.definition_id) as CardDefinition if card_db != null else null
+	var est_val: float = career.estimate_entry_value(entry)
+
+	if card_def != null:
+		CardFaceRenderer.apply_front_to_texture_rect(self, card_def, card, _preview_tex)
+	else:
+		_preview_tex.texture = null
+
+	_detail_title.text = card_def.name if card_def != null else card.definition_id
+	var num_str: String = card_def.collector_number if card_def != null else "---"
+	var rarity_str: String = card_def.rarity.to_upper().replace("_", " ") if card_def != null else ""
+	_detail_subtitle.text = "#%s  •  %s  •  %s" % [num_str, rarity_str, card.finish.to_upper().replace("_", " ")]
+
+	var lines: String = "Ubicación actual: %s\nDía adquirida: %d\n" % [_format_location(entry.location), entry.acquired_day]
+	if card.is_graded:
+		var co: String = card.grading_company if not card.grading_company.is_empty() else "PCA"
+		lines += "\nCertificadora: %s\nCalificación: %s\nCertificado: #%s\n" % [co, card.grade_label, card.cert_number]
+		if co == "VGS" and not card.subgrade_report.is_empty():
+			lines += "Sub-notas: CTR %.1f | CRN %.1f | EDG %.1f | SRF %.1f\n" % [
+				float(card.subgrade_report.get("centering", 0.0)),
+				float(card.subgrade_report.get("corners", 0.0)),
+				float(card.subgrade_report.get("edges", 0.0)),
+				float(card.subgrade_report.get("surface", 0.0)),
+			]
+		elif co == "LGA" and card.score_1000 > 0:
+			lines += "Ranking Forense DIG: %d / 1000 pts\n" % card.score_1000
+		if card.is_error_certified and not card.misprint_tag.is_empty():
+			lines += "Certificación Especial: %s\n" % card.misprint_tag
+		lines += "\nValor Estimado Slab: $%.2f" % est_val
+	else:
+		var base_raw: float = card_def.get_base_price(card.finish) if card_def != null else est_val
+		lines += "\nProtección: %s\nValor Mercado Raw: $%.2f\n\nSácala al tapete para inspeccionar centrado, esquinas y superficie bajo la lámpara antes de gradear." % [
+			card.protection.to_upper(),
+			base_raw,
+		]
+
+	_detail_body.text = lines
+	_btn_to_mat.disabled = (entry.location == InventoryEntry.LOC_PLAYMAT)
+	_btn_to_shelf.disabled = (entry.location == InventoryEntry.LOC_TROPHY_SHELF)
+	_btn_stow_one.disabled = entry.is_in_storage()
+	_btn_stow_one.text = "Guardar en Bóveda" if card.is_graded else "Guardar en Álbum"
+	_btn_favorite.disabled = false
+	_btn_favorite.text = "☆ Quitar de Favoritas" if entry.is_favorite else "★ Marcar Favorita"
+	if _btn_send_grade != null:
+		var can_grade: bool = (not card.is_graded) and (entry.location != InventoryEntry.LOC_IN_GRADING) and (entry.location != InventoryEntry.LOC_LISTED_FOR_SALE)
+		_btn_send_grade.disabled = not can_grade
+	if _btn_open_market != null:
+		_btn_open_market.disabled = (entry.location == InventoryEntry.LOC_IN_GRADING)
+	if _btn_crack_slab != null:
+		var can_crack: bool = card.is_graded and entry.location != InventoryEntry.LOC_IN_GRADING and entry.location != InventoryEntry.LOC_LISTED_FOR_SALE
+		_btn_crack_slab.visible = card.is_graded
+		_btn_crack_slab.disabled = not can_crack
+		var has_tool: bool = career.profile != null and career.profile.has_upgrade("slab_cracker_pro")
+		_btn_crack_slab.text = "Romper Slab (0% daño ✓)" if has_tool else "Romper Slab (25% riesgo)"
+
+
+func _rebuild_set_dex_grid(career: CareerManager) -> void:
+	if _dex_grid == null:
+		return
+	var is_hl: bool = DisplayServer.get_name() == "headless"
+	for i: int in range(_dex_grid.get_child_count() - 1, -1, -1):
+		var child: Node = _dex_grid.get_child(i)
+		_dex_grid.remove_child(child)
+		if is_hl:
+			child.free()
+		else:
+			child.queue_free()
+
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db == null:
+		return
+	var raw_cards: Variant = card_db.call("get_all_set_cards", _dex_set_id)
+	if not (raw_cards is Array):
+		return
+	var cards_arr: Array = raw_cards
+
+	for item: Variant in cards_arr:
+		if not (item is CardDefinition):
+			continue
+		var cdef: CardDefinition = item
+		var discovered: Array[String] = career.profile.get_discovered_finishes(cdef.id)
+		var is_seen: bool = not discovered.is_empty()
+
+		var card_panel: PanelContainer = PanelContainer.new()
+		card_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var st: StyleBoxFlat = StyleBoxFlat.new()
+		st.bg_color = Color("#1E293B") if is_seen else Color("#0F172A")
+		st.border_color = Color("#E5B84B") if is_seen else Color("#334155")
+		st.set_border_width_all(1)
+		st.set_corner_radius_all(8)
+		st.set_content_margin_all(12)
+		card_panel.add_theme_stylebox_override("panel", st)
+
+		var row: HBoxContainer = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		card_panel.add_child(row)
+
+		var badge_col: ColorRect = ColorRect.new()
+		badge_col.custom_minimum_size = Vector2(10.0, 62.0)
+		badge_col.color = cdef.palette_primary if is_seen else Color("#334155")
+		row.add_child(badge_col)
+
+		var info_v: VBoxContainer = VBoxContainer.new()
+		info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(info_v)
+
+		var head_l: Label = Label.new()
+		head_l.text = "#%s  —  %s  (%s)" % [
+			cdef.collector_number,
+			cdef.name if is_seen else "??? (No descubierta)",
+			cdef.rarity.to_upper().replace("_", " "),
+		]
+		head_l.add_theme_font_size_override("font_size", 15)
+		head_l.add_theme_color_override("font_color", Color("#F8FAFC") if is_seen else Color("#64748B"))
+		info_v.add_child(head_l)
+
+		var fin_parts: Array[String] = []
+		for fin: String in cdef.supported_finishes:
+			var mark: String = "✓" if discovered.has(fin) else "○"
+			fin_parts.append("%s %s ($%.2f)" % [mark, fin.to_upper().replace("_", " "), cdef.get_base_price(fin)])
+		var fin_l: Label = Label.new()
+		fin_l.text = "  |  ".join(fin_parts)
+		fin_l.add_theme_font_size_override("font_size", 12)
+		fin_l.add_theme_color_override("font_color", Color("#93C5FD") if is_seen else Color("#475569"))
+		info_v.add_child(fin_l)
+
+		_dex_grid.add_child(card_panel)
+
+
+func _refresh_tab_highlights() -> void:
+	for key_var: Variant in _tab_buttons.keys():
+		var key_str: String = str(key_var)
+		var btn_var: Variant = _tab_buttons[key_var]
+		if btn_var is Button:
+			var btn: Button = btn_var
+			btn.set_pressed_no_signal(key_str == _active_tab)
+
+
+func _format_location(loc: String) -> String:
+	match loc:
+		InventoryEntry.LOC_PLAYMAT:
+			return "Tapete"
+		InventoryEntry.LOC_TROPHY_SHELF:
+			return "Repisa de Trofeos"
+		InventoryEntry.LOC_SLAB_VAULT:
+			return "Bóveda de Slabs"
+		InventoryEntry.LOC_IN_GRADING:
+			return "En Gradeo"
+		InventoryEntry.LOC_LISTED_FOR_SALE:
+			return "En Venta"
+	return "Álbum"
+
+
+func _on_tab_selected(tab_id: String) -> void:
+	_active_tab = tab_id
+	_current_page = 0
+	refresh_view()
+
+
+func _on_company_filter_selected(index: int) -> void:
+	var map_arr: Array[String] = ["", "PCA", "VGS", "CGA", "LGA", "MISPRINT"]
+	_company_filter = map_arr[index] if index >= 0 and index < map_arr.size() else ""
+	_current_page = 0
+	refresh_view()
+
+
+func _on_sort_selected(index: int) -> void:
+	var map_arr: Array[String] = ["value_desc", "collector_asc", "grade_desc", "recent_desc"]
+	_sort_by = map_arr[index] if index >= 0 and index < map_arr.size() else "value_desc"
+	_current_page = 0
+	refresh_view()
+
+
+func _on_search_changed(new_text: String) -> void:
+	_search_text = new_text
+	_current_page = 0
+	refresh_view()
+
+
+func _on_prev_page() -> void:
+	if _current_page > 0:
+		_current_page -= 1
+		if DisplayServer.get_name() != "headless":
+			var audio: Node = get_node_or_null("/root/DeskAudio")
+			if audio != null and audio.has_method("play_binder_page"):
+				audio.call("play_binder_page")
+		refresh_view()
+
+
+func _on_next_page() -> void:
+	_current_page += 1
+	if DisplayServer.get_name() != "headless":
+		var audio: Node = get_node_or_null("/root/DeskAudio")
+		if audio != null and audio.has_method("play_binder_page"):
+			audio.call("play_binder_page")
+	refresh_view()
+
+
+func _on_pocket_clicked(slot_idx: int) -> void:
+	if slot_idx < 0 or slot_idx >= _pocket_slots.size():
+		return
+	var uid: String = str(_pocket_slots[slot_idx].get("uid", ""))
+	if uid.is_empty():
+		return
+	_selected_uid = uid
+	refresh_view()
+
+
+func _on_toggle_favorite_pressed() -> void:
+	if _selected_uid.is_empty():
+		return
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career != null:
+		career.toggle_card_favorite(_selected_uid)
+		refresh_view()
+
+
+func _on_dex_set_selected(index: int) -> void:
+	var sets_map: Array[String] = ["set_01_origins", "set_02_abyss", "set_vintage_1999"]
+	_dex_set_id = sets_map[index] if index >= 0 and index < sets_map.size() else "set_01_origins"
+	refresh_view()
+
+
+func _on_crack_slab_pressed() -> void:
+	if _selected_uid.is_empty():
+		return
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	var res: Dictionary = career.crack_card_slab(_selected_uid)
+	if bool(res.get("ok", false)):
+		if DisplayServer.get_name() != "headless":
+			var audio: Node = get_node_or_null("/root/DeskAudio")
+			if audio != null and audio.has_method("play_slab_crack"):
+				audio.call("play_slab_crack")
+		slab_cracked.emit(_selected_uid, str(res.get("reason", "Slab abierto.")))
+	refresh_view()

@@ -8,6 +8,8 @@ extends RefCounted
 
 
 static func evaluate_condition(condition: CardCondition, config: Dictionary) -> Dictionary:
+	if condition != null and not condition.is_authentic():
+		return _build_authenticity_rejection(condition, config)
 	var scale_type: String = str(config.get("scale_type", "psa_standard"))
 	match scale_type:
 		"bgs_subgrades":
@@ -21,6 +23,22 @@ static func evaluate_condition(condition: CardCondition, config: Dictionary) -> 
 
 static func apply_grade_to_card(card: CardInstance, config: Dictionary) -> Dictionary:
 	var report: Dictionary = evaluate_condition(card.condition, config)
+	if bool(report.get("rejected_authenticity", false)):
+		card.is_graded = false
+		card.protection = "raw"
+		card.grading_company = ""
+		card.psa_grade = 0
+		card.grade_score = 0.0
+		card.score_1000 = 0
+		card.is_black_label = false
+		card.is_pristine = false
+		card.is_error_certified = false
+		card.misprint_tag = ""
+		card.grade_label = str(report.get("label", "RECHAZADA"))
+		card.cert_number = ""
+		card.subgrade_report = {}
+		return report
+
 	card.is_graded = true
 	card.protection = "slabbed"
 	card.grading_company = str(report.get("company_code", str(config.get("company_code", "PCA"))))
@@ -44,6 +62,8 @@ static func apply_grade_to_card(card: CardInstance, config: Dictionary) -> Dicti
 
 static func estimate_value_usd(card: CardInstance, definition: CardDefinition, config: Dictionary) -> float:
 	if definition == null:
+		return 0.0
+	if card != null and card.condition != null and not card.condition.is_authentic():
 		return 0.0
 
 	var base_price: float = definition.get_base_price(card.finish)
@@ -128,7 +148,8 @@ static func _evaluate_pca(condition: CardCondition, config: Dictionary) -> Dicti
 	if condition.misprint_type == "holo_shift" or condition.misprint_type == "ink_error":
 		print_defect_pen = misprint_pen_cfg
 
-	var surface_sub: float = clampf(10.0 - (condition.surface_wear * surface_slope + scratch_penalty + print_defect_pen), 1.0, 10.0)
+	var eff_surface: float = condition.get_effective_surface_wear()
+	var surface_sub: float = clampf(10.0 - (eff_surface * surface_slope + scratch_penalty + print_defect_pen), 1.0, 10.0)
 
 	var weighted_score: float = _weighted_average(surface_sub, corners_sub, edges_sub, centering_sub, config)
 	var raw_grade: int = clampi(roundi(weighted_score), 1, 10)
@@ -248,7 +269,7 @@ static func _evaluate_vgs(condition: CardCondition, config: Dictionary) -> Dicti
 	var eff_corner: float = condition.corner_wear * (1.0 - single_c_w) + condition.max_single_corner_wear() * single_c_w
 	var cr_sub: float = _score_vgs_corners(eff_corner)
 	var ed_sub: float = _score_vgs_edges(condition.edge_wear)
-	var sf_sub: float = _score_vgs_surface(condition.surface_wear, max_scratch_sev, scratch_penalty, misprint_pen)
+	var sf_sub: float = _score_vgs_surface(condition.get_effective_surface_wear(), max_scratch_sev, scratch_penalty, misprint_pen)
 
 	var combined: Dictionary = _combine_vgs_subgrades(c_sub, cr_sub, ed_sub, sf_sub, config)
 	var grade_score: float = float(combined["grade_score"])
@@ -344,7 +365,7 @@ static func _evaluate_cga(condition: CardCondition, config: Dictionary) -> Dicti
 	var scratch_stats: Dictionary = _eval_scratches(condition)
 	var max_scratch_sev: float = float(scratch_stats["max_sev"])
 	var scratch_penalty: float = float(scratch_stats["penalty"])
-	var surface_sub: float = clampf(10.0 - (condition.surface_wear * surface_slope + scratch_penalty), 1.0, 10.0)
+	var surface_sub: float = clampf(10.0 - (condition.get_effective_surface_wear() * surface_slope + scratch_penalty), 1.0, 10.0)
 
 	var cert_number: String = _generate_cert_number(condition.defect_seed, company_code)
 	var misprint_kind: String = condition.detect_misprint_kind()
@@ -521,7 +542,7 @@ static func _evaluate_lga(condition: CardCondition, config: Dictionary) -> Dicti
 		max_scratch_sev = maxf(max_scratch_sev, sev)
 		scratch_mm_penalty += mm_len * sev * 0.16
 
-	var surface_exact: float = clampf(10.0 - (condition.surface_wear * surface_slope + scratch_mm_penalty + misprint_pen), 1.0, 10.0)
+	var surface_exact: float = clampf(10.0 - (condition.get_effective_surface_wear() * surface_slope + scratch_mm_penalty + misprint_pen), 1.0, 10.0)
 
 	var weighted_exact: float = _weighted_average(surface_exact, corners_exact, edges_exact, centering_exact, config)
 	var lowest_exact: float = minf(minf(centering_exact, corners_exact), minf(edges_exact, surface_exact))
@@ -1038,3 +1059,226 @@ static func _describe_limiting_factor(
 	if is_equal_approx(min_val, edges_sub):
 		return "Desgaste en bordes"
 	return "Centrado frontal (%d/%d)" % [major_pct, minor_pct]
+
+
+static func crack_slab(
+	card: CardInstance,
+	has_precision_tool: bool,
+	rng_seed: int
+) -> Dictionary:
+	if card == null or card.condition == null:
+		return {"ok": false, "damaged": false, "reason": "Carta inválida."}
+	if not card.is_graded and card.protection != "slabbed":
+		return {"ok": false, "damaged": false, "reason": "Esta carta no está encapsulada en un Slab."}
+
+	var prev_company: String = card.grading_company
+	var prev_label: String = card.grade_label
+
+	card.is_graded = false
+	card.protection = "raw"
+	card.grading_company = ""
+	card.psa_grade = 0
+	card.grade_score = 0.0
+	card.score_1000 = 0
+	card.is_black_label = false
+	card.is_pristine = false
+	card.is_error_certified = false
+	card.misprint_tag = ""
+	card.grade_label = ""
+	card.cert_number = ""
+	card.subgrade_report = {}
+
+	var damaged: bool = false
+	if not has_precision_tool:
+		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng.seed = absi(rng_seed) ^ 0xC4AC75
+		if rng.randf() < 0.25:
+			damaged = true
+			var c_add: float = rng.randf_range(0.012, 0.028)
+			var e_add: float = rng.randf_range(0.016, 0.036)
+			card.condition.corner_wear = clampf(card.condition.corner_wear + c_add, 0.0, 1.0)
+			card.condition.edge_wear = clampf(card.condition.edge_wear + e_add, 0.0, 1.0)
+			var updated: PackedFloat32Array = card.condition.corner_wear_per_corner.duplicate()
+			while updated.size() < 4:
+				updated.append(card.condition.corner_wear)
+			var hit_idx: int = rng.randi_range(0, 3)
+			updated[hit_idx] = clampf(updated[hit_idx] + c_add * 1.4, 0.0, 1.0)
+			card.condition.corner_wear_per_corner = updated
+
+	var msg: String = ""
+	if has_precision_tool:
+		msg = "Slab %s (%s) abierto con Cortador de Precisión: 0%% daño. Lista para re-gradear." % [prev_company, prev_label]
+	elif damaged:
+		msg = "Slab %s abierto a mano: ligero roce en borde/esquina al extraer la carta." % prev_company
+	else:
+		msg = "Slab %s (%s) abierto limpiamente sin daños. Lista para re-gradear." % [prev_company, prev_label]
+
+	return {
+		"ok": true,
+		"damaged": damaged,
+		"prev_company": prev_company,
+		"prev_label": prev_label,
+		"reason": msg,
+	}
+
+
+static func clean_card_surface(card: CardInstance) -> Dictionary:
+	if card == null or card.condition == null:
+		return {"ok": false, "removed_dust": 0.0, "reason": "Carta inválida."}
+	if card.is_graded or card.protection == "slabbed":
+		return {"ok": false, "removed_dust": 0.0, "reason": "No puedes limpiar una carta dentro de un Slab."}
+	if card.condition.surface_dust <= 0.001:
+		return {"ok": false, "removed_dust": 0.0, "reason": "La superficie ya está libre de polvo."}
+
+	var removed: float = card.condition.surface_dust
+	card.condition.surface_dust = 0.0
+	return {
+		"ok": true,
+		"removed_dust": removed,
+		"reason": "Superficie limpiada con microfibra (-%.1f%% polvo superficial)." % (removed * 100.0),
+	}
+
+
+static func _build_authenticity_rejection(condition: CardCondition, config: Dictionary) -> Dictionary:
+	var company_code: String = str(config.get("company_code", "PCA"))
+	var flag: String = condition.authenticity_flag
+	var is_fake: bool = (flag == "counterfeit")
+	var lbl: String = "NO AUTÉNTICA — FALSIFICACIÓN" if is_fake else "RECHAZADA — TINTA ALTERADA"
+	var reason: String = (
+		"Falsificación detectada: ausencia de sello de seguridad UV y cartulina con blanqueador óptico"
+		if is_fake else
+		"Carta alterada con tinta/plumón en bordes detectada bajo espectroscopia UV"
+	)
+	return {
+		"rejected_authenticity": true,
+		"authenticity_flag": flag,
+		"company_code": company_code,
+		"company_name": str(config.get("company_name", "Certificadora")),
+		"submission_fee_usd": float(config.get("submission_fee_usd", 15.0)),
+		"liquidity_tier": "Rechazada (sin encapsular)",
+		"prints_subgrades": false,
+		"grade": 0,
+		"grade_score": 0.0,
+		"display_grade": "RECHAZADA",
+		"score_1000": 0,
+		"is_black_label": false,
+		"is_pristine": false,
+		"is_error_certified": false,
+		"misprint_tag": "",
+		"label": lbl,
+		"cert_number": "",
+		"subgrades": {
+			"centering": 0.0,
+			"corners": 0.0,
+			"edges": 0.0,
+			"surface": 0.0,
+		},
+		"limiting_factor": reason,
+		"forensic_findings": [
+			"RECHAZO DE AUTENTICIDAD (%s): devuelta sin encapsular ($0.00 valor de mercado)." % company_code,
+			reason,
+		],
+	}
+
+
+static func build_loupe_observation(
+	card: CardInstance,
+	uv_active: bool = false,
+	has_uv_pro: bool = false
+) -> Dictionary:
+	if card == null or card.condition == null:
+		return {
+			"front_ratio_str": "50/50",
+			"back_ratio_str": "50/50",
+			"centering_verdict": "Sin datos de condición.",
+			"surface_verdict": "",
+			"misprint_kind": "",
+			"scratch_count": 0,
+			"surface_dust": 0.0,
+			"has_dust": false,
+			"uv_verdict": "",
+			"authenticity_alert": "",
+		}
+
+	var cond: CardCondition = card.condition
+	var fx: int = roundi(maxf(cond.centering_x, 1.0 - cond.centering_x) * 100.0)
+	var fy: int = roundi(maxf(cond.centering_y, 1.0 - cond.centering_y) * 100.0)
+	var bx: int = roundi(maxf(cond.back_centering_x, 1.0 - cond.back_centering_x) * 100.0)
+	var by: int = roundi(maxf(cond.back_centering_y, 1.0 - cond.back_centering_y) * 100.0)
+	var worst_f: float = cond.worst_centering_ratio()
+	var worst_b: float = cond.worst_back_centering_ratio()
+	var mp: String = cond.detect_misprint_kind()
+
+	var front_str: String = "%d/%d H • %d/%d V" % [fx, 100 - fx, fy, 100 - fy]
+	var back_str: String = "%d/%d H • %d/%d V" % [bx, 100 - bx, by, 100 - by]
+
+	var eligible_10: Array[String] = []
+	if mp == "factory_miscut" or mp == "holo_shift":
+		eligible_10.append("CGA ERROR 10")
+	else:
+		if worst_f <= 0.512 and worst_b <= 0.55:
+			eligible_10.append("VGS Sub-10")
+		elif worst_f <= 0.535 and worst_b <= 0.62:
+			eligible_10.append("VGS 9.5")
+		if worst_f <= 0.525 and worst_b <= 0.60:
+			eligible_10.append("LGA 10")
+		if worst_f <= 0.55 and worst_b <= 0.75:
+			eligible_10.append("PCA 10")
+			eligible_10.append("CGA 10")
+
+	var ctr_verdict: String = "Apto centrado: %s" % ", ".join(eligible_10) if not eligible_10.is_empty() else "Centrado fuera de rango 10 (máx. 8–9)"
+
+	var worst_corner: float = cond.max_single_corner_wear()
+	var corner_txt: String = "Esquinas limpias"
+	if worst_corner >= 0.08:
+		corner_txt = "Blanqueo visible en esquinas"
+	elif worst_corner >= 0.038:
+		corner_txt = "Micro-punto en esquina (PCA baja a 9)"
+
+	var edge_txt: String = "Bordes limpios" if cond.edge_wear < 0.035 else ("Leve roce en borde" if cond.edge_wear < 0.09 else "Desgaste visible en bordes")
+
+	var sc_cnt: int = cond.scratches.size()
+	var pl_cnt: int = 0
+	for s_it: Dictionary in cond.scratches:
+		if CardCondition.is_axis_aligned_print_line(s_it):
+			pl_cnt += 1
+	var sc_txt: String = "0 rayones"
+	if sc_cnt > 0:
+		if pl_cnt == sc_cnt:
+			sc_txt = "%d print line(s) de imprenta (rayón fino)" % sc_cnt
+		else:
+			sc_txt = "%d rayón(es) bajo luz" % sc_cnt
+	if cond.surface_dust >= 0.01:
+		sc_txt += " • POLVO LIMPIABLE (%.0f%%)" % (cond.surface_dust * 100.0)
+	if mp == "factory_miscut":
+		sc_txt += " • CORTE DESPLAZADO (Misprint CGA)"
+	elif mp == "holo_shift":
+		sc_txt += " • HOLO CORRIDO (Misprint CGA)"
+
+	var uv_verdict: String = "Enciende Luz UV [U] para autenticar sello y bordes."
+	var auth_alert: String = ""
+	if uv_active:
+		if has_uv_pro:
+			if cond.authenticity_flag == "counterfeit":
+				uv_verdict = "ESCÁNER UV PRO: ¡FALSIFICACIÓN! Sin anillo UV + trama bootleg."
+				auth_alert = "counterfeit"
+			elif cond.authenticity_flag == "altered_ink":
+				uv_verdict = "ESCÁNER UV PRO: ¡TINTA ALTERADA! Fluorescencia de plumón en bordes."
+				auth_alert = "altered_ink"
+			else:
+				uv_verdict = "ESCÁNER UV PRO: Sello UV Dekimon auténtico verificado ✓"
+		else:
+			uv_verdict = "Luz UV [U] activa: gira la carta y revisa el anillo cian y bordes magenta."
+
+	return {
+		"front_ratio_str": front_str,
+		"back_ratio_str": back_str,
+		"centering_verdict": ctr_verdict,
+		"surface_verdict": "%s • %s • %s" % [corner_txt, edge_txt, sc_txt],
+		"misprint_kind": mp,
+		"scratch_count": sc_cnt,
+		"surface_dust": cond.surface_dust,
+		"has_dust": cond.surface_dust >= 0.01,
+		"uv_verdict": uv_verdict,
+		"authenticity_alert": auth_alert,
+	}

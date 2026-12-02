@@ -1,6 +1,6 @@
 class_name TrophyShelfController
 extends Node3D
-## Administra los 3 soportes expositores de la repisa trasera del escritorio.
+## Administra los 3 soportes expositores de la repisa trasera sincronizados con CareerData.
 
 const SLOT_WORLD_POS: Array[Vector3] = [
 	Vector3(-0.22, 0.915, -1.155),
@@ -12,8 +12,61 @@ const STAND_EULER: Vector3 = Vector3(-0.24, 0.0, 0.0) # ~-14 grados hacia atrás
 var _slots: Array[Card3D] = [null, null, null]
 
 
+func _ready() -> void:
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and not events.is_connected("card_removed_from_world_requested", remove_and_free_card_by_uid):
+		events.connect("card_removed_from_world_requested", remove_and_free_card_by_uid)
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career != null and career.has_restorable_session():
+		restore_from_career()
+
+
+func restore_from_career() -> void:
+	_clear_all_shelf_nodes()
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if card_db == null or career == null or career.inventory == null:
+		return
+
+	var shelf_entries: Array[InventoryEntry] = career.inventory.get_entries_in_location(InventoryEntry.LOC_TROPHY_SHELF)
+	for entry: InventoryEntry in shelf_entries:
+		if entry == null or entry.card == null:
+			continue
+		var card_def: CardDefinition = card_db.call("get_card_def", entry.card.definition_id) as CardDefinition
+		if card_def == null:
+			continue
+		var card_node: Card3D = Card3D.new()
+		card_node.name = "ShelfCard_%s" % entry.card.instance_uid
+		card_node.setup(card_def, entry.card)
+		var pref_slot: int = entry.slot_index if (entry.slot_index >= 0 and entry.slot_index < _slots.size()) else -1
+		place_card_in_shelf(card_node, pref_slot, true, false)
+
+
 func has_card(card: Card3D) -> bool:
 	return get_slot_of_card(card) >= 0
+
+
+func find_card_by_uid(uid: String) -> Card3D:
+	if uid.is_empty():
+		return null
+	for c: Card3D in _slots:
+		if c != null and is_instance_valid(c) and c.card_inst != null and c.card_inst.instance_uid == uid:
+			return c
+	return null
+
+
+func remove_and_free_card_by_uid(uid: String) -> bool:
+	var found: Card3D = find_card_by_uid(uid)
+	if found == null:
+		return false
+	remove_card_from_shelf(found)
+	if found.get_parent() == self:
+		remove_child(found)
+	if DisplayServer.get_name() == "headless":
+		found.free()
+	else:
+		found.queue_free()
+	return true
 
 
 func get_slot_of_card(card: Card3D) -> int:
@@ -47,7 +100,12 @@ func get_stand_transform(slot_idx: int, is_slabbed: bool) -> Transform3D:
 	return Transform3D(Basis.from_euler(STAND_EULER), pos)
 
 
-func place_card_in_shelf(card: Card3D, preferred_slot: int = -1, instant: bool = false) -> Card3D:
+func place_card_in_shelf(
+	card: Card3D,
+	preferred_slot: int = -1,
+	instant: bool = false,
+	sync_career: bool = true
+) -> Card3D:
 	if card == null or not is_instance_valid(card):
 		return null
 
@@ -81,6 +139,11 @@ func place_card_in_shelf(card: Card3D, preferred_slot: int = -1, instant: bool =
 	var is_slabbed: bool = (card.card_inst != null and (card.card_inst.is_graded or card.card_inst.protection == "slabbed"))
 	card.stand_on_shelf(get_stand_transform(chosen_slot, is_slabbed), instant)
 
+	if sync_career and card.card_inst != null:
+		var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+		if career != null:
+			career.place_card_on_shelf(card.card_inst, chosen_slot)
+
 	if not instant and DisplayServer.get_name() != "headless":
 		var audio: Node = get_node_or_null("/root/DeskAudio")
 		if audio != null:
@@ -89,8 +152,66 @@ func place_card_in_shelf(card: Card3D, preferred_slot: int = -1, instant: bool =
 	return displaced
 
 
+func spawn_inventory_card_to_shelf(
+	inst: CardInstance,
+	preferred_slot: int = -1,
+	instant: bool = false,
+	showcase: DeskCardShowcase = null
+) -> Card3D:
+	if inst == null:
+		return null
+	var existing_shelf: Card3D = find_card_by_uid(inst.instance_uid)
+	if existing_shelf != null:
+		return existing_shelf
+
+	var card_node: Card3D = null
+	if showcase != null:
+		card_node = showcase.find_card_by_uid(inst.instance_uid)
+		if card_node != null:
+			showcase.remove_card_from_showcase(card_node)
+
+	if card_node == null:
+		var card_db: Node = get_node_or_null("/root/CardDatabase")
+		if card_db == null:
+			return null
+		var card_def: CardDefinition = card_db.call("get_card_def", inst.definition_id) as CardDefinition
+		if card_def == null:
+			return null
+		card_node = Card3D.new()
+		card_node.name = "ShelfCard_%s" % inst.instance_uid
+		card_node.setup(card_def, inst)
+
+	var displaced: Card3D = place_card_in_shelf(card_node, preferred_slot, instant, true)
+	if displaced != null and is_instance_valid(displaced):
+		var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+		if career != null and displaced.card_inst != null:
+			career.stow_card_instance(displaced.card_inst)
+		if displaced.get_parent() == self:
+			remove_child(displaced)
+		if DisplayServer.get_name() == "headless":
+			displaced.free()
+		else:
+			displaced.queue_free()
+
+	return card_node
+
+
 func remove_card_from_shelf(card: Card3D) -> int:
 	var idx: int = get_slot_of_card(card)
 	if idx >= 0:
 		_slots[idx] = null
 	return idx
+
+
+func _clear_all_shelf_nodes() -> void:
+	var is_headless: bool = DisplayServer.get_name() == "headless"
+	for i: int in range(_slots.size()):
+		var c: Card3D = _slots[i]
+		_slots[i] = null
+		if c != null and is_instance_valid(c):
+			if c.get_parent() == self:
+				remove_child(c)
+			if is_headless:
+				c.free()
+			else:
+				c.queue_free()

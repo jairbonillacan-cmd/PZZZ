@@ -45,28 +45,29 @@ static func open_pack(
 		reverse_pool = set_cards.duplicate()
 
 	var slot_idx: int = 0
+	var is_vintage: bool = bool(pack_config.get("vintage_print", false))
 
 	# Slots 1 y 2: Comunes (standard)
 	for _i: int in range(2):
 		var c_def: CardDefinition = _pick_random_def(commons, rng)
-		result.append(_instantiate_card(c_def, "standard", pack_seed, slot_idx, rng))
+		result.append(_instantiate_card(c_def, "standard", pack_seed, slot_idx, rng, is_vintage))
 		slot_idx += 1
 
 	# Slot 3: Infrecuente (standard)
 	var u_def: CardDefinition = _pick_random_def(uncommons, rng)
-	result.append(_instantiate_card(u_def, "standard", pack_seed, slot_idx, rng))
+	result.append(_instantiate_card(u_def, "standard", pack_seed, slot_idx, rng, is_vintage))
 	slot_idx += 1
 
 	# Slot 4: Reverse Holo garantizado
 	var rev_def: CardDefinition = _pick_random_def(reverse_pool, rng)
 	var rev_finish: String = "reverse_holo" if rev_def.supports_finish("reverse_holo") else _default_finish(rev_def)
-	result.append(_instantiate_card(rev_def, rev_finish, pack_seed, slot_idx, rng))
+	result.append(_instantiate_card(rev_def, rev_finish, pack_seed, slot_idx, rng, is_vintage))
 	slot_idx += 1
 
 	# Slot 5: Hit Slot ponderado
 	var hit_def: CardDefinition = _pick_hit_card(hits_by_rarity, set_cards, pack_config, rng)
 	var hit_finish: String = _pick_hit_finish(hit_def)
-	result.append(_instantiate_card(hit_def, hit_finish, pack_seed, slot_idx, rng))
+	result.append(_instantiate_card(hit_def, hit_finish, pack_seed, slot_idx, rng, is_vintage))
 
 	return result
 
@@ -76,10 +77,11 @@ static func _instantiate_card(
 	finish: String,
 	pack_seed: int,
 	slot_idx: int,
-	rng: RandomNumberGenerator
+	rng: RandomNumberGenerator,
+	is_vintage: bool = false
 ) -> CardInstance:
 	var card_seed: int = int(rng.randi() & 0x7FFFFFFF)
-	var cond: CardCondition = CardCondition.create_pack_fresh(card_seed)
+	var cond: CardCondition = CardCondition.create_vintage_pack_fresh(card_seed) if is_vintage else CardCondition.create_pack_fresh(card_seed)
 	var uid: String = "%s_%d_%d" % [card_def.id, absi(pack_seed), slot_idx]
 	return CardInstance.create_new(uid, card_def.id, card_def.set_id, finish, cond)
 
@@ -140,7 +142,7 @@ static func _pick_hit_card(
 
 
 static func _pick_hit_finish(card_def: CardDefinition) -> String:
-	for preferred: String in ["gold_etched", "full_art_holo", "holo_foil"]:
+	for preferred: String in ["gold_etched", "cosmos_holo", "full_art_holo", "holo_foil"]:
 		if card_def.supports_finish(preferred):
 			return preferred
 	return _default_finish(card_def)

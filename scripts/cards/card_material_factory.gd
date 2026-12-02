@@ -21,6 +21,17 @@ static func finish_to_mode(finish: String) -> int:
 			return 3
 		"gold_etched":
 			return 4
+		"cosmos_holo":
+			return 5
+	return 0
+
+
+static func authenticity_to_mode(authenticity_flag: String) -> int:
+	match authenticity_flag:
+		"counterfeit":
+			return 1
+		"altered_ink":
+			return 2
 	return 0
 
 
@@ -34,6 +45,7 @@ static func create_front_material(card_inst: CardInstance, mask_tex: Texture2D) 
 
 	var finish_name: String = card_inst.finish if card_inst != null else "standard"
 	mat.set_shader_parameter("finish_mode", finish_to_mode(finish_name))
+	mat.set_shader_parameter("uv_blacklight", 0.0)
 
 	var cond: CardCondition = card_inst.condition if card_inst != null and card_inst.condition != null else CardCondition.new()
 	_apply_condition_uniforms(mat, cond)
@@ -46,10 +58,17 @@ static func create_back_material(card_inst: CardInstance) -> ShaderMaterial:
 
 	var mat: ShaderMaterial = ShaderMaterial.new()
 	mat.shader = _back_shader
+	mat.set_shader_parameter("uv_blacklight", 0.0)
 
 	var cond: CardCondition = card_inst.condition if card_inst != null and card_inst.condition != null else CardCondition.new()
 	_apply_condition_uniforms(mat, cond)
 	return mat
+
+
+static func apply_condition_to_material(mat: Material, cond: CardCondition) -> void:
+	if mat is ShaderMaterial and cond != null:
+		var smat: ShaderMaterial = mat
+		_apply_condition_uniforms(smat, cond)
 
 
 static func clear_cached_shaders() -> void:
@@ -58,9 +77,10 @@ static func clear_cached_shaders() -> void:
 
 
 static func _apply_condition_uniforms(mat: ShaderMaterial, cond: CardCondition) -> void:
-	mat.set_shader_parameter("surface_wear", clampf(cond.surface_wear, 0.0, 1.0))
+	mat.set_shader_parameter("surface_wear", cond.get_effective_surface_wear())
 	mat.set_shader_parameter("edge_wear", clampf(cond.edge_wear, 0.0, 1.0))
 	mat.set_shader_parameter("defect_seed", cond.defect_seed)
+	mat.set_shader_parameter("authenticity_mode", authenticity_to_mode(cond.authenticity_flag))
 
 	var c_arr: PackedFloat32Array = cond.corner_wear_per_corner
 	var corner_vec: Vector4 = Vector4(cond.corner_wear, cond.corner_wear, cond.corner_wear, cond.corner_wear)

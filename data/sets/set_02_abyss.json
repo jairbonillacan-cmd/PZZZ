@@ -1,0 +1,268 @@
+{
+  "set_id": "set_02_abyss",
+  "name": "Eclipse Abisal",
+  "code": "EAB",
+  "release_year": 2026,
+  "release_order": 2,
+  "out_of_print": false,
+  "total_base_cards": 8,
+  "pack_config": {
+    "cards_per_pack": 5,
+    "pack_msrp_usd": 5.99,
+    "vintage_print": false,
+    "hit_slot_weights": {
+      "holo_rare": 46,
+      "double_rare_ex": 27,
+      "illustration_rare": 18,
+      "hyper_rare_gold": 9
+    }
+  },
+  "cards": [
+    {
+      "id": "eab_001",
+      "collector_number": "001/008",
+      "name": "Umbraclaw",
+      "title": "Acechador Nocturno",
+      "element": "psychic",
+      "stage": "Basic",
+      "hp": 70,
+      "rarity": "common",
+      "art_layout": "standard_frame",
+      "palette_primary": "#4C1D95",
+      "palette_secondary": "#C084FC",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Garra de Penumbra",
+          "energy_cost": ["psychic"],
+          "damage": 25,
+          "effect_tag": "none",
+          "description": "Corta la luz residual con uñas envueltas en sombra fría."
+        }
+      ],
+      "weakness": "electric",
+      "retreat_cost": 1,
+      "illustrator": "K. Morimoto",
+      "flavor_text": "Se esconde bajo el tapete negro cuando el estudio apaga su lámpara principal.",
+      "market_prices_usd": {
+        "standard": 0.45,
+        "reverse_holo": 1.65
+      }
+    },
+    {
+      "id": "eab_002",
+      "collector_number": "002/008",
+      "name": "Pelagix",
+      "title": "Faro de la Fosa",
+      "element": "water",
+      "stage": "Basic",
+      "hp": 70,
+      "rarity": "common",
+      "art_layout": "standard_frame",
+      "palette_primary": "#0E7490",
+      "palette_secondary": "#67E8F9",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Destello Abisal",
+          "energy_cost": ["water"],
+          "damage": 30,
+          "effect_tag": "none",
+          "description": "Emite un pulso bioluminiscente desde cuatro mil metros de profundidad."
+        }
+      ],
+      "weakness": "grass",
+      "retreat_cost": 1,
+      "illustrator": "S. Takahashi",
+      "flavor_text": "Sus escamas reaccionan a frecuencias ultravioleta invisibles a simple vista.",
+      "market_prices_usd": {
+        "standard": 0.40,
+        "reverse_holo": 1.50
+      }
+    },
+    {
+      "id": "eab_003",
+      "collector_number": "003/008",
+      "name": "Obsidryx",
+      "title": "Centinela Vítreo",
+      "element": "metal",
+      "stage": "Stage 1",
+      "hp": 110,
+      "rarity": "uncommon",
+      "art_layout": "standard_frame",
+      "palette_primary": "#334155",
+      "palette_secondary": "#38BDF8",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Filo Basalto",
+          "energy_cost": ["metal", "colorless"],
+          "damage": 60,
+          "effect_tag": "reduce_damage_10",
+          "description": "Refracta la presión oceánica en placas de obsidiana pulida."
+        }
+      ],
+      "weakness": "fire",
+      "retreat_cost": 2,
+      "illustrator": "T. Shibata",
+      "flavor_text": "Sus aristas son tan limpias que los tasadores las usan para calibrar las lupas.",
+      "market_prices_usd": {
+        "standard": 1.15,
+        "reverse_holo": 3.20
+      }
+    },
+    {
+      "id": "eab_004",
+      "collector_number": "004/008",
+      "name": "Noxmoth",
+      "title": "Polilla del Vacío",
+      "element": "grass",
+      "stage": "Stage 1",
+      "hp": 100,
+      "rarity": "uncommon",
+      "art_layout": "standard_frame",
+      "palette_primary": "#065F46",
+      "palette_secondary": "#34D399",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Espora Nebulosa",
+          "energy_cost": ["grass", "colorless"],
+          "damage": 55,
+          "effect_tag": "heal_10",
+          "description": "Dispersa polvo fosforescente que envuelve toda la mesa."
+        }
+      ],
+      "weakness": "fire",
+      "retreat_cost": 1,
+      "illustrator": "M. Aoki",
+      "flavor_text": "Si dejas polvo de sus alas sobre una carta, conviene limpiarlo antes de certificar.",
+      "market_prices_usd": {
+        "standard": 1.05,
+        "reverse_holo": 2.95
+      }
+    },
+    {
+      "id": "eab_005",
+      "collector_number": "005/008",
+      "name": "Astralisk",
+      "title": "Serpiente de Corona",
+      "element": "electric",
+      "stage": "Stage 2",
+      "hp": 170,
+      "rarity": "holo_rare",
+      "art_layout": "holo_frame",
+      "palette_primary": "#1D4ED8",
+      "palette_secondary": "#A78BFA",
+      "supported_finishes": ["cosmos_holo", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Órbita Estelar",
+          "energy_cost": ["electric", "psychic", "colorless"],
+          "damage": 140,
+          "effect_tag": "cosmos_surge",
+          "description": "Despliega anillos galácticos que destellan al cambiar de ángulo."
+        }
+      ],
+      "weakness": "fighting",
+      "retreat_cost": 2,
+      "illustrator": "N. Saitou",
+      "flavor_text": "La primera criatura impresa con película Cosmos Holo de doble capa.",
+      "market_prices_usd": {
+        "cosmos_holo": 14.50,
+        "reverse_holo": 6.40
+      }
+    },
+    {
+      "id": "eab_006",
+      "collector_number": "006/008",
+      "name": "Vesperion EX",
+      "title": "Soberano del Eclipse",
+      "element": "psychic",
+      "stage": "Basic EX",
+      "hp": 230,
+      "rarity": "double_rare_ex",
+      "art_layout": "ex_dynamic_frame",
+      "palette_primary": "#581C87",
+      "palette_secondary": "#22D3EE",
+      "supported_finishes": ["cosmos_holo"],
+      "attacks": [
+        {
+          "name": "Horizonte de Sucesos",
+          "energy_cost": ["psychic", "psychic", "colorless"],
+          "damage": 200,
+          "effect_tag": "ex_burst",
+          "description": "Curva la luz del tablero formando un eclipse holográfico perfecto."
+        }
+      ],
+      "weakness": "metal",
+      "retreat_cost": 2,
+      "illustrator": "5ban Dekimon",
+      "flavor_text": "Su foil espacial en espiral convierte cada tirada en objetivo de subastas nocturnas.",
+      "market_prices_usd": {
+        "cosmos_holo": 28.00
+      }
+    },
+    {
+      "id": "eab_007",
+      "collector_number": "007/008",
+      "name": "Thalassor",
+      "title": "Leviatán del Abismo",
+      "element": "water",
+      "stage": "Stage 2",
+      "hp": 210,
+      "rarity": "illustration_rare",
+      "art_layout": "full_art",
+      "palette_primary": "#0F172A",
+      "palette_secondary": "#38BDF8",
+      "supported_finishes": ["cosmos_holo"],
+      "attacks": [
+        {
+          "name": "Marea Galáctica",
+          "energy_cost": ["water", "water", "colorless"],
+          "damage": 180,
+          "effect_tag": "draw_1",
+          "description": "Atraviesa corrientes submarinas cubiertas de constelaciones vivas."
+        }
+      ],
+      "weakness": "electric",
+      "retreat_cost": 3,
+      "illustrator": "A. Komiyama",
+      "flavor_text": "Arte completo con acabado Cosmos Holo; un 10 de VGS o LGA desata guerras de pujas.",
+      "market_prices_usd": {
+        "cosmos_holo": 72.00
+      }
+    },
+    {
+      "id": "eab_008",
+      "collector_number": "008/008",
+      "name": "Eclipsarion Prime",
+      "title": "Corona del Vacío",
+      "element": "dragon",
+      "stage": "Apex",
+      "hp": 290,
+      "rarity": "hyper_rare_gold",
+      "art_layout": "full_art_gold",
+      "palette_primary": "#6D28D9",
+      "palette_secondary": "#FDE047",
+      "supported_finishes": ["cosmos_holo", "gold_etched"],
+      "attacks": [
+        {
+          "name": "Singularidad Dorada",
+          "energy_cost": ["psychic", "water", "metal", "colorless"],
+          "damage": 280,
+          "effect_tag": "apex_finisher",
+          "description": "Colapsa la luz estelar en un destello dorado de grado museo."
+        }
+      ],
+      "weakness": "none",
+      "retreat_cost": 0,
+      "illustrator": "H. Egawa",
+      "flavor_text": "El gran chase de Eclipse Abisal; codiciado por VIPs y vitrinas de alto calibre.",
+      "market_prices_usd": {
+        "cosmos_holo": 265.00,
+        "gold_etched": 295.00
+      }
+    }
+  ]
+}

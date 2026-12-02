@@ -1,0 +1,44 @@
+{
+  "weekday_pass_surcharge_usd": 20.0,
+  "max_showcase_cards": 8,
+  "encounter_weights": {
+    "buy_haggle": 0.50,
+    "walkup_sell": 0.28,
+    "live_trade": 0.22
+  },
+  "tiers": {
+    "local_meetup": {
+      "id": "local_meetup",
+      "name": "Bazar Local de Cartas",
+      "subtitle": "Público casual y cazadores de gangas • Ideal para rotar PCA y CGA",
+      "table_fee_usd": 25.0,
+      "encounters": 6,
+      "min_reputation": 0,
+      "budget_mult": 1.00,
+      "vip_weight_mult": 0.70,
+      "rep_reward_base": 4
+    },
+    "regional_expo": {
+      "id": "regional_expo",
+      "name": "Expo Regional Dekimon",
+      "subtitle": "Coleccionistas serios, perfeccionistas LGA y trueques de alto nivel",
+      "table_fee_usd": 65.0,
+      "encounters": 8,
+      "min_reputation": 5,
+      "budget_mult": 1.12,
+      "vip_weight_mult": 1.25,
+      "rep_reward_base": 8
+    },
+    "national_championship": {
+      "id": "national_championship",
+      "name": "Gran Convención Nacional",
+      "subtitle": "Ballenas VIP buscando VGS Black Label 10, Pristine 10 y LGA 990+",
+      "table_fee_usd": 140.0,
+      "encounters": 10,
+      "min_reputation": 15,
+      "budget_mult": 1.24,
+      "vip_weight_mult": 2.10,
+      "rep_reward_base": 15
+    }
+  }
+}

@@ -1,0 +1,261 @@
+class_name MainMenuOverlay
+extends Control
+## Menú principal nocturno sobre el estudio 3D en vivo con gestión de 3 ranuras de guardado.
+
+signal slot_selected(slot_index: int, start_fresh: bool, sandbox_mode: bool)
+signal settings_requested()
+signal menu_closed()
+
+var _slots_hbox: HBoxContainer = null
+var _status_label: Label = null
+var _delete_armed_slot: int = -1
+
+
+func _ready() -> void:
+	name = "MainMenuOverlay"
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visible = false
+	_build_ui()
+
+
+func open_menu() -> void:
+	_delete_armed_slot = -1
+	visible = true
+	refresh_slots()
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and events.has_signal("main_menu_toggled"):
+		events.emit_signal("main_menu_toggled", true)
+
+
+func close_menu() -> void:
+	if not visible:
+		return
+	visible = false
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and events.has_signal("main_menu_toggled"):
+		events.emit_signal("main_menu_toggled", false)
+	menu_closed.emit()
+
+
+func refresh_slots() -> void:
+	if _slots_hbox == null:
+		return
+	_clear_children(_slots_hbox)
+
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	var summaries: Array[Dictionary] = career.get_slot_summaries() if career != null else SaveService.list_slot_summaries()
+	var cur_active: int = career.active_slot if career != null else 1
+
+	for sum: Dictionary in summaries:
+		var slot_idx: int = int(sum.get("slot", 1))
+		var exists: bool = bool(sum.get("exists", false))
+		var is_active: bool = (slot_idx == cur_active)
+
+		var card: PanelContainer = PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.custom_minimum_size = Vector2(290.0, 265.0)
+		var st: StyleBoxFlat = StyleBoxFlat.new()
+		st.bg_color = Color(0.08, 0.12, 0.21, 0.94) if exists else Color(0.06, 0.09, 0.16, 0.88)
+		st.border_color = Color("#E5B84B") if is_active else (Color("#38BDF8") if exists else Color("#334155"))
+		st.set_border_width_all(2 if is_active else 1)
+		st.set_corner_radius_all(10)
+		st.set_content_margin_all(16)
+		card.add_theme_stylebox_override("panel", st)
+		_slots_hbox.add_child(card)
+
+		var vb: VBoxContainer = VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 8)
+		card.add_child(vb)
+
+		var head: HBoxContainer = HBoxContainer.new()
+		vb.add_child(head)
+
+		var lbl_slot: Label = Label.new()
+		lbl_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl_slot.text = "RANURA %d%s" % [slot_idx, "  ★ ACTIVA" if is_active else ""]
+		lbl_slot.add_theme_font_size_override("font_size", 16)
+		lbl_slot.add_theme_color_override("font_color", Color("#FDE047") if is_active else Color("#F8FAFC"))
+		head.add_child(lbl_slot)
+
+		var tag_lbl: Label = Label.new()
+		tag_lbl.text = "SANDBOX" if bool(sum.get("sandbox", false)) else ("CARRERA" if exists else "VACÍA")
+		tag_lbl.add_theme_font_size_override("font_size", 12)
+		tag_lbl.add_theme_color_override("font_color", Color("#A855F7") if bool(sum.get("sandbox", false)) else (Color("#4ADE80") if exists else Color("#64748B")))
+		head.add_child(tag_lbl)
+
+		vb.add_child(HSeparator.new())
+
+		var body: Label = Label.new()
+		body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_theme_font_size_override("font_size", 13)
+		if exists:
+			body.text = "Día %d (%s)\nEfectivo: $%.2f\nColección: %d cartas (%d Slabs)\nReputación: %d pts  •  Mejoras: %d/4" % [
+				int(sum.get("day", 1)),
+				str(sum.get("weekday", "Lunes")),
+				float(sum.get("cash_usd", 0.0)),
+				int(sum.get("card_count", 0)),
+				int(sum.get("slab_count", 0)),
+				int(sum.get("reputation", 0)),
+				int(sum.get("upgrades_count", 0)),
+			]
+			body.add_theme_color_override("font_color", Color("#E2E8F0"))
+		else:
+			body.text = "Ranura disponible.\n\nEmpieza una Carrera desde el Día 1 ($180, 5 sobres Génesis Prismática) o prueba el Estudio en Modo Sandbox libre."
+			body.add_theme_color_override("font_color", Color("#94A3B8"))
+		vb.add_child(body)
+
+		if exists:
+			var btn_cont: Button = Button.new()
+			btn_cont.name = "BtnContinueSlot_%d" % slot_idx
+			btn_cont.text = "Continuar Estudio"
+			btn_cont.custom_minimum_size = Vector2(0.0, 36.0)
+			btn_cont.pressed.connect(func() -> void:
+				slot_selected.emit(slot_idx, false, false)
+			)
+			vb.add_child(btn_cont)
+
+			var sub_row: HBoxContainer = HBoxContainer.new()
+			sub_row.add_theme_constant_override("separation", 6)
+			vb.add_child(sub_row)
+
+			var btn_new: Button = Button.new()
+			btn_new.text = "Nueva Carrera"
+			btn_new.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			btn_new.pressed.connect(func() -> void:
+				slot_selected.emit(slot_idx, true, false)
+			)
+			sub_row.add_child(btn_new)
+
+			var btn_del: Button = Button.new()
+			btn_del.text = "¿Confirmar?" if _delete_armed_slot == slot_idx else "Borrar"
+			btn_del.pressed.connect(_on_delete_slot_pressed.bind(slot_idx))
+			sub_row.add_child(btn_del)
+		else:
+			var btn_start: Button = Button.new()
+			btn_start.name = "BtnNewCareerSlot_%d" % slot_idx
+			btn_start.text = "Iniciar Nueva Carrera"
+			btn_start.custom_minimum_size = Vector2(0.0, 36.0)
+			btn_start.pressed.connect(func() -> void:
+				slot_selected.emit(slot_idx, true, false)
+			)
+			vb.add_child(btn_start)
+
+			var btn_sb: Button = Button.new()
+			btn_sb.text = "Entrar en Modo Sandbox"
+			btn_sb.pressed.connect(func() -> void:
+				slot_selected.emit(slot_idx, true, true)
+			)
+			vb.add_child(btn_sb)
+
+
+func _build_ui() -> void:
+	# Fondo translúcido nocturno que deja ver el estudio 3D iluminado detrás
+	var backdrop: ColorRect = ColorRect.new()
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.color = Color(0.03, 0.04, 0.08, 0.68)
+	add_child(backdrop)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(1020.0, 0.0)
+	var st: StyleBoxFlat = StyleBoxFlat.new()
+	st.bg_color = Color(0.06, 0.09, 0.16, 0.94)
+	st.border_color = Color("#E5B84B")
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(14)
+	st.set_content_margin_all(26)
+	panel.add_theme_stylebox_override("panel", st)
+	center.add_child(panel)
+
+	var root_vb: VBoxContainer = VBoxContainer.new()
+	root_vb.add_theme_constant_override("separation", 14)
+	panel.add_child(root_vb)
+
+	var title: Label = Label.new()
+	title.text = "DEKIMON TCG — ESTUDIO DE TASACIÓN"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 30)
+	title.add_theme_color_override("font_color", Color("#FDE047"))
+	root_vb.add_child(title)
+
+	var subtitle: Label = Label.new()
+	subtitle.text = "3 Expansiones (GPR • Eclipse Abisal • Orígenes 1999)  •  4 Certificadoras (PCA / VGS / CGA / LGA)  •  Inspección UV y Convenciones"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size", 13)
+	subtitle.add_theme_color_override("font_color", Color("#93C5FD"))
+	root_vb.add_child(subtitle)
+
+	root_vb.add_child(HSeparator.new())
+
+	_slots_hbox = HBoxContainer.new()
+	_slots_hbox.add_theme_constant_override("separation", 14)
+	root_vb.add_child(_slots_hbox)
+
+	_status_label = Label.new()
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status_label.add_theme_font_size_override("font_size", 12)
+	_status_label.add_theme_color_override("font_color", Color("#CBD5E1"))
+	_status_label.text = "Selecciona una ranura de guardado para entrar al estudio nocturno."
+	root_vb.add_child(_status_label)
+
+	var foot: HBoxContainer = HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.add_theme_constant_override("separation", 12)
+	root_vb.add_child(foot)
+
+	var btn_resume: Button = Button.new()
+	btn_resume.text = "Volver a la Sesión Actual"
+	btn_resume.custom_minimum_size = Vector2(210.0, 36.0)
+	btn_resume.pressed.connect(func() -> void: close_menu())
+	foot.add_child(btn_resume)
+
+	var btn_settings: Button = Button.new()
+	btn_settings.text = "Ajustes Gráficos y Audio"
+	btn_settings.custom_minimum_size = Vector2(210.0, 36.0)
+	btn_settings.pressed.connect(func() -> void: settings_requested.emit())
+	foot.add_child(btn_settings)
+
+	var btn_quit: Button = Button.new()
+	btn_quit.text = "Salir al Escritorio"
+	btn_quit.custom_minimum_size = Vector2(180.0, 36.0)
+	btn_quit.pressed.connect(func() -> void:
+		if DisplayServer.get_name() != "headless" and get_tree() != null:
+			get_tree().quit(0)
+	)
+	foot.add_child(btn_quit)
+
+
+func _on_delete_slot_pressed(slot_idx: int) -> void:
+	if _delete_armed_slot != slot_idx:
+		_delete_armed_slot = slot_idx
+		if _status_label != null:
+			_status_label.text = "Haz clic de nuevo en «¿Confirmar?» para borrar permanentemente la Ranura %d." % slot_idx
+		refresh_slots()
+		return
+	_delete_armed_slot = -1
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career != null:
+		career.delete_save_slot(slot_idx)
+	else:
+		SaveService.delete_save(SaveService.get_slot_path(slot_idx))
+	if _status_label != null:
+		_status_label.text = "Ranura %d borrada correctamente." % slot_idx
+	refresh_slots()
+
+
+func _clear_children(container: Node) -> void:
+	if container == null:
+		return
+	var is_hl: bool = DisplayServer.get_name() == "headless"
+	for i: int in range(container.get_child_count() - 1, -1, -1):
+		var ch: Node = container.get_child(i)
+		container.remove_child(ch)
+		if is_hl:
+			ch.free()
+		else:
+			ch.queue_free()

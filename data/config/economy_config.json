@@ -1,0 +1,93 @@
+{
+  "express_grading_fee_mult": 2.0,
+  "bulk_5_discount": 0.15,
+  "raw_unprotected_sale_penalty": 0.15,
+  "shop_items": [
+    {
+      "id": "single_pack",
+      "name": "Sobre Génesis Prismática (GPR)",
+      "description": "1 sobre sellado de 5 cartas (1 Reverse Holo + 1 Hit garantizado).",
+      "price_usd": 4.99,
+      "kind": "packs",
+      "set_id": "set_01_origins",
+      "amount": 1
+    },
+    {
+      "id": "bundle_6_packs",
+      "name": "Bundle 6 Sobres GPR (-10%)",
+      "description": "Paquete ahorrador con 6 sobres sellados de Génesis Prismática.",
+      "price_usd": 26.95,
+      "kind": "packs",
+      "set_id": "set_01_origins",
+      "amount": 6
+    },
+    {
+      "id": "box_20_packs",
+      "name": "Booster Box 20 Sobres GPR (-18%)",
+      "description": "Caja mayorista sellada de 20 sobres para maximizar búsqueda de Hits.",
+      "price_usd": 81.80,
+      "kind": "packs",
+      "set_id": "set_01_origins",
+      "amount": 20
+    },
+    {
+      "id": "eab_single_pack",
+      "name": "Sobre Eclipse Abisal (EAB)",
+      "description": "Expansión Set 02 con exclusivo acabado Cosmos Holo (5 cartas, 1 Hit).",
+      "price_usd": 5.99,
+      "kind": "packs",
+      "set_id": "set_02_abyss",
+      "amount": 1
+    },
+    {
+      "id": "eab_bundle_6",
+      "name": "Bundle 6 Sobres Eclipse Abisal (-10%)",
+      "description": "6 sobres sellados de Eclipse Abisal para cazar Cosmos Holo y Eclipsarion Prime.",
+      "price_usd": 32.50,
+      "kind": "packs",
+      "set_id": "set_02_abyss",
+      "amount": 6
+    },
+    {
+      "id": "sleeves_25",
+      "name": "Paquete 25 Penny Sleeves",
+      "description": "Fundas suaves transparentes que reducen el desgaste en manejo y correo.",
+      "price_usd": 2.50,
+      "kind": "sleeves",
+      "amount": 25
+    },
+    {
+      "id": "toploaders_10",
+      "name": "Paquete 10 Toploaders Rígidos",
+      "description": "Estuches rígidos PVC: protección 100% garantizada en envíos de gradeo y ventas.",
+      "price_usd": 4.50,
+      "kind": "toploaders",
+      "amount": 10
+    }
+  ],
+  "transit_wear": {
+    "raw": {
+      "risk_chance": 0.65,
+      "corner_add_min": 0.020,
+      "corner_add_max": 0.055,
+      "edge_add_min": 0.025,
+      "edge_add_max": 0.065,
+      "surface_add_min": 0.018,
+      "surface_add_max": 0.045,
+      "scratch_chance": 0.30
+    },
+    "sleeved": {
+      "risk_chance": 0.20,
+      "corner_add_min": 0.006,
+      "corner_add_max": 0.018,
+      "edge_add_min": 0.008,
+      "edge_add_max": 0.022,
+      "surface_add_min": 0.0,
+      "surface_add_max": 0.006,
+      "scratch_chance": 0.0
+    },
+    "toploader": {
+      "risk_chance": 0.0
+    }
+  }
+}

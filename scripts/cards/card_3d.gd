@@ -50,6 +50,40 @@ static func clear_caches() -> void:
 
 func _ready() -> void:
 	set_process(false)
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and events.has_signal("uv_mode_changed") and not events.is_connected("uv_mode_changed", _on_uv_mode_changed):
+		events.connect("uv_mode_changed", _on_uv_mode_changed)
+
+
+func _exit_tree() -> void:
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and events.has_signal("uv_mode_changed") and events.is_connected("uv_mode_changed", _on_uv_mode_changed):
+		events.disconnect("uv_mode_changed", _on_uv_mode_changed)
+
+
+func _on_uv_mode_changed(is_active: bool) -> void:
+	set_uv_blacklight(1.0 if is_active else 0.0)
+
+
+func set_uv_blacklight(weight: float) -> void:
+	var clamped: float = clampf(weight, 0.0, 1.0)
+	if _front_mat != null:
+		_front_mat.set_shader_parameter("uv_blacklight", clamped)
+	if _back_mat != null:
+		_back_mat.set_shader_parameter("uv_blacklight", clamped)
+
+
+func refresh_condition_uniforms() -> void:
+	if card_inst == null or card_inst.condition == null:
+		return
+	CardMaterialFactory.apply_condition_to_material(_front_mat, card_inst.condition)
+	CardMaterialFactory.apply_condition_to_material(_back_mat, card_inst.condition)
+
+
+func unencapsulate_slab() -> void:
+	_sync_protection_visibility()
+	refresh_condition_uniforms()
+	_emit_summary()
 
 
 func setup(p_def: CardDefinition, p_inst: CardInstance) -> void:
@@ -253,7 +287,19 @@ func set_protection_state(new_state: String, instant: bool = false) -> void:
 		normalized = "raw"
 
 	var prev_state: String = card_inst.protection
-	card_inst.protection = normalized
+	if normalized != prev_state:
+		var career: Node = get_node_or_null("/root/CareerData")
+		if career != null and career.has_method("try_change_card_protection"):
+			var prot_res: Dictionary = career.call("try_change_card_protection", card_inst, normalized)
+			if not bool(prot_res.get("ok", true)):
+				var ev: Node = get_node_or_null("/root/GameEvents")
+				if ev != null:
+					ev.emit_signal("card_summary_changed", str(prot_res.get("reason", "Sin fundas disponibles.")))
+				return
+		else:
+			card_inst.protection = normalized
+	else:
+		card_inst.protection = normalized
 	_sync_protection_visibility()
 
 	if not instant and DisplayServer.get_name() != "headless" and is_inside_tree():
@@ -307,6 +353,7 @@ func encapsulate_in_slab(grading_cfg: Dictionary, instant: bool = false) -> Dict
 
 	var raw_val: float = card_def.get_base_price(card_inst.finish)
 	var report: Dictionary = {}
+	var was_ungraded: bool = not card_inst.is_graded
 
 	if card_inst.is_graded:
 		var est_existing: float = GradingService.estimate_value_usd(card_inst, card_def, grading_cfg)
@@ -336,6 +383,10 @@ func encapsulate_in_slab(grading_cfg: Dictionary, instant: bool = false) -> Dict
 		var est_new: float = GradingService.estimate_value_usd(card_inst, card_def, grading_cfg)
 		report["estimated_value_usd"] = est_new
 		report["raw_value_usd"] = raw_val
+		if bool(report.get("rejected_authenticity", false)):
+			_sync_protection_visibility()
+			_emit_summary()
+			return report
 
 	_ensure_slab_node()
 	_sync_protection_visibility()
@@ -358,8 +409,34 @@ func encapsulate_in_slab(grading_cfg: Dictionary, instant: bool = false) -> Dict
 		_protection_tween.set_ease(Tween.EASE_OUT)
 		_protection_tween.tween_property(_slab_node, "scale", Vector3.ONE, 0.28)
 
+	if was_ungraded:
+		var career_g: Node = get_node_or_null("/root/CareerData")
+		if career_g != null and career_g.has_method("notify_card_mutated"):
+			career_g.call("notify_card_mutated", card_inst, true)
+
 	_emit_summary()
 	return report
+
+
+func refresh_graded_slab_visuals() -> void:
+	if card_def == null or card_inst == null or not card_inst.is_graded:
+		return
+	_ensure_slab_node()
+	_sync_protection_visibility()
+	CardProtectionBuilder.apply_slab_company_style(_slab_node, card_inst)
+
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var co_code: String = card_inst.grading_company if not card_inst.grading_company.is_empty() else "PCA"
+	var cfg: Dictionary = card_db.call("get_grading_config", co_code) if card_db != null else {}
+	var est_val: float = GradingService.estimate_value_usd(card_inst, card_def, cfg)
+	SlabLabelRenderer.build_and_apply_labels(
+		self,
+		card_def,
+		card_inst,
+		est_val,
+		_slab_front_label_mat,
+		_slab_back_label_mat
+	)
 
 
 func stand_on_shelf(stand_global_tf: Transform3D, instant: bool = false) -> void:
@@ -494,6 +571,8 @@ func _apply_card_textures() -> void:
 		return
 	_textures_baked = true
 	CardFaceRenderer.build_and_apply_textures(self, card_def, card_inst, _front_mat, _back_mat)
+	if card_inst.is_graded:
+		refresh_graded_slab_visuals()
 
 
 func _play_slide_sound() -> void:

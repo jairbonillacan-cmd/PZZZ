@@ -1,0 +1,66 @@
+{
+  "hot_elements": ["fire", "water", "grass", "electric", "psychic", "metal", "dragon"],
+  "hot_bonus_mult": 1.12,
+  "daily_prospect_count": 4,
+  "prospect_profile_weights": {
+    "hidden_gem": 0.24,
+    "hidden_misprint": 0.16,
+    "hidden_trap": 0.32,
+    "standard_clean": 0.28
+  },
+  "buyer_archetypes": {
+    "casual_collector": {
+      "id": "casual_collector",
+      "display_name": "Coleccionista Casual",
+      "badge": "CASUAL",
+      "preferred_companies": ["PCA"],
+      "weight": 42,
+      "offer_mult_min": 0.96,
+      "offer_mult_max": 1.06,
+      "vgs_95_discount": 0.88,
+      "max_budget_usd": 850.0,
+      "liquidity_chance": 0.92,
+      "names": ["Mateo R.", "Sofía M.", "Diego L.", "Valeria C.", "Lucas T."]
+    },
+    "vip_whale": {
+      "id": "vip_whale",
+      "display_name": "Inversionista VIP",
+      "badge": "VIP",
+      "preferred_companies": ["VGS", "CGA"],
+      "weight": 14,
+      "offer_mult_min": 1.02,
+      "offer_mult_max": 1.18,
+      "min_target_value_usd": 140.0,
+      "max_budget_usd": 6500.0,
+      "liquidity_chance": 0.68,
+      "names": ["Sr. Takahashi", "Elena V. (Vault)", "Marcus Sterling", "Aurelio K."]
+    },
+    "error_hunter": {
+      "id": "error_hunter",
+      "display_name": "Cazador de Errores",
+      "badge": "ERROR/VOL",
+      "preferred_companies": ["CGA"],
+      "weight": 24,
+      "offer_mult_min": 0.95,
+      "offer_mult_max": 1.04,
+      "error_premium_min": 1.08,
+      "error_premium_max": 1.25,
+      "max_budget_usd": 2200.0,
+      "liquidity_chance": 0.88,
+      "names": ["Ramiro Miscut", "Nadia Print", "Koji Collector", "Beto Errors"]
+    },
+    "forensic_purist": {
+      "id": "forensic_purist",
+      "display_name": "Perfeccionista Forense",
+      "badge": "DIG 1000",
+      "preferred_companies": ["LGA"],
+      "weight": 20,
+      "offer_mult_min": 0.98,
+      "offer_mult_max": 1.06,
+      "score_950_per_pt_bonus": 0.0035,
+      "max_budget_usd": 3500.0,
+      "liquidity_chance": 0.80,
+      "names": ["Dra. Lin (DIG)", "Tomás Laser", "Hana Precision", "Kenji 990+"]
+    }
+  }
+}

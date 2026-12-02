@@ -89,14 +89,25 @@ func start_pack_opening(custom_seed: int = -1, instant: bool = false) -> void:
 	if is_active():
 		finish_remaining_to_mat_instant()
 
+	var active_set_id: String = "set_01_origins"
+	var career_chk: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career_chk != null:
+		var pack_res: Dictionary = career_chk.try_consume_pack_for_opening()
+		if not bool(pack_res.get("ok", true)):
+			_emit_summary(str(pack_res.get("reason", "Sin sobres sellados en stock.")))
+			return
+		var res_set: String = str(pack_res.get("set_id", "set_01_origins"))
+		if not res_set.is_empty():
+			active_set_id = res_set
+
 	if _card_showcase != null:
-		_card_showcase.clear_cards()
+		_card_showcase.stow_all_to_collection()
 
 	var card_db: Node = get_node_or_null("/root/CardDatabase")
 	if card_db == null:
 		return
 
-	var raw_cards: Variant = card_db.call("get_all_set_cards", "set_01_origins")
+	var raw_cards: Variant = card_db.call("get_all_set_cards", active_set_id)
 	var set_cards: Array[CardDefinition] = []
 	if raw_cards is Array:
 		var arr: Array = raw_cards
@@ -104,13 +115,16 @@ func start_pack_opening(custom_seed: int = -1, instant: bool = false) -> void:
 			if item is CardDefinition:
 				set_cards.append(item)
 
-	var pack_cfg: Dictionary = card_db.call("get_set_pack_config", "set_01_origins")
+	var pack_cfg: Dictionary = card_db.call("get_set_pack_config", active_set_id)
 	var used_seed: int = custom_seed
 	if used_seed < 0:
 		_pack_counter += 1
 		used_seed = int(Time.get_ticks_usec() & 0x7FFFFFFF) + _pack_counter * 131
 
 	var pack_instances: Array[CardInstance] = PackGenerator.open_pack(set_cards, used_seed, pack_cfg)
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career != null:
+		career.register_opened_pack(pack_instances)
 	_stack_root.position = INSPECT_POS
 	_stack_root.rotation = INSPECT_EULER
 

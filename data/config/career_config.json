@@ -1,0 +1,20 @@
+{
+  "save_schema_version": 1,
+  "starting_cash_usd": 180.0,
+  "starting_day": 1,
+  "starting_supplies": {
+    "penny_sleeves": 25,
+    "toploaders": 10,
+    "sealed_packs": 5
+  },
+  "storage_locations": [
+    "playmat",
+    "trophy_shelf",
+    "binder",
+    "slab_vault",
+    "in_grading",
+    "listed_for_sale"
+  ],
+  "max_playmat_slots": 5,
+  "max_trophy_shelf_slots": 3
+}

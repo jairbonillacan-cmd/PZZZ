@@ -1,0 +1,1321 @@
+class_name MerchantHubModal
+extends Control
+## Modal del Portátil / Hub Mercantil ([M] o clic en Laptop): Tienda Mayorista, Ventas Online y Caza de Cartas Raw.
+
+signal close_requested()
+signal inspect_prospect_requested(prospect_id: String)
+signal inspect_auction_card_requested(card_dict: Dictionary, label_text: String, bid_price: float)
+signal advance_day_requested()
+signal milestone_claimed_feedback(message: String)
+
+var _active_tab: String = "shop"
+
+var _header_stats_label: Label = null
+var _trend_label: Label = null
+var _feedback_label: Label = null
+var _btn_tab_shop: Button = null
+var _btn_tab_sell: Button = null
+var _btn_tab_hunt: Button = null
+var _btn_tab_career: Button = null
+var _btn_tab_vip: Button = null
+
+var _shop_pane: ScrollContainer = null
+var _shop_grid: GridContainer = null
+var _upgrades_grid: GridContainer = null
+
+var _sell_pane: HBoxContainer = null
+var _owned_sell_vbox: VBoxContainer = null
+var _offers_vbox: VBoxContainer = null
+var _btn_accept_all_offers: Button = null
+
+var _hunt_pane: ScrollContainer = null
+var _hunt_grid: GridContainer = null
+
+var _career_pane: HBoxContainer = null
+var _milestones_vbox: VBoxContainer = null
+var _net_worth_label: Label = null
+var _ledger_vbox: VBoxContainer = null
+
+var _vip_pane: HBoxContainer = null
+var _bounties_vbox: VBoxContainer = null
+var _auctions_vbox: VBoxContainer = null
+
+
+func _ready() -> void:
+	name = "MerchantHubModal"
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visible = false
+	_build_ui()
+
+
+func open_modal(preferred_tab: String = "") -> void:
+	if not preferred_tab.is_empty():
+		_active_tab = preferred_tab
+	visible = true
+	refresh_view()
+
+
+func close_modal() -> void:
+	visible = false
+
+
+func set_active_tab(tab_id: String) -> void:
+	_active_tab = tab_id
+	_play_ui_tick()
+	refresh_view()
+
+
+func refresh_view() -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null or career.profile == null:
+		return
+
+	var trend: Dictionary = career.get_daily_market_trend()
+	var hot_el: String = str(trend.get("hot_element", "fire")).to_upper()
+	var hot_pct: int = roundi((float(trend.get("hot_bonus_mult", 1.12)) - 1.0) * 100.0)
+	var claimable_cnt: int = career.get_claimable_milestones_count()
+
+	if _header_stats_label != null:
+		_header_stats_label.text = "Día %d (%s)  •  Efectivo: $%.2f  •  Sobres: %d  |  Sleeves: %d  |  Toploaders: %d  •  Rep: %d" % [
+			career.profile.current_day,
+			career.profile.get_weekday_name(),
+			career.profile.cash_usd,
+			career.profile.sealed_packs,
+			career.profile.penny_sleeves,
+			career.profile.toploaders,
+			career.profile.reputation_points,
+		]
+	if _trend_label != null:
+		_trend_label.text = "Tendencia de Hoy: Elemento %s (+%d%% valor de mercado)" % [hot_el, hot_pct]
+
+	if _btn_tab_shop != null:
+		_btn_tab_shop.set_pressed_no_signal(_active_tab == "shop")
+	if _btn_tab_sell != null:
+		_btn_tab_sell.set_pressed_no_signal(_active_tab == "sell")
+		_btn_tab_sell.text = "2. Vender y Ofertas (%d)" % career.buyer_offers.size()
+	if _btn_tab_hunt != null:
+		_btn_tab_hunt.set_pressed_no_signal(_active_tab == "hunt")
+	if _btn_tab_career != null:
+		_btn_tab_career.set_pressed_no_signal(_active_tab == "career")
+		_btn_tab_career.text = "4. Metas y Finanzas (%d ★)" % claimable_cnt if claimable_cnt > 0 else "4. Metas y Finanzas"
+	if _btn_tab_vip != null:
+		_btn_tab_vip.set_pressed_no_signal(_active_tab == "vip")
+
+	if _shop_pane != null:
+		_shop_pane.visible = (_active_tab == "shop")
+	if _sell_pane != null:
+		_sell_pane.visible = (_active_tab == "sell")
+	if _hunt_pane != null:
+		_hunt_pane.visible = (_active_tab == "hunt")
+	if _career_pane != null:
+		_career_pane.visible = (_active_tab == "career")
+	if _vip_pane != null:
+		_vip_pane.visible = (_active_tab == "vip")
+
+	if _active_tab == "shop":
+		_rebuild_shop(career)
+	elif _active_tab == "sell":
+		_rebuild_sell_and_offers(career)
+	elif _active_tab == "hunt":
+		_rebuild_raw_hunt(career)
+	elif _active_tab == "vip":
+		_rebuild_vip_and_auctions(career)
+	else:
+		_rebuild_career_and_ledger(career)
+
+
+func _build_ui() -> void:
+	var backdrop: ColorRect = ColorRect.new()
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.color = Color(0.02, 0.03, 0.06, 0.80)
+	add_child(backdrop)
+
+	var margin_outer: MarginContainer = MarginContainer.new()
+	margin_outer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin_outer.add_theme_constant_override("margin_left", 40)
+	margin_outer.add_theme_constant_override("margin_top", 28)
+	margin_outer.add_theme_constant_override("margin_right", 40)
+	margin_outer.add_theme_constant_override("margin_bottom", 28)
+	add_child(margin_outer)
+
+	var panel: PanelContainer = PanelContainer.new()
+	var st: StyleBoxFlat = StyleBoxFlat.new()
+	st.bg_color = Color("#0F172A")
+	st.border_color = Color("#38BDF8")
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(12)
+	st.set_content_margin_all(18)
+	panel.add_theme_stylebox_override("panel", st)
+	margin_outer.add_child(panel)
+
+	var root_vbox: VBoxContainer = VBoxContainer.new()
+	root_vbox.add_theme_constant_override("separation", 10)
+	panel.add_child(root_vbox)
+
+	# Header
+	var header_row: HBoxContainer = HBoxContainer.new()
+	header_row.add_theme_constant_override("separation", 10)
+	root_vbox.add_child(header_row)
+
+	var title_box: VBoxContainer = VBoxContainer.new()
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header_row.add_child(title_box)
+
+	var title: Label = Label.new()
+	title.text = "PORTÁTIL DE MERCADO — TIENDA, VENTAS Y CAZA RAW"
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", Color("#38BDF8"))
+	title_box.add_child(title)
+
+	_header_stats_label = Label.new()
+	_header_stats_label.add_theme_font_size_override("font_size", 13)
+	_header_stats_label.add_theme_color_override("font_color", Color("#CBD5E1"))
+	title_box.add_child(_header_stats_label)
+
+	var btn_day: Button = Button.new()
+	btn_day.text = "Avanzar Día →"
+	btn_day.custom_minimum_size = Vector2(138.0, 36.0)
+	btn_day.pressed.connect(func() -> void:
+		advance_day_requested.emit()
+		refresh_view()
+	)
+	header_row.add_child(btn_day)
+
+	var btn_close: Button = Button.new()
+	btn_close.text = "[Esc] Cerrar"
+	btn_close.custom_minimum_size = Vector2(110.0, 36.0)
+	btn_close.pressed.connect(func() -> void: close_requested.emit())
+	header_row.add_child(btn_close)
+
+	# Sub-header: tabs + trend
+	var tabs_row: HBoxContainer = HBoxContainer.new()
+	tabs_row.add_theme_constant_override("separation", 8)
+	root_vbox.add_child(tabs_row)
+
+	_btn_tab_shop = Button.new()
+	_btn_tab_shop.text = "1. Tienda y Taller"
+	_btn_tab_shop.toggle_mode = true
+	_btn_tab_shop.custom_minimum_size = Vector2(158.0, 34.0)
+	_btn_tab_shop.pressed.connect(func() -> void: set_active_tab("shop"))
+	tabs_row.add_child(_btn_tab_shop)
+
+	_btn_tab_sell = Button.new()
+	_btn_tab_sell.text = "2. Vender y Ofertas"
+	_btn_tab_sell.toggle_mode = true
+	_btn_tab_sell.custom_minimum_size = Vector2(175.0, 34.0)
+	_btn_tab_sell.pressed.connect(func() -> void: set_active_tab("sell"))
+	tabs_row.add_child(_btn_tab_sell)
+
+	_btn_tab_hunt = Button.new()
+	_btn_tab_hunt.text = "3. Caza Raw (360°)"
+	_btn_tab_hunt.toggle_mode = true
+	_btn_tab_hunt.custom_minimum_size = Vector2(160.0, 34.0)
+	_btn_tab_hunt.pressed.connect(func() -> void: set_active_tab("hunt"))
+	tabs_row.add_child(_btn_tab_hunt)
+
+	_btn_tab_career = Button.new()
+	_btn_tab_career.text = "4. Metas y Finanzas"
+	_btn_tab_career.toggle_mode = true
+	_btn_tab_career.custom_minimum_size = Vector2(172.0, 34.0)
+	_btn_tab_career.pressed.connect(func() -> void: set_active_tab("career"))
+	tabs_row.add_child(_btn_tab_career)
+
+	_btn_tab_vip = Button.new()
+	_btn_tab_vip.name = "BtnTabVipAuctions"
+	_btn_tab_vip.text = "5. Encargos VIP y Subastas"
+	_btn_tab_vip.toggle_mode = true
+	_btn_tab_vip.custom_minimum_size = Vector2(205.0, 34.0)
+	_btn_tab_vip.pressed.connect(func() -> void: set_active_tab("vip"))
+	tabs_row.add_child(_btn_tab_vip)
+
+	_trend_label = Label.new()
+	_trend_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_trend_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_trend_label.add_theme_font_size_override("font_size", 12)
+	_trend_label.add_theme_color_override("font_color", Color("#FDE047"))
+	tabs_row.add_child(_trend_label)
+
+	_feedback_label = Label.new()
+	_feedback_label.add_theme_font_size_override("font_size", 13)
+	_feedback_label.add_theme_color_override("font_color", Color("#4ADE80"))
+	_feedback_label.text = "Reabastece sobres y fundas, publica tus slabs según la demanda de cada certificadora o caza gemas Raw."
+	root_vbox.add_child(_feedback_label)
+
+	root_vbox.add_child(HSeparator.new())
+
+	# TAB 1: Wholesale Shop + Physical Studio Upgrades
+	_shop_pane = ScrollContainer.new()
+	_shop_pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_shop_pane.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root_vbox.add_child(_shop_pane)
+
+	var shop_vb: VBoxContainer = VBoxContainer.new()
+	shop_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shop_vb.add_theme_constant_override("separation", 12)
+	_shop_pane.add_child(shop_vb)
+
+	var sh_lbl: Label = Label.new()
+	sh_lbl.text = "Sobres Mayoristas (Génesis Prismática & Eclipse Abisal) e Insumos de Protección"
+	sh_lbl.add_theme_font_size_override("font_size", 15)
+	sh_lbl.add_theme_color_override("font_color", Color("#FDE047"))
+	shop_vb.add_child(sh_lbl)
+
+	_shop_grid = GridContainer.new()
+	_shop_grid.columns = 2
+	_shop_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_shop_grid.add_theme_constant_override("h_separation", 14)
+	_shop_grid.add_theme_constant_override("v_separation", 12)
+	shop_vb.add_child(_shop_grid)
+
+	shop_vb.add_child(HSeparator.new())
+
+	var upg_lbl: Label = Label.new()
+	upg_lbl.text = "Taller del Coleccionista — Mejoras Permanentes del Estudio (Visibles en 3D)"
+	upg_lbl.add_theme_font_size_override("font_size", 15)
+	upg_lbl.add_theme_color_override("font_color", Color("#A78BFA"))
+	shop_vb.add_child(upg_lbl)
+
+	_upgrades_grid = GridContainer.new()
+	_upgrades_grid.columns = 2
+	_upgrades_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_upgrades_grid.add_theme_constant_override("h_separation", 14)
+	_upgrades_grid.add_theme_constant_override("v_separation", 12)
+	shop_vb.add_child(_upgrades_grid)
+
+	# TAB 2: Sell & Buyer Offers
+	_sell_pane = HBoxContainer.new()
+	_sell_pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_sell_pane.add_theme_constant_override("separation", 14)
+	_sell_pane.visible = false
+	root_vbox.add_child(_sell_pane)
+
+	var left_sell: VBoxContainer = VBoxContainer.new()
+	left_sell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_sell.size_flags_stretch_ratio = 1.1
+	left_sell.add_theme_constant_override("separation", 6)
+	_sell_pane.add_child(left_sell)
+
+	var l_title: Label = Label.new()
+	l_title.text = "Tu Inventario para Publicar"
+	l_title.add_theme_font_size_override("font_size", 15)
+	l_title.add_theme_color_override("font_color", Color("#FDE047"))
+	left_sell.add_child(l_title)
+
+	var sc_own: ScrollContainer = ScrollContainer.new()
+	sc_own.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc_own.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left_sell.add_child(sc_own)
+
+	_owned_sell_vbox = VBoxContainer.new()
+	_owned_sell_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_owned_sell_vbox.add_theme_constant_override("separation", 6)
+	sc_own.add_child(_owned_sell_vbox)
+
+	var right_offers: VBoxContainer = VBoxContainer.new()
+	right_offers.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_offers.size_flags_stretch_ratio = 1.0
+	right_offers.add_theme_constant_override("separation", 6)
+	_sell_pane.add_child(right_offers)
+
+	var r_head_row: HBoxContainer = HBoxContainer.new()
+	right_offers.add_child(r_head_row)
+
+	var r_title: Label = Label.new()
+	r_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r_title.text = "Ofertas Activas de Compradores"
+	r_title.add_theme_font_size_override("font_size", 15)
+	r_title.add_theme_color_override("font_color", Color("#4ADE80"))
+	r_head_row.add_child(r_title)
+
+	_btn_accept_all_offers = Button.new()
+	_btn_accept_all_offers.text = "Aceptar Todas"
+	_btn_accept_all_offers.visible = false
+	_btn_accept_all_offers.pressed.connect(accept_all_offers)
+	r_head_row.add_child(_btn_accept_all_offers)
+
+	var sc_off: ScrollContainer = ScrollContainer.new()
+	sc_off.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc_off.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right_offers.add_child(sc_off)
+
+	_offers_vbox = VBoxContainer.new()
+	_offers_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_offers_vbox.add_theme_constant_override("separation", 8)
+	sc_off.add_child(_offers_vbox)
+
+	# TAB 3: Raw Card Hunting
+	_hunt_pane = ScrollContainer.new()
+	_hunt_pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_hunt_pane.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_hunt_pane.visible = false
+	root_vbox.add_child(_hunt_pane)
+
+	_hunt_grid = GridContainer.new()
+	_hunt_grid.columns = 2
+	_hunt_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hunt_grid.add_theme_constant_override("h_separation", 14)
+	_hunt_grid.add_theme_constant_override("v_separation", 14)
+	_hunt_pane.add_child(_hunt_grid)
+
+	# TAB 4: Career Milestones & Financial Ledger
+	_career_pane = HBoxContainer.new()
+	_career_pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_career_pane.add_theme_constant_override("separation", 14)
+	_career_pane.visible = false
+	root_vbox.add_child(_career_pane)
+
+	var left_miles: VBoxContainer = VBoxContainer.new()
+	left_miles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_miles.size_flags_stretch_ratio = 1.15
+	left_miles.add_theme_constant_override("separation", 6)
+	_career_pane.add_child(left_miles)
+
+	var m_title: Label = Label.new()
+	m_title.text = "Metas de Carrera y Recompensas"
+	m_title.add_theme_font_size_override("font_size", 15)
+	m_title.add_theme_color_override("font_color", Color("#FDE047"))
+	left_miles.add_child(m_title)
+
+	var sc_miles: ScrollContainer = ScrollContainer.new()
+	sc_miles.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc_miles.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left_miles.add_child(sc_miles)
+
+	_milestones_vbox = VBoxContainer.new()
+	_milestones_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_milestones_vbox.add_theme_constant_override("separation", 8)
+	sc_miles.add_child(_milestones_vbox)
+
+	var right_ledger: VBoxContainer = VBoxContainer.new()
+	right_ledger.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_ledger.size_flags_stretch_ratio = 1.0
+	right_ledger.add_theme_constant_override("separation", 8)
+	_career_pane.add_child(right_ledger)
+
+	var nw_panel: PanelContainer = PanelContainer.new()
+	var nwst: StyleBoxFlat = StyleBoxFlat.new()
+	nwst.bg_color = Color("#13233A")
+	nwst.border_color = Color("#38BDF8")
+	nwst.set_border_width_all(1)
+	nwst.set_corner_radius_all(8)
+	nwst.set_content_margin_all(12)
+	nw_panel.add_theme_stylebox_override("panel", nwst)
+	right_ledger.add_child(nw_panel)
+
+	_net_worth_label = Label.new()
+	_net_worth_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_net_worth_label.add_theme_font_size_override("font_size", 13)
+	_net_worth_label.add_theme_color_override("font_color", Color("#F8FAFC"))
+	nw_panel.add_child(_net_worth_label)
+
+	var l_head: Label = Label.new()
+	l_head.text = "Libro Mayor Financiero (Últimos Movimientos)"
+	l_head.add_theme_font_size_override("font_size", 14)
+	l_head.add_theme_color_override("font_color", Color("#93C5FD"))
+	right_ledger.add_child(l_head)
+
+	var sc_led: ScrollContainer = ScrollContainer.new()
+	sc_led.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc_led.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right_ledger.add_child(sc_led)
+
+	_ledger_vbox = VBoxContainer.new()
+	_ledger_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ledger_vbox.add_theme_constant_override("separation", 4)
+	sc_led.add_child(_ledger_vbox)
+
+	# TAB 5: VIP Bounties & Night Lightning Auctions
+	_vip_pane = HBoxContainer.new()
+	_vip_pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_vip_pane.add_theme_constant_override("separation", 14)
+	_vip_pane.visible = false
+	root_vbox.add_child(_vip_pane)
+
+	var left_bounties: VBoxContainer = VBoxContainer.new()
+	left_bounties.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_bounties.size_flags_stretch_ratio = 1.05
+	left_bounties.add_theme_constant_override("separation", 8)
+	_vip_pane.add_child(left_bounties)
+
+	var b_head: Label = Label.new()
+	b_head.text = "Encargos VIP Temporales (Pago 1.42× + Reputación + Bono 1999)"
+	b_head.add_theme_font_size_override("font_size", 15)
+	b_head.add_theme_color_override("font_color", Color("#FDE047"))
+	left_bounties.add_child(b_head)
+
+	var sc_b: ScrollContainer = ScrollContainer.new()
+	sc_b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc_b.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left_bounties.add_child(sc_b)
+
+	_bounties_vbox = VBoxContainer.new()
+	_bounties_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bounties_vbox.add_theme_constant_override("separation", 10)
+	sc_b.add_child(_bounties_vbox)
+
+	var right_auc: VBoxContainer = VBoxContainer.new()
+	right_auc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_auc.size_flags_stretch_ratio = 1.05
+	right_auc.add_theme_constant_override("separation", 8)
+	_vip_pane.add_child(right_auc)
+
+	var a_head: Label = Label.new()
+	a_head.text = "Subastas Nocturnas Relámpago (Sobres Vintage 1999 & Cross-Grade)"
+	a_head.add_theme_font_size_override("font_size", 15)
+	a_head.add_theme_color_override("font_color", Color("#A78BFA"))
+	right_auc.add_child(a_head)
+
+	var sc_a: ScrollContainer = ScrollContainer.new()
+	sc_a.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc_a.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right_auc.add_child(sc_a)
+
+	_auctions_vbox = VBoxContainer.new()
+	_auctions_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_auctions_vbox.add_theme_constant_override("separation", 10)
+	sc_a.add_child(_auctions_vbox)
+
+
+func _rebuild_shop(career: CareerManager) -> void:
+	_clear_children(_shop_grid)
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var econ_cfg: Dictionary = card_db.call("get_economy_config") if (card_db != null and card_db.has_method("get_economy_config")) else {}
+	var items: Array[Dictionary] = EconomyService.get_shop_catalog(econ_cfg)
+
+	for item: Dictionary in items:
+		var item_id: String = str(item.get("id", ""))
+		var price: float = float(item.get("price_usd", 0.0))
+		var p: PanelContainer = PanelContainer.new()
+		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var pst: StyleBoxFlat = StyleBoxFlat.new()
+		pst.bg_color = Color("#1E293B")
+		pst.border_color = Color("#334155")
+		pst.set_border_width_all(1)
+		pst.set_corner_radius_all(8)
+		pst.set_content_margin_all(14)
+		p.add_theme_stylebox_override("panel", pst)
+		_shop_grid.add_child(p)
+
+		var vb: VBoxContainer = VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 6)
+		p.add_child(vb)
+
+		var top_r: HBoxContainer = HBoxContainer.new()
+		vb.add_child(top_r)
+
+		var n_lbl: Label = Label.new()
+		n_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		n_lbl.text = str(item.get("name", item_id))
+		n_lbl.add_theme_font_size_override("font_size", 16)
+		n_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
+		top_r.add_child(n_lbl)
+
+		var pr_lbl: Label = Label.new()
+		pr_lbl.text = "$%.2f" % price
+		pr_lbl.add_theme_font_size_override("font_size", 17)
+		pr_lbl.add_theme_color_override("font_color", Color("#4ADE80"))
+		top_r.add_child(pr_lbl)
+
+		var desc_lbl: Label = Label.new()
+		desc_lbl.text = str(item.get("description", ""))
+		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_lbl.add_theme_font_size_override("font_size", 12)
+		desc_lbl.add_theme_color_override("font_color", Color("#94A3B8"))
+		vb.add_child(desc_lbl)
+
+		var btn_buy: Button = Button.new()
+		btn_buy.text = "Comprar (+%d)" % int(item.get("amount", 1))
+		btn_buy.custom_minimum_size = Vector2(0.0, 34.0)
+		var can_afford: bool = career.profile.sandbox_free_mode or (career.profile.cash_usd + 0.0001 >= price)
+		btn_buy.disabled = not can_afford
+		btn_buy.pressed.connect(_on_shop_buy_pressed.bind(item_id))
+		vb.add_child(btn_buy)
+
+	_clear_children(_upgrades_grid)
+	var upg_items: Array[Dictionary] = career.get_upgrades_catalog()
+	for upg: Dictionary in upg_items:
+		var uid_s: String = str(upg.get("id", ""))
+		var u_price: float = float(upg.get("price_usd", 0.0))
+		var owned: bool = career.profile.has_upgrade(uid_s)
+
+		var up: PanelContainer = PanelContainer.new()
+		up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var ust: StyleBoxFlat = StyleBoxFlat.new()
+		ust.bg_color = Color("#132A23") if owned else Color("#1B1833")
+		ust.border_color = Color("#4ADE80") if owned else Color("#8B5CF6")
+		ust.set_border_width_all(1)
+		ust.set_corner_radius_all(8)
+		ust.set_content_margin_all(14)
+		up.add_theme_stylebox_override("panel", ust)
+		_upgrades_grid.add_child(up)
+
+		var uvb: VBoxContainer = VBoxContainer.new()
+		uvb.add_theme_constant_override("separation", 6)
+		up.add_child(uvb)
+
+		var utop: HBoxContainer = HBoxContainer.new()
+		uvb.add_child(utop)
+
+		var un_lbl: Label = Label.new()
+		un_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		un_lbl.text = str(upg.get("name", uid_s))
+		un_lbl.add_theme_font_size_override("font_size", 15)
+		un_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
+		utop.add_child(un_lbl)
+
+		var up_lbl: Label = Label.new()
+		up_lbl.text = "INSTALADA ✓" if owned else "$%.2f" % u_price
+		up_lbl.add_theme_font_size_override("font_size", 15)
+		up_lbl.add_theme_color_override("font_color", Color("#4ADE80") if owned else Color("#FDE047"))
+		utop.add_child(up_lbl)
+
+		var ud_lbl: Label = Label.new()
+		ud_lbl.text = str(upg.get("description", ""))
+		ud_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ud_lbl.add_theme_font_size_override("font_size", 12)
+		ud_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+		uvb.add_child(ud_lbl)
+
+		var btn_u: Button = Button.new()
+		btn_u.text = "Activa en tu Estudio ✓" if owned else "Comprar e Instalar ($%.2f)" % u_price
+		btn_u.custom_minimum_size = Vector2(0.0, 32.0)
+		var can_u: bool = (not owned) and (career.profile.sandbox_free_mode or career.profile.cash_usd + 0.0001 >= u_price)
+		btn_u.disabled = not can_u
+		btn_u.pressed.connect(_on_upgrade_buy_pressed.bind(uid_s))
+		uvb.add_child(btn_u)
+
+
+func _rebuild_sell_and_offers(career: CareerManager) -> void:
+	_clear_children(_owned_sell_vbox)
+	_clear_children(_offers_vbox)
+
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var entries: Array[InventoryEntry] = career.query_collection({"tab": "all", "sort_by": "value_desc"})
+
+	if entries.is_empty():
+		var e_lbl: Label = Label.new()
+		e_lbl.text = "Tu inventario está vacío."
+		e_lbl.add_theme_color_override("font_color", Color("#94A3B8"))
+		_owned_sell_vbox.add_child(e_lbl)
+	else:
+		for entry: InventoryEntry in entries:
+			if entry == null or entry.card == null or entry.location == InventoryEntry.LOC_IN_GRADING:
+				continue
+			var uid: String = entry.get_uid()
+			var card: CardInstance = entry.card
+			var cdef: CardDefinition = card_db.call("get_card_def", card.definition_id) as CardDefinition if card_db != null else null
+			var val_usd: float = career.estimate_entry_value(entry)
+			var is_listed: bool = career.active_listings.has(uid)
+
+			var rp: PanelContainer = PanelContainer.new()
+			var rst: StyleBoxFlat = StyleBoxFlat.new()
+			rst.bg_color = Color("#172554") if is_listed else Color("#1E293B")
+			rst.border_color = Color("#38BDF8") if is_listed else Color("#334155")
+			rst.set_border_width_all(1)
+			rst.set_corner_radius_all(6)
+			rst.set_content_margin_all(8)
+			rp.add_theme_stylebox_override("panel", rst)
+			_owned_sell_vbox.add_child(rp)
+
+			var vb: VBoxContainer = VBoxContainer.new()
+			vb.add_theme_constant_override("separation", 4)
+			rp.add_child(vb)
+
+			var top: HBoxContainer = HBoxContainer.new()
+			vb.add_child(top)
+
+			var badge: String = "%s %s" % [card.grading_company, card.grade_label] if card.is_graded else card.protection.to_upper()
+			var lbl_n: Label = Label.new()
+			lbl_n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			lbl_n.text = "%s • %s" % [cdef.name if cdef != null else card.definition_id, badge]
+			lbl_n.add_theme_color_override("font_color", Color("#F8FAFC"))
+			top.add_child(lbl_n)
+
+			var lbl_v: Label = Label.new()
+			lbl_v.text = "Mercado $%.2f" % val_usd
+			lbl_v.add_theme_color_override("font_color", Color("#4ADE80"))
+			top.add_child(lbl_v)
+
+			var act_row: HBoxContainer = HBoxContainer.new()
+			act_row.add_theme_constant_override("separation", 6)
+			vb.add_child(act_row)
+
+			if is_listed:
+				var raw_l: Variant = career.active_listings[uid]
+				var ask_p: float = float((raw_l as Dictionary).get("asking_price_usd", val_usd)) if raw_l is Dictionary else val_usd
+				var tag_l: Label = Label.new()
+				tag_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				tag_l.text = "PUBLICADA a $%.2f — Esperando ofertas" % ask_p
+				tag_l.add_theme_font_size_override("font_size", 12)
+				tag_l.add_theme_color_override("font_color", Color("#7DD3FC"))
+				act_row.add_child(tag_l)
+
+				var btn_un: Button = Button.new()
+				btn_un.text = "Retirar"
+				btn_un.pressed.connect(_on_unlist_pressed.bind(uid))
+				act_row.add_child(btn_un)
+			else:
+				var p95: float = snappedf(maxf(0.50, val_usd * 0.95), 0.01)
+				var p100: float = snappedf(maxf(0.50, val_usd), 0.01)
+				var p115: float = snappedf(maxf(0.50, val_usd * 1.15), 0.01)
+
+				var b95: Button = Button.new()
+				b95.text = "Rápida $%.2f" % p95
+				b95.pressed.connect(_on_list_pressed.bind(uid, p95))
+				act_row.add_child(b95)
+
+				var b100: Button = Button.new()
+				b100.text = "Mercado $%.2f" % p100
+				b100.pressed.connect(_on_list_pressed.bind(uid, p100))
+				act_row.add_child(b100)
+
+				var b115: Button = Button.new()
+				b115.text = "Premium $%.2f" % p115
+				b115.pressed.connect(_on_list_pressed.bind(uid, p115))
+				act_row.add_child(b115)
+
+	if _btn_accept_all_offers != null:
+		_btn_accept_all_offers.visible = career.buyer_offers.size() >= 2
+		_btn_accept_all_offers.text = "Aceptar Todas (%d)" % career.buyer_offers.size()
+
+	if career.buyer_offers.is_empty():
+		var no_off: Label = Label.new()
+		no_off.text = "Sin ofertas pendientes. Publica cartas/slabs a la izquierda (las cartas PCA 10, VGS Black Label, CGA Error y LGA 980+ atraen mejores ofertas)."
+		no_off.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		no_off.add_theme_color_override("font_color", Color("#94A3B8"))
+		_offers_vbox.add_child(no_off)
+	else:
+		for off: Dictionary in career.buyer_offers:
+			var offer_id: String = str(off.get("offer_id", ""))
+			var op: PanelContainer = PanelContainer.new()
+			var ost: StyleBoxFlat = StyleBoxFlat.new()
+			ost.bg_color = Color("#132A23")
+			ost.border_color = Color("#4ADE80")
+			ost.set_border_width_all(1)
+			ost.set_corner_radius_all(8)
+			ost.set_content_margin_all(10)
+			op.add_theme_stylebox_override("panel", ost)
+			_offers_vbox.add_child(op)
+
+			var vb: VBoxContainer = VBoxContainer.new()
+			vb.add_theme_constant_override("separation", 4)
+			op.add_child(vb)
+
+			var top_o: HBoxContainer = HBoxContainer.new()
+			vb.add_child(top_o)
+
+			var b_lbl: Label = Label.new()
+			b_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b_lbl.text = "[%s] %s — %s" % [
+				str(off.get("archetype_badge", "MERCADO")),
+				str(off.get("buyer_name", "Comprador")),
+				str(off.get("card_name", "")),
+			]
+			b_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
+			top_o.add_child(b_lbl)
+
+			var off_usd: float = float(off.get("offered_usd", 0.0))
+			var mkt_usd: float = maxf(0.01, float(off.get("market_val_usd", off_usd)))
+			var pct_vs_mkt: int = roundi(((off_usd / mkt_usd) - 1.0) * 100.0)
+			var pct_sign: String = "+" if pct_vs_mkt >= 0 else ""
+
+			var o_amt: Label = Label.new()
+			o_amt.text = "$%.2f (%s%d%%)" % [off_usd, pct_sign, pct_vs_mkt]
+			o_amt.add_theme_font_size_override("font_size", 15)
+			o_amt.add_theme_color_override("font_color", Color("#4ADE80") if pct_vs_mkt >= 0 else Color("#FBBF24"))
+			top_o.add_child(o_amt)
+
+			var r_lbl: Label = Label.new()
+			r_lbl.text = str(off.get("reason_note", ""))
+			r_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			r_lbl.add_theme_font_size_override("font_size", 12)
+			r_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+			vb.add_child(r_lbl)
+
+			var b_row: HBoxContainer = HBoxContainer.new()
+			b_row.add_theme_constant_override("separation", 8)
+			vb.add_child(b_row)
+
+			var b_acc: Button = Button.new()
+			b_acc.text = "Aceptar y Cobrar"
+			b_acc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b_acc.pressed.connect(_on_accept_offer_pressed.bind(offer_id))
+			b_row.add_child(b_acc)
+
+			var b_rej: Button = Button.new()
+			b_rej.text = "Rechazar"
+			b_rej.pressed.connect(_on_reject_offer_pressed.bind(offer_id))
+			b_row.add_child(b_rej)
+
+
+func _rebuild_raw_hunt(career: CareerManager) -> void:
+	_clear_children(_hunt_grid)
+	var prospects: Array[Dictionary] = career.ensure_daily_prospects()
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+
+	for item: Dictionary in prospects:
+		var pid: String = str(item.get("prospect_id", ""))
+		var ask: float = float(item.get("asking_price_usd", 1.0))
+		var bought: bool = bool(item.get("purchased", false))
+
+		var hp: PanelContainer = PanelContainer.new()
+		hp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var hst: StyleBoxFlat = StyleBoxFlat.new()
+		hst.bg_color = Color("#111827") if bought else Color("#1E293B")
+		hst.border_color = Color("#334155") if bought else Color("#F59E0B")
+		hst.set_border_width_all(1)
+		hst.set_corner_radius_all(8)
+		hst.set_content_margin_all(12)
+		hp.add_theme_stylebox_override("panel", hst)
+		_hunt_grid.add_child(hp)
+
+		var hb: HBoxContainer = HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 12)
+		hp.add_child(hb)
+
+		var thumb: TextureRect = TextureRect.new()
+		thumb.custom_minimum_size = Vector2(76.0, 106.0)
+		thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		var raw_cd: Variant = item.get("card_dict", {})
+		if raw_cd is Dictionary and card_db != null:
+			var inst: CardInstance = CardInstance.from_dict(raw_cd as Dictionary)
+			var cdef: CardDefinition = card_db.call("get_card_def", inst.definition_id) as CardDefinition
+			if cdef != null:
+				CardFaceRenderer.apply_front_to_texture_rect(self, cdef, inst, thumb)
+		hb.add_child(thumb)
+
+		var vb: VBoxContainer = VBoxContainer.new()
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.add_theme_constant_override("separation", 5)
+		hb.add_child(vb)
+
+		var n_lbl: Label = Label.new()
+		n_lbl.text = "%s #%s (%s)" % [
+			str(item.get("card_name", "Carta")),
+			str(item.get("collector_number", "")),
+			str(item.get("finish", "standard")).to_upper().replace("_", " "),
+		]
+		n_lbl.add_theme_font_size_override("font_size", 15)
+		n_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
+		vb.add_child(n_lbl)
+
+		var s_lbl: Label = Label.new()
+		s_lbl.text = "%s — \"%s\"" % [str(item.get("seller_name", "")), str(item.get("pitch", ""))]
+		s_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		s_lbl.add_theme_font_size_override("font_size", 12)
+		s_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+		vb.add_child(s_lbl)
+
+		var p_lbl: Label = Label.new()
+		p_lbl.text = "Precio pedido: $%.2f  (Ref. Raw: $%.2f)" % [ask, float(item.get("base_raw_usd", ask))]
+		p_lbl.add_theme_font_size_override("font_size", 13)
+		p_lbl.add_theme_color_override("font_color", Color("#FDE047"))
+		vb.add_child(p_lbl)
+
+		var btn_row: HBoxContainer = HBoxContainer.new()
+		btn_row.add_theme_constant_override("separation", 8)
+		vb.add_child(btn_row)
+
+		var btn_insp: Button = Button.new()
+		btn_insp.text = "Inspeccionar 360°"
+		btn_insp.disabled = bought
+		btn_insp.pressed.connect(func() -> void: inspect_prospect_requested.emit(pid))
+		btn_row.add_child(btn_insp)
+
+		var btn_buy: Button = Button.new()
+		btn_buy.text = "Comprada ✓" if bought else "Comprar ($%.2f)" % ask
+		btn_buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var can_buy: bool = (not bought) and (career.profile.sandbox_free_mode or career.profile.cash_usd + 0.0001 >= ask)
+		btn_buy.disabled = not can_buy
+		btn_buy.pressed.connect(_on_buy_prospect_pressed.bind(pid))
+		btn_row.add_child(btn_buy)
+
+
+func _on_shop_buy_pressed(item_id: String) -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	var res: Dictionary = career.purchase_shop_item(item_id)
+	_set_feedback(str(res.get("reason", "")), Color("#4ADE80") if bool(res.get("ok", false)) else Color("#F87171"))
+	refresh_view()
+
+
+func _on_list_pressed(uid: String, price: float) -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	if career.list_card_for_sale(uid, price):
+		_set_feedback("Publicada en línea a $%.2f. Revisa las ofertas a la derecha o avanza un día." % price, Color("#38BDF8"))
+	refresh_view()
+
+
+func _on_unlist_pressed(uid: String) -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	if career.unlist_card(uid):
+		_set_feedback("Carta retirada de la venta y devuelta a tu colección.", Color("#CBD5E1"))
+	refresh_view()
+
+
+func _on_accept_offer_pressed(offer_id: String) -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	var res: Dictionary = career.accept_buyer_offer(offer_id)
+	_set_feedback(str(res.get("reason", "")), Color("#4ADE80") if bool(res.get("ok", false)) else Color("#F87171"))
+	refresh_view()
+
+
+func _on_reject_offer_pressed(offer_id: String) -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	if career.reject_buyer_offer(offer_id):
+		_set_feedback("Oferta rechazada. La carta sigue publicada para nuevos compradores.", Color("#CBD5E1"))
+	refresh_view()
+
+
+func _on_buy_prospect_pressed(prospect_id: String) -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	var res: Dictionary = career.purchase_raw_prospect(prospect_id)
+	var ok_b: bool = bool(res.get("ok", false))
+	_set_feedback(str(res.get("reason", "")), Color("#4ADE80") if ok_b else Color("#F87171"))
+	if not ok_b:
+		_play_error_buzz()
+	refresh_view()
+
+
+func accept_all_offers() -> int:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null or career.buyer_offers.is_empty():
+		return 0
+	var ids: Array[String] = []
+	for off: Dictionary in career.buyer_offers:
+		ids.append(str(off.get("offer_id", "")))
+	var sold_cnt: int = 0
+	var total_usd: float = 0.0
+	for oid: String in ids:
+		var res: Dictionary = career.accept_buyer_offer(oid)
+		if bool(res.get("ok", false)):
+			sold_cnt += 1
+			total_usd = snappedf(total_usd + float(res.get("payout_usd", 0.0)), 0.01)
+	if sold_cnt > 0:
+		_set_feedback("¡%d ventas completadas! Cobraste +$%.2f en total." % [sold_cnt, total_usd], Color("#4ADE80"))
+	refresh_view()
+	return sold_cnt
+
+
+func _rebuild_career_and_ledger(career: CareerManager) -> void:
+	_clear_children(_milestones_vbox)
+	_clear_children(_ledger_vbox)
+
+	var milestones: Array[Dictionary] = career.get_milestones_status()
+	for m: Dictionary in milestones:
+		var mid: String = str(m.get("id", ""))
+		var can_claim: bool = bool(m.get("can_claim", false))
+		var claimed: bool = bool(m.get("is_claimed", false))
+
+		var mp: PanelContainer = PanelContainer.new()
+		var mst: StyleBoxFlat = StyleBoxFlat.new()
+		if can_claim:
+			mst.bg_color = Color("#1B3B2B")
+			mst.border_color = Color("#FACC15")
+			mst.set_border_width_all(2)
+		elif claimed:
+			mst.bg_color = Color("#111827")
+			mst.border_color = Color("#334155")
+			mst.set_border_width_all(1)
+		else:
+			mst.bg_color = Color("#1E293B")
+			mst.border_color = Color("#334155")
+			mst.set_border_width_all(1)
+		mst.set_corner_radius_all(8)
+		mst.set_content_margin_all(10)
+		mp.add_theme_stylebox_override("panel", mst)
+		_milestones_vbox.add_child(mp)
+
+		var vb: VBoxContainer = VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 4)
+		mp.add_child(vb)
+
+		var top_r: HBoxContainer = HBoxContainer.new()
+		vb.add_child(top_r)
+
+		var t_lbl: Label = Label.new()
+		t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t_lbl.text = "%s (%d/%d)" % [str(m.get("title", mid)), int(m.get("current_value", 0)), int(m.get("target", 1))]
+		t_lbl.add_theme_font_size_override("font_size", 14)
+		t_lbl.add_theme_color_override("font_color", Color("#FDE047") if can_claim else (Color("#94A3B8") if claimed else Color("#F8FAFC")))
+		top_r.add_child(t_lbl)
+
+		var rew_parts: Array[String] = []
+		if float(m.get("reward_cash_usd", 0.0)) > 0.0:
+			rew_parts.append("+$%.0f" % float(m.get("reward_cash_usd", 0.0)))
+		if int(m.get("reward_rep", 0)) > 0:
+			rew_parts.append("+%d Rep" % int(m.get("reward_rep", 0)))
+		if int(m.get("reward_packs", 0)) > 0:
+			rew_parts.append("+%d Sobres" % int(m.get("reward_packs", 0)))
+		var rew_lbl: Label = Label.new()
+		rew_lbl.text = " • ".join(rew_parts)
+		rew_lbl.add_theme_font_size_override("font_size", 12)
+		rew_lbl.add_theme_color_override("font_color", Color("#4ADE80"))
+		top_r.add_child(rew_lbl)
+
+		var d_lbl: Label = Label.new()
+		d_lbl.text = str(m.get("description", ""))
+		d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d_lbl.add_theme_font_size_override("font_size", 12)
+		d_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+		vb.add_child(d_lbl)
+
+		var bar_row: HBoxContainer = HBoxContainer.new()
+		bar_row.add_theme_constant_override("separation", 10)
+		vb.add_child(bar_row)
+
+		var pb: ProgressBar = ProgressBar.new()
+		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pb.custom_minimum_size = Vector2(0.0, 18.0)
+		pb.min_value = 0.0
+		pb.max_value = 100.0
+		pb.value = float(m.get("progress_ratio", 0.0)) * 100.0
+		bar_row.add_child(pb)
+
+		if can_claim:
+			var btn_cl: Button = Button.new()
+			btn_cl.text = "¡Reclamar!"
+			btn_cl.custom_minimum_size = Vector2(118.0, 28.0)
+			btn_cl.pressed.connect(_on_claim_milestone_pressed.bind(mid))
+			bar_row.add_child(btn_cl)
+		elif claimed:
+			var done_lbl: Label = Label.new()
+			done_lbl.text = "✓ Reclamada"
+			done_lbl.add_theme_color_override("font_color", Color("#4ADE80"))
+			bar_row.add_child(done_lbl)
+
+	# Patrimonio Neto + Libro Mayor
+	var nw: Dictionary = career.get_net_worth_breakdown()
+	if _net_worth_label != null:
+		_net_worth_label.text = "PATRIMONIO NETO TOTAL: $%.2f\nEfectivo: $%.2f  •  Slabs: $%.2f  •  Cartas Raw: $%.2f\nVentas: %d  |  Gradeadas: %d  |  Convenciones: %d  |  Reputación: %d pts" % [
+			float(nw.get("net_worth_usd", 0.0)),
+			float(nw.get("cash_usd", 0.0)),
+			float(nw.get("slabs_value_usd", 0.0)),
+			float(nw.get("raw_value_usd", 0.0)),
+			career.profile.cards_sold_total,
+			career.profile.cards_graded_total,
+			career.profile.conventions_completed,
+			career.profile.reputation_points,
+		]
+
+	if career.profile.ledger_entries.is_empty():
+		var empty_l: Label = Label.new()
+		empty_l.text = "Sin movimientos registrados todavía. Compra suministros, envía lotes o vende cartas para ver tu historial."
+		empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_l.add_theme_color_override("font_color", Color("#94A3B8"))
+		_ledger_vbox.add_child(empty_l)
+	else:
+		var shown: int = 0
+		for idx: int in range(career.profile.ledger_entries.size() - 1, -1, -1):
+			if shown >= 30:
+				break
+			var entry_l: Dictionary = career.profile.ledger_entries[idx]
+			var amt: float = float(entry_l.get("amount_usd", 0.0))
+			var sign_s: String = "+" if amt >= 0.0 else "-"
+			var row_l: HBoxContainer = HBoxContainer.new()
+			row_l.add_theme_constant_override("separation", 8)
+			_ledger_vbox.add_child(row_l)
+
+			var day_l: Label = Label.new()
+			day_l.custom_minimum_size = Vector2(52.0, 0.0)
+			day_l.text = "Día %d" % int(entry_l.get("day", 1))
+			day_l.add_theme_font_size_override("font_size", 12)
+			day_l.add_theme_color_override("font_color", Color("#94A3B8"))
+			row_l.add_child(day_l)
+
+			var note_l: Label = Label.new()
+			note_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			note_l.clip_text = true
+			note_l.text = str(entry_l.get("note", str(entry_l.get("kind", ""))))
+			note_l.add_theme_font_size_override("font_size", 12)
+			note_l.add_theme_color_override("font_color", Color("#E2E8F0"))
+			row_l.add_child(note_l)
+
+			var amt_l: Label = Label.new()
+			amt_l.custom_minimum_size = Vector2(88.0, 0.0)
+			amt_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			amt_l.text = "%s$%.2f" % [sign_s, absf(amt)]
+			amt_l.add_theme_font_size_override("font_size", 12)
+			amt_l.add_theme_color_override("font_color", Color("#4ADE80") if amt >= 0.0 else Color("#F87171"))
+			row_l.add_child(amt_l)
+			shown += 1
+
+
+func _on_claim_milestone_pressed(milestone_id: String) -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	var res: Dictionary = career.claim_milestone(milestone_id)
+	var ok_m: bool = bool(res.get("ok", false))
+	var msg: String = str(res.get("reason", ""))
+	_set_feedback(msg, Color("#FDE047") if ok_m else Color("#F87171"))
+	if ok_m:
+		milestone_claimed_feedback.emit(msg)
+	else:
+		_play_error_buzz()
+	refresh_view()
+
+
+func _on_upgrade_buy_pressed(upgrade_id: String) -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	var res: Dictionary = career.purchase_upgrade(upgrade_id)
+	var ok_u: bool = bool(res.get("ok", false))
+	var msg: String = str(res.get("reason", ""))
+	_set_feedback(msg, Color("#4ADE80") if ok_u else Color("#F87171"))
+	if ok_u:
+		milestone_claimed_feedback.emit(msg)
+	else:
+		_play_error_buzz()
+	refresh_view()
+
+
+func _rebuild_vip_and_auctions(career: CareerManager) -> void:
+	career.ensure_bounties_and_auctions()
+	_clear_children(_bounties_vbox)
+	_clear_children(_auctions_vbox)
+
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var defs_map: Dictionary = card_db.call("get_cards_by_id_map") if card_db != null else {}
+	var companies: Dictionary = card_db.call("get_all_grading_companies") if card_db != null else {}
+	var all_entries: Array[InventoryEntry] = career.inventory.get_all_entries()
+
+	for b: Dictionary in career.active_bounties:
+		var bid: String = str(b.get("bounty_id", ""))
+		var done: bool = bool(b.get("fulfilled", false))
+		var bp: PanelContainer = PanelContainer.new()
+		var bst: StyleBoxFlat = StyleBoxFlat.new()
+		bst.bg_color = Color("#132A23") if done else Color("#1E293B")
+		bst.border_color = Color("#4ADE80") if done else Color("#F59E0B")
+		bst.set_border_width_all(1)
+		bst.set_corner_radius_all(8)
+		bst.set_content_margin_all(12)
+		bp.add_theme_stylebox_override("panel", bst)
+		_bounties_vbox.add_child(bp)
+
+		var vb: VBoxContainer = VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 5)
+		bp.add_child(vb)
+
+		var top_r: HBoxContainer = HBoxContainer.new()
+		vb.add_child(top_r)
+
+		var t_lbl: Label = Label.new()
+		t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t_lbl.text = str(b.get("title", "Encargo VIP"))
+		t_lbl.add_theme_font_size_override("font_size", 15)
+		t_lbl.add_theme_color_override("font_color", Color("#FDE047") if not done else Color("#4ADE80"))
+		top_r.add_child(t_lbl)
+
+		var days_left: int = maxi(0, int(b.get("expires_day", career.profile.current_day)) - career.profile.current_day)
+		var exp_lbl: Label = Label.new()
+		exp_lbl.text = "COMPLETADO ✓" if done else ("Expira hoy" if days_left <= 0 else "Expira en %d día(s)" % days_left)
+		exp_lbl.add_theme_font_size_override("font_size", 12)
+		exp_lbl.add_theme_color_override("font_color", Color("#4ADE80") if done else Color("#93C5FD"))
+		top_r.add_child(exp_lbl)
+
+		var d_lbl: Label = Label.new()
+		d_lbl.text = "%s — %s" % [str(b.get("client_name", "VIP")), str(b.get("description", ""))]
+		d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d_lbl.add_theme_font_size_override("font_size", 12)
+		d_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+		vb.add_child(d_lbl)
+
+		if not done:
+			var matched_entry: InventoryEntry = null
+			var matched_def: CardDefinition = null
+			for e: InventoryEntry in all_entries:
+				if e == null or e.card == null:
+					continue
+				if e.location == InventoryEntry.LOC_IN_GRADING or e.location == InventoryEntry.LOC_LISTED_FOR_SALE:
+					continue
+				var raw_d: Variant = defs_map.get(e.card.definition_id, null)
+				var cdef: CardDefinition = raw_d if raw_d is CardDefinition else null
+				if BountyAuctionService.card_matches_bounty(e.card, cdef, b):
+					matched_entry = e
+					matched_def = cdef
+					break
+
+			if matched_entry != null and matched_def != null:
+				var pay_est: float = BountyAuctionService.estimate_bounty_payout(
+					matched_entry.card,
+					matched_def,
+					b,
+					companies,
+					career.profile.has_upgrade("wall_display_case")
+				)
+				var btn_ful: Button = Button.new()
+				btn_ful.text = "Entregar %s (%s %s) → +$%.2f (+%d Rep)" % [
+					matched_def.name,
+					matched_entry.card.grading_company,
+					matched_entry.card.grade_label,
+					pay_est,
+					int(b.get("rep_reward", 5)),
+				]
+				btn_ful.pressed.connect(_on_fulfill_bounty_pressed.bind(bid, matched_entry.get_uid()))
+				vb.add_child(btn_ful)
+			else:
+				var none_l: Label = Label.new()
+				none_l.text = "Ningún Slab disponible cumple todavía • Grado mínimo %.1f+" % float(b.get("min_grade_score", 9.0))
+				none_l.add_theme_font_size_override("font_size", 12)
+				none_l.add_theme_color_override("font_color", Color("#94A3B8"))
+				vb.add_child(none_l)
+
+	for lot: Dictionary in career.daily_auctions:
+		var lot_id: String = str(lot.get("lot_id", ""))
+		var st_lot: String = str(lot.get("status", "open"))
+		var cur_bid: float = float(lot.get("current_bid_usd", 10.0))
+		var step_usd: float = float(lot.get("bid_step_usd", 3.0))
+		var leader: String = str(lot.get("leader", "opening"))
+		var next_bid: float = cur_bid if leader == "opening" else snappedf(cur_bid + step_usd, 0.01)
+
+		var ap: PanelContainer = PanelContainer.new()
+		var ast: StyleBoxFlat = StyleBoxFlat.new()
+		ast.bg_color = Color("#132A23") if st_lot == "won" else (Color("#27161B") if st_lot == "lost" else Color("#1B1833"))
+		ast.border_color = Color("#4ADE80") if st_lot == "won" else (Color("#EF4444") if st_lot == "lost" else Color("#A78BFA"))
+		ast.set_border_width_all(1)
+		ast.set_corner_radius_all(8)
+		ast.set_content_margin_all(12)
+		ap.add_theme_stylebox_override("panel", ast)
+		_auctions_vbox.add_child(ap)
+
+		var avb: VBoxContainer = VBoxContainer.new()
+		avb.add_theme_constant_override("separation", 5)
+		ap.add_child(avb)
+
+		var atop: HBoxContainer = HBoxContainer.new()
+		avb.add_child(atop)
+
+		var albl: Label = Label.new()
+		albl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		albl.text = str(lot.get("title", "Lote"))
+		albl.add_theme_font_size_override("font_size", 15)
+		albl.add_theme_color_override("font_color", Color("#F8FAFC"))
+		atop.add_child(albl)
+
+		var st_lbl: Label = Label.new()
+		if st_lot == "won":
+			st_lbl.text = "¡GANADO! ($%.2f)" % cur_bid
+			st_lbl.add_theme_color_override("font_color", Color("#4ADE80"))
+		elif st_lot == "lost":
+			st_lbl.text = "CERRADO ($%.2f)" % cur_bid
+			st_lbl.add_theme_color_override("font_color", Color("#F87171"))
+		else:
+			st_lbl.text = "Puja actual: $%.2f • %d rondas" % [cur_bid, int(lot.get("rounds_left", 1))]
+			st_lbl.add_theme_color_override("font_color", Color("#FDE047"))
+		atop.add_child(st_lbl)
+
+		var sub_l: Label = Label.new()
+		sub_l.text = "%s\nRival: %s" % [str(lot.get("subtitle", "")), str(lot.get("rival_name", "Rival"))]
+		sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sub_l.add_theme_font_size_override("font_size", 12)
+		sub_l.add_theme_color_override("font_color", Color("#CBD5E1"))
+		avb.add_child(sub_l)
+
+		var a_row: HBoxContainer = HBoxContainer.new()
+		a_row.add_theme_constant_override("separation", 8)
+		avb.add_child(a_row)
+
+		var raw_cd: Variant = lot.get("card_dict", {})
+		if raw_cd is Dictionary and not (raw_cd as Dictionary).is_empty():
+			var cd_copy: Dictionary = (raw_cd as Dictionary).duplicate(true)
+			var btn_insp_a: Button = Button.new()
+			btn_insp_a.text = "Inspeccionar 360°"
+			btn_insp_a.disabled = (st_lot != "open")
+			btn_insp_a.pressed.connect(func() -> void:
+				inspect_auction_card_requested.emit(cd_copy, str(lot.get("title", "Lote")), next_bid)
+			)
+			a_row.add_child(btn_insp_a)
+
+		var btn_bid: Button = Button.new()
+		btn_bid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if st_lot == "open":
+			btn_bid.text = "Pujar $%.2f" % next_bid
+			var can_bid: bool = career.profile.sandbox_free_mode or career.profile.cash_usd + 0.0001 >= next_bid
+			btn_bid.disabled = not can_bid
+			btn_bid.pressed.connect(_on_bid_auction_pressed.bind(lot_id))
+		elif st_lot == "won":
+			btn_bid.text = "Adjudicado a tu Estudio ✓"
+			btn_bid.disabled = true
+		else:
+			btn_bid.text = "Adjudicado al Rival"
+			btn_bid.disabled = true
+		a_row.add_child(btn_bid)
+
+
+func _on_fulfill_bounty_pressed(bounty_id: String, card_uid: String) -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	var res: Dictionary = career.fulfill_vip_bounty(bounty_id, card_uid)
+	var ok_f: bool = bool(res.get("ok", false))
+	var msg: String = str(res.get("reason", ""))
+	_set_feedback(msg, Color("#FDE047") if ok_f else Color("#F87171"))
+	if ok_f:
+		milestone_claimed_feedback.emit(msg)
+	else:
+		_play_error_buzz()
+	refresh_view()
+
+
+func _on_bid_auction_pressed(lot_id: String) -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	var res: Dictionary = career.bid_on_auction(lot_id)
+	var st: String = str(res.get("status", ""))
+	var msg: String = str(res.get("reason", ""))
+	var col: Color = Color("#4ADE80") if st == "won" else (Color("#F87171") if st == "lost" or not bool(res.get("ok", false)) else Color("#FDE047"))
+	_set_feedback(msg, col)
+	if st == "won":
+		milestone_claimed_feedback.emit(msg)
+	refresh_view()
+
+
+func _play_ui_tick() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var audio: Node = get_node_or_null("/root/DeskAudio")
+	if audio != null and audio.has_method("play_ui_tick"):
+		audio.call("play_ui_tick")
+
+
+func _play_error_buzz() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var audio: Node = get_node_or_null("/root/DeskAudio")
+	if audio != null and audio.has_method("play_error_buzz"):
+		audio.call("play_error_buzz")
+
+
+func _set_feedback(msg: String, col: Color) -> void:
+	if _feedback_label != null:
+		_feedback_label.text = msg
+		_feedback_label.add_theme_color_override("font_color", col)
+
+
+func _clear_children(container: Node) -> void:
+	if container == null:
+		return
+	var is_headless: bool = DisplayServer.get_name() == "headless"
+	for i: int in range(container.get_child_count() - 1, -1, -1):
+		var ch: Node = container.get_child(i)
+		container.remove_child(ch)
+		if is_headless:
+			ch.free()
+		else:
+			ch.queue_free()

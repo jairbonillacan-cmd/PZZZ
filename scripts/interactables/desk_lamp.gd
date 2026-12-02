@@ -13,6 +13,7 @@ enum LampMode {
 @export var default_mode: LampMode = LampMode.WARM_STANDARD
 
 var current_mode: LampMode = LampMode.WARM_STANDARD
+var uv_blacklight_active: bool = false
 var _spot_light: SpotLight3D = null
 var _bulb_material: StandardMaterial3D = null
 
@@ -46,6 +47,8 @@ func interact() -> void:
 
 
 func set_lamp_mode(mode: LampMode) -> void:
+	var was_uv: bool = uv_blacklight_active
+	uv_blacklight_active = false
 	current_mode = mode
 	var energy: float = 2.6
 	var light_color: Color = Color("#ffd89b")
@@ -77,7 +80,40 @@ func set_lamp_mode(mode: LampMode) -> void:
 
 	var events: Node = get_node_or_null("/root/GameEvents")
 	if events != null:
+		if was_uv and events.has_signal("uv_mode_changed"):
+			events.emit_signal("uv_mode_changed", false)
 		events.emit_signal("lamp_mode_changed", get_mode_display_name(), energy)
+
+
+func set_uv_blacklight(active: bool) -> void:
+	if not active:
+		set_lamp_mode(current_mode)
+		return
+	uv_blacklight_active = true
+	var uv_energy: float = 4.2
+	var uv_color: Color = Color("#7C3AED")
+	if _spot_light != null:
+		_spot_light.light_energy = uv_energy
+		_spot_light.light_color = uv_color
+		_spot_light.visible = true
+	if _bulb_material != null:
+		_bulb_material.emission_enabled = true
+		_bulb_material.emission = Color("#8B5CF6")
+		_bulb_material.emission_energy_multiplier = 4.2
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null:
+		if events.has_signal("uv_mode_changed"):
+			events.emit_signal("uv_mode_changed", true)
+		events.emit_signal("lamp_mode_changed", get_mode_display_name(), uv_energy)
+
+
+func toggle_uv_blacklight() -> bool:
+	var next_uv: bool = not uv_blacklight_active
+	var audio: Node = get_node_or_null("/root/DeskAudio")
+	if audio != null and audio.has_method("play_uv_toggle"):
+		audio.call("play_uv_toggle", next_uv)
+	set_uv_blacklight(next_uv)
+	return uv_blacklight_active
 
 
 func get_current_energy() -> float:
@@ -87,6 +123,8 @@ func get_current_energy() -> float:
 
 
 func get_mode_display_name() -> String:
+	if uv_blacklight_active:
+		return "Luz Negra UV"
 	match current_mode:
 		LampMode.WARM_STANDARD:
 			return "Cálida"

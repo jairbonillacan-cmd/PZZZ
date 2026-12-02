@@ -4,11 +4,13 @@ render_mode blend_mix, depth_draw_opaque, cull_back;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D mask_tex : hint_default_black, filter_linear, repeat_disable;
 
-uniform int finish_mode = 0; // 0=standard, 1=reverse_holo, 2=holo_foil, 3=full_art_holo, 4=gold_etched
+uniform int finish_mode = 0; // 0=standard, 1=reverse_holo, 2=holo_foil, 3=full_art_holo, 4=gold_etched, 5=cosmos_holo
 uniform float surface_wear : hint_range(0.0, 1.0) = 0.0;
 uniform float edge_wear : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 corner_wear_vec = vec4(0.0); // TL, TR, BL, BR en espacio frontal
 uniform int defect_seed = 0;
+uniform int authenticity_mode = 0; // 0=genuine, 1=counterfeit, 2=altered_ink
+uniform float uv_blacklight : hint_range(0.0, 1.0) = 0.0;
 
 uniform int scratch_count = 0;
 uniform vec4 scratch_data[4]; // xy = uv, z = angle, w = length
@@ -51,21 +53,29 @@ float get_vec4_comp(vec4 v, int idx) {
 	return v.w;
 }
 
-float eval_scratch_groove(vec2 uv, vec4 s_data, out vec2 perp_dir) {
+float is_factory_print_line(float ang) {
+	return step(min(abs(sin(ang)), abs(cos(ang))), 0.035);
+}
+
+float eval_scratch_groove(vec2 uv, vec4 s_data, out vec2 perp_dir, out float out_is_print_line) {
 	vec2 dir = vec2(cos(s_data.z), sin(s_data.z));
 	perp_dir = vec2(-dir.y, dir.x);
+	out_is_print_line = is_factory_print_line(s_data.z);
 	vec2 rel = (uv - s_data.xy) * vec2(1.0, 1.39);
 	float along = dot(rel, dir);
 	float across = abs(dot(rel, perp_dir));
 	float half_len = max(s_data.w * 0.5, 0.005);
 	float len_mask = smoothstep(half_len, half_len * 0.65, abs(along));
-	float width_mask = smoothstep(0.0028, 0.0005, across);
+	float outer_w = mix(0.0028, 0.0010, out_is_print_line);
+	float inner_w = mix(0.0005, 0.00018, out_is_print_line);
+	float width_mask = smoothstep(outer_w, inner_w, across);
 	return len_mask * width_mask;
 }
 
 float eval_whitening(vec2 uv, float e_wear, vec4 c_wear, float seed_f) {
+	// Umbrales suavizados: cartas Pack Fresh (incluyendo Mint 9 / NM-MT 8) tienen 0 blanqueo frontal.
 	float max_corner = max(max(c_wear.x, c_wear.y), max(c_wear.z, c_wear.w));
-	if (e_wear < 0.004 && max_corner < 0.008) {
+	if (e_wear < 0.045 && max_corner < 0.085) {
 		return 0.0;
 	}
 	float edge_d = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
@@ -77,8 +87,9 @@ float eval_whitening(vec2 uv, float e_wear, vec4 c_wear, float seed_f) {
 	float n2 = value_noise(uv * 165.0 + vec2(seed_f * 5.7, seed_f * 2.3));
 	float chip_noise = n1 * 0.65 + n2 * 0.35;
 
-	float edge_depth = e_wear * 0.022;
-	float edge_hit = smoothstep(edge_depth, 0.0, edge_d - (chip_noise - 0.5) * edge_depth * 0.9) * step(0.005, e_wear);
+	float eff_e = max(0.0, e_wear - 0.042);
+	float edge_depth = eff_e * 0.026;
+	float edge_hit = smoothstep(edge_depth, 0.0, edge_d - (chip_noise - 0.5) * edge_depth * 0.9) * step(0.045, e_wear);
 
 	vec2 aspect_uv = vec2(uv.x, uv.y * 1.39);
 	float d_tl = length(aspect_uv - vec2(0.0, 0.0));
@@ -86,10 +97,11 @@ float eval_whitening(vec2 uv, float e_wear, vec4 c_wear, float seed_f) {
 	float d_bl = length(aspect_uv - vec2(0.0, 1.39));
 	float d_br = length(aspect_uv - vec2(1.0, 1.39));
 
-	float w_tl = smoothstep(0.006 + c_wear.x * 0.055, 0.0, d_tl - (chip_noise - 0.55) * 0.018) * step(0.01, c_wear.x);
-	float w_tr = smoothstep(0.006 + c_wear.y * 0.055, 0.0, d_tr - (chip_noise - 0.55) * 0.018) * step(0.01, c_wear.y);
-	float w_bl = smoothstep(0.006 + c_wear.z * 0.055, 0.0, d_bl - (chip_noise - 0.55) * 0.018) * step(0.01, c_wear.z);
-	float w_br = smoothstep(0.006 + c_wear.w * 0.055, 0.0, d_br - (chip_noise - 0.55) * 0.018) * step(0.01, c_wear.w);
+	vec4 eff_c = max(vec4(0.0), c_wear - vec4(0.080));
+	float w_tl = smoothstep(0.005 + eff_c.x * 0.065, 0.0, d_tl - (chip_noise - 0.55) * 0.018) * step(0.085, c_wear.x);
+	float w_tr = smoothstep(0.005 + eff_c.y * 0.065, 0.0, d_tr - (chip_noise - 0.55) * 0.018) * step(0.085, c_wear.y);
+	float w_bl = smoothstep(0.005 + eff_c.z * 0.065, 0.0, d_bl - (chip_noise - 0.55) * 0.018) * step(0.085, c_wear.z);
+	float w_br = smoothstep(0.005 + eff_c.w * 0.065, 0.0, d_br - (chip_noise - 0.55) * 0.018) * step(0.085, c_wear.w);
 
 	return clamp(max(edge_hit, max(max(w_tl, w_tr), max(w_bl, w_br))), 0.0, 1.0);
 }
@@ -121,8 +133,8 @@ void fragment() {
 	vec3 final_albedo = mix(base_col, vec3(0.91, 0.90, 0.87), whitening * 0.55);
 
 	float wear_scuff = 0.0;
-	if (surface_wear >= 0.005) {
-		wear_scuff = surface_wear * (0.5 + 0.5 * value_noise(UV * 36.0 + seed_f));
+	if (surface_wear >= 0.020) {
+		wear_scuff = (surface_wear - 0.018) * (0.5 + 0.5 * value_noise(UV * 36.0 + seed_f));
 	}
 	float rough = 0.34 + wear_scuff * 0.32;
 	float metal = 0.03;
@@ -142,17 +154,65 @@ void fragment() {
 		float area = max(mask.r, mask.b * 0.80);
 		rough = mix(0.28, 0.16, area) + wear_scuff * 0.22;
 		metal = mix(0.12, 0.56, area);
+	} else if (finish_mode == 5) {
+		float area = max(mask.r, max(mask.g * 0.45, mask.b * 0.40));
+		rough = mix(0.28, 0.14, area) + wear_scuff * 0.22;
+		metal = mix(0.08, 0.50, area);
 	}
 
 	for (int i = 0; i < 4; i++) {
 		if (i >= scratch_count) break;
 		vec2 unused_perp = vec2(0.0);
-		float g = eval_scratch_groove(UV, scratch_data[i], unused_perp);
+		float is_pl = 0.0;
+		float g = eval_scratch_groove(UV, scratch_data[i], unused_perp, is_pl);
 		float sev = get_vec4_comp(scratch_severities, i);
-		rough = clamp(rough + g * sev * 0.16, 0.10, 0.95);
+		rough = clamp(rough + g * sev * 0.16 * (1.0 - is_pl * 0.92), 0.10, 0.95);
+	}
+
+	vec3 uv_emit = vec3(0.0);
+	if (uv_blacklight > 0.01) {
+		vec2 aspect_uv = vec2(UV.x, UV.y * 1.39);
+		uv_emit += vec3(0.07, 0.04, 0.18) * uv_blacklight;
+
+		// Emblema micro-UV genuino en esquina inferior derecha (ausente en falsificaciones)
+		if (authenticity_mode != 1) {
+			vec2 seal_c = vec2(0.84, 0.91 * 1.39);
+			float d_seal = length(aspect_uv - seal_c);
+			float ring_o = smoothstep(0.056, 0.048, d_seal) - smoothstep(0.043, 0.036, d_seal);
+			float ring_i = smoothstep(0.024, 0.017, d_seal) - smoothstep(0.013, 0.008, d_seal);
+			float angle_s = atan(aspect_uv.y - seal_c.y, aspect_uv.x - seal_c.x);
+			float rays_s = smoothstep(0.55, 0.92, abs(cos(angle_s * 4.0))) * smoothstep(0.046, 0.020, d_seal) * step(0.014, d_seal);
+			float seal_sig = clamp(ring_o + ring_i * 0.9 + rays_s * 0.6, 0.0, 1.0);
+			uv_emit += vec3(0.08, 0.96, 1.0) * seal_sig * 1.35 * uv_blacklight;
+		}
+
+		if (authenticity_mode == 1) {
+			// Falsificación: cartulina blanqueada con OBA + trama diagonal bootleg magenta
+			float diag_a = smoothstep(0.76, 0.96, abs(sin((UV.x * 1.0 + UV.y * 1.39) * 34.0)));
+			float diag_b = smoothstep(0.82, 0.98, abs(sin((UV.x * 1.0 - UV.y * 1.39) * 34.0)));
+			float blotch = smoothstep(0.38, 0.78, value_noise(UV * 11.0 + vec2(seed_f * 2.1, seed_f * 1.3)));
+			uv_emit += vec3(0.95, 0.16, 0.56) * (diag_a * 0.55 + diag_b * 0.35) * uv_blacklight;
+			uv_emit += vec3(0.72, 0.55, 1.0) * blotch * 0.42 * uv_blacklight;
+		} else if (authenticity_mode == 2) {
+			// Carta alterada con plumón en bordes/esquinas: fluorescencia magenta intensa en perímetro
+			float edge_d = min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y));
+			float ink_noise = value_noise(UV * 26.0 + vec2(seed_f * 4.3, seed_f * 2.7));
+			float edge_ink = smoothstep(0.075, 0.008, edge_d) * smoothstep(0.32, 0.68, ink_noise);
+			float d_tl = length(aspect_uv - vec2(0.0, 0.0));
+			float d_tr = length(aspect_uv - vec2(1.0, 0.0));
+			float d_bl = length(aspect_uv - vec2(0.0, 1.39));
+			float d_br = length(aspect_uv - vec2(1.0, 1.39));
+			float corner_ink = max(
+				max(smoothstep(0.16, 0.02, d_tl), smoothstep(0.16, 0.02, d_tr)),
+				max(smoothstep(0.16, 0.02, d_bl), smoothstep(0.16, 0.02, d_br))
+			) * smoothstep(0.28, 0.62, ink_noise);
+			float altered_mask = clamp(max(edge_ink, corner_ink), 0.0, 1.0);
+			uv_emit += vec3(1.0, 0.12, 0.82) * altered_mask * 1.55 * uv_blacklight;
+		}
 	}
 
 	ALBEDO = final_albedo;
+	EMISSION = uv_emit;
 	ROUGHNESS = clamp(mix(rough, 0.88, whitening * 0.6), 0.10, 0.95);
 	METALLIC = metal * (1.0 - whitening * 0.8);
 }
@@ -212,6 +272,33 @@ void light() {
 				vec3 gold_tint = mix(vec3(1.0, 0.80, 0.28), spectral_rainbow(holo_phase * 1.3 + length(p) * 2.2), 0.42);
 				float gold_glint = pow(ndh, 5.5) * (0.45 + 0.65 * etch_ridges);
 				holo_spec = gold_tint * area * gold_glint * 0.95;
+			} else if (finish_mode == 5) {
+				// Cosmos Holo: espiral galáctica + orbes holográficos circulares bicapa + estrellas
+				float area = max(mask.r, max(mask.g * 0.26, mask.b * 0.14));
+				vec2 uv_a = vec2(UV.x, UV.y * 1.39);
+				vec2 sp = uv_a - vec2(0.52, 0.56);
+				float r_sp = length(sp);
+				float a_sp = atan(sp.y, sp.x);
+				float swirl = 0.5 + 0.5 * sin(a_sp * 3.0 + r_sp * 16.0 - holo_phase * 2.2);
+
+				vec2 cell1 = floor(uv_a * 11.0);
+				vec2 f1 = fract(uv_a * 11.0) - vec2(0.5);
+				float h1 = hash21(cell1);
+				float orb1 = smoothstep(0.36, 0.10, length(f1 - (vec2(h1, fract(h1 * 17.3)) - 0.5) * 0.36)) * step(0.42, h1);
+
+				vec2 cell2 = floor(uv_a * 22.0 + vec2(4.7, 2.3));
+				vec2 f2 = fract(uv_a * 22.0 + vec2(4.7, 2.3)) - vec2(0.5);
+				float h2 = hash21(cell2);
+				float orb2 = smoothstep(0.32, 0.08, length(f2)) * step(0.68, h2);
+
+				float star = step(0.94, hash21(floor(uv_a * 72.0))) * (0.5 + 0.5 * sin(holo_phase * 8.0 + h1 * 19.0));
+				vec3 cosmos_prism = mix(
+					spectral_rainbow(holo_phase * 1.35 + swirl * 0.75 + UV.y * 1.1),
+					vec3(0.42, 0.84, 1.0),
+					0.24
+				);
+				float orb_flash = pow(ndh, 6.2) * (0.22 + 0.38 * swirl + 0.78 * orb1 + 0.58 * orb2 + 1.05 * star);
+				holo_spec = cosmos_prism * area * orb_flash * 0.72;
 			}
 
 			// Compresión HDR suave para preservar saturación arcoíris y evitar blanco nuclear bajo Tasación Intensa
@@ -219,17 +306,21 @@ void light() {
 			SPECULAR_LIGHT += holo_contrib / (vec3(1.0) + holo_contrib * 0.45);
 		}
 
-		// Micro-rayones superficiales: casi invisibles de frente, destellan fuerte en el ángulo de la lámpara
+		// Print lines rectas de imprenta (invisibles de frente, destellan al inclinar) y rayones diagonales de uso
 		for (int i = 0; i < 4; i++) {
 			if (i >= scratch_count) break;
 			vec2 perp_dir = vec2(0.0, 1.0);
-			float g = eval_scratch_groove(UV, scratch_data[i], perp_dir);
+			float is_pl = 0.0;
+			float g = eval_scratch_groove(UV, scratch_data[i], perp_dir, is_pl);
 			float sev = get_vec4_comp(scratch_severities, i);
 			if (g > 0.001 && sev > 0.001) {
 				vec3 groove_n_dir = normalize(t_vs * perp_dir.x + b_vs * perp_dir.y);
 				float aniso = abs(dot(h, groove_n_dir));
-				float glint = pow(ndh, 14.0) * (0.35 + 0.65 * aniso);
-				SPECULAR_LIGHT += vec3(1.0, 0.98, 0.94) * g * sev * glint * 3.2 * radiance * ndl;
+				float spec_exp = mix(14.0, 28.0, is_pl);
+				float aniso_mix = mix(0.35 + 0.65 * aniso, 0.20 + 0.80 * aniso, is_pl);
+				float glint_gain = mix(3.2, 2.6, is_pl);
+				float glint = pow(ndh, spec_exp) * aniso_mix;
+				SPECULAR_LIGHT += vec3(1.0, 0.98, 0.94) * g * sev * glint * glint_gain * radiance * ndl;
 			}
 		}
 	}

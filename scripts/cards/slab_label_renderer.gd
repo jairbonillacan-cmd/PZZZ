@@ -186,8 +186,8 @@ static func _bake_via_subviewports(
 	await tree.process_frame
 	await tree.process_frame
 
-	var tex_fa: ImageTexture = await _readback_vp_texture(vp_fa, tree)
-	var tex_ba: ImageTexture = await _readback_vp_texture(vp_ba, tree)
+	var tex_fa: ImageTexture = await _readback_vp_texture(vp_fa, tree) if is_instance_valid(vp_fa) else null
+	var tex_ba: ImageTexture = await _readback_vp_texture(vp_ba, tree) if is_instance_valid(vp_ba) else null
 	var tex_fm: ImageTexture = null
 	var tex_bm: ImageTexture = null
 
@@ -197,8 +197,8 @@ static func _bake_via_subviewports(
 		tex_fm = ImageTexture.create_from_image(black_img)
 		tex_bm = tex_fm
 	else:
-		tex_fm = await _readback_vp_texture(vp_fm, tree)
-		tex_bm = await _readback_vp_texture(vp_bm, tree)
+		tex_fm = await _readback_vp_texture(vp_fm, tree) if is_instance_valid(vp_fm) else null
+		tex_bm = await _readback_vp_texture(vp_bm, tree) if is_instance_valid(vp_bm) else null
 
 	var bundle: Dictionary = {}
 	if tex_fa != null:
@@ -214,9 +214,10 @@ static func _bake_via_subviewports(
 		CardRenderCache.put_slab_bundle(cache_key, bundle)
 		_apply_bundle_to_mats(bundle, front_mat, back_mat)
 
-	for vp_item: SubViewport in [vp_fa, vp_ba, vp_fm, vp_bm]:
-		if vp_item != null and is_instance_valid(vp_item):
-			vp_item.queue_free()
+	var vps: Array[Variant] = [vp_fa, vp_ba, vp_fm, vp_bm]
+	for vp_item: Variant in vps:
+		if vp_item != null and is_instance_valid(vp_item) and vp_item is SubViewport:
+			(vp_item as SubViewport).queue_free()
 
 
 static func _spawn_label_vp(
@@ -361,7 +362,7 @@ class SlabLabelCanvas extends Control:
 		# Bloque izquierdo equilibrado (x = 56..816): datos carta + código de barras ancho
 		var lx: float = 56.0
 		var left_max_w: float = 758.0
-		_draw_bold_text(font, Vector2(lx, 54.0), "2026 DEKIMON TCG  •  GPR", 30, ink_sub, HORIZONTAL_ALIGNMENT_LEFT, left_max_w, 1)
+		_draw_bold_text(font, Vector2(lx, 54.0), "%s DEKIMON TCG  •  %s" % [_set_year_str(), _set_code_str()], 30, ink_sub, HORIZONTAL_ALIGNMENT_LEFT, left_max_w, 1)
 
 		var card_title: String = _def.name.to_upper()
 		var name_sz: int = _fit_font_size(font, card_title, left_max_w, 50, 28)
@@ -544,7 +545,7 @@ class SlabLabelCanvas extends Control:
 		var lx: float = 48.0
 		var lw: float = 826.0
 
-		_draw_bold_text(font, Vector2(lx, 36.0), "2026 DEKIMON TCG  •  GPR", 25, c_secondary, HORIZONTAL_ALIGNMENT_LEFT, 540.0, 1)
+		_draw_bold_text(font, Vector2(lx, 36.0), "%s DEKIMON TCG  •  %s" % [_set_year_str(), _set_code_str()], 25, c_secondary, HORIZONTAL_ALIGNMENT_LEFT, 540.0, 1)
 		_draw_bold_text(font, Vector2(lx, 36.0), "SET #%s" % _def.collector_number, 25, c_primary, HORIZONTAL_ALIGNMENT_RIGHT, lw, 2)
 
 		var cname: String = _def.name.to_upper()
@@ -712,8 +713,8 @@ class SlabLabelCanvas extends Control:
 		draw_rect(badge, silver, false, 2.5)
 		_draw_bold_text(font, Vector2(badge.position.x, badge.position.y + 6.0), "CGA", 28, white, HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, 2)
 
-		_draw_bold_text(font, Vector2(180.0, 44.0), "2026 DEKIMON TCG", 26, text_muted, HORIZONTAL_ALIGNMENT_LEFT, 420.0, 1)
-		_draw_bold_text(font, Vector2(560.0, 44.0), "GPR  #%s" % _def.collector_number, 26, silver, HORIZONTAL_ALIGNMENT_RIGHT, 296.0, 2)
+		_draw_bold_text(font, Vector2(180.0, 44.0), "%s DEKIMON TCG" % _set_year_str(), 26, text_muted, HORIZONTAL_ALIGNMENT_LEFT, 420.0, 1)
+		_draw_bold_text(font, Vector2(560.0, 44.0), "%s  #%s" % [_set_code_str(), _def.collector_number], 26, silver, HORIZONTAL_ALIGNMENT_RIGHT, 296.0, 2)
 
 		var cname: String = _def.name.to_upper()
 		var name_sz: int = _fit_font_size(font, cname, 812.0, 50, 28)
@@ -776,8 +777,8 @@ class SlabLabelCanvas extends Control:
 		draw_rect(badge, gold, false, 3.0)
 		_draw_bold_text(font, Vector2(badge.position.x, badge.position.y + 6.0), "CGA", 28, gold, HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, 2)
 
-		_draw_bold_text(font, Vector2(184.0, 48.0), "2026 DEKIMON TCG", 26, gold_soft, HORIZONTAL_ALIGNMENT_LEFT, 420.0, 1)
-		_draw_bold_text(font, Vector2(560.0, 48.0), "GPR  #%s" % _def.collector_number, 26, gold, HORIZONTAL_ALIGNMENT_RIGHT, 296.0, 2)
+		_draw_bold_text(font, Vector2(184.0, 48.0), "%s DEKIMON TCG" % _set_year_str(), 26, gold_soft, HORIZONTAL_ALIGNMENT_LEFT, 420.0, 1)
+		_draw_bold_text(font, Vector2(560.0, 48.0), "%s  #%s" % [_set_code_str(), _def.collector_number], 26, gold, HORIZONTAL_ALIGNMENT_RIGHT, 296.0, 2)
 
 		var cname: String = _def.name.to_upper()
 		var name_sz: int = _fit_font_size(font, cname, 810.0, 50, 28)
@@ -890,7 +891,7 @@ class SlabLabelCanvas extends Control:
 		var lx: float = 46.0
 		var lw: float = 602.0
 
-		var top_meta: String = "2026 DEKIMON TCG  //  GPR #%s" % _def.collector_number
+		var top_meta: String = "%s DEKIMON TCG  //  %s #%s" % [_set_year_str(), _set_code_str(), _def.collector_number]
 		var tm_sz: int = _fit_font_size(font, top_meta, lw, 26, 19)
 		_draw_bold_text(font, Vector2(lx, 38.0), top_meta, tm_sz, etch_mid, HORIZONTAL_ALIGNMENT_LEFT, lw, 2)
 
@@ -1105,11 +1106,30 @@ class SlabLabelCanvas extends Control:
 			var col: Color = top_col.lerp(bot_col, t)
 			draw_rect(Rect2(rect.position.x, rect.position.y + float(i) * step_h, rect.size.x, step_h + 1.0), col, true)
 
+	func _set_year_str() -> String:
+		if _def != null and _def.set_id == "set_vintage_1999":
+			return "1999"
+		return "2026"
+
+	func _set_code_str() -> String:
+		if _def == null:
+			return "GPR"
+		match _def.set_id:
+			"set_02_abyss":
+				return "EAB"
+			"set_vintage_1999":
+				return "ORI 1ST"
+		return "GPR"
+
 	func _format_finish_label(card_def: CardDefinition, card_inst: CardInstance) -> String:
 		var fin: String = card_inst.finish.to_lower()
 		match fin:
 			"gold_etched":
 				return "HYPER RARE GOLD ETCHED"
+			"cosmos_holo":
+				if card_def.set_id == "set_vintage_1999":
+					return "1ST ED. COSMOS HOLO"
+				return "COSMOS HOLO FOIL"
 			"full_art_holo":
 				if card_def.rarity == "illustration_rare":
 					return "ILLUSTRATION RARE"

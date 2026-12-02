@@ -1,0 +1,1118 @@
+class_name CareerManager
+extends Node
+## Autoload (CareerData): coordina Perfil, Inventario, Economía, Envíos de Gradeo, Mercado, Convenciones y Guardado.
+
+var profile: PlayerProfile = null
+var inventory: InventoryService = InventoryService.new()
+var grading_orders: Array[GradingOrder] = []
+var active_listings: Dictionary = {}
+var buyer_offers: Array[Dictionary] = []
+var daily_prospects: Array[Dictionary] = []
+var active_convention: Dictionary = {}
+var active_bounties: Array[Dictionary] = []
+var daily_auctions: Array[Dictionary] = []
+var neighbor_booths: Array[Dictionary] = []
+
+var active_slot: int = 1
+var auto_persist_enabled: bool = false
+var enforce_costs_in_headless: bool = false
+
+var _has_restorable_session: bool = false
+var _active_save_path: String = SaveService.DEFAULT_SAVE_PATH
+var _order_seq: int = 1
+var _prospects_day: int = 0
+var _auctions_day: int = 0
+
+
+func _ready() -> void:
+	var career_cfg: Dictionary = _get_career_config()
+	profile = PlayerProfile.create_default(career_cfg)
+	inventory = InventoryService.new()
+	_clear_dynamic_career_tables()
+
+	if DisplayServer.get_name() == "headless":
+		auto_persist_enabled = false
+		_has_restorable_session = false
+		return
+
+	auto_persist_enabled = true
+	if SaveService.has_save(_active_save_path):
+		load_from_path(_active_save_path)
+	ensure_daily_prospects()
+	ensure_bounties_and_auctions()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and auto_persist_enabled:
+		save_now()
+
+
+func should_enforce_costs() -> bool:
+	if profile != null and profile.sandbox_free_mode:
+		return false
+	if DisplayServer.get_name() == "headless":
+		return enforce_costs_in_headless
+	return true
+
+
+func set_sandbox_free_mode(enabled: bool) -> void:
+	if profile == null:
+		return
+	profile.sandbox_free_mode = enabled
+	_emit_career_changed()
+	_auto_save_if_enabled()
+
+
+func has_restorable_session() -> bool:
+	return _has_restorable_session
+
+
+func begin_fresh_showcase_session() -> void:
+	var career_cfg: Dictionary = _get_career_config()
+	profile = PlayerProfile.create_default(career_cfg)
+	inventory.clear()
+	_clear_dynamic_career_tables()
+	_has_restorable_session = false
+	ensure_daily_prospects()
+	ensure_bounties_and_auctions()
+
+
+func register_showcase_cards(cards: Array[CardInstance]) -> void:
+	for i: int in range(cards.size()):
+		var inst: CardInstance = cards[i]
+		if inst == null:
+			continue
+		inventory.register_new_card(inst, InventoryEntry.LOC_PLAYMAT, i, profile.current_day)
+		profile.record_card_discovered(inst.definition_id, inst.finish)
+	if auto_persist_enabled:
+		_has_restorable_session = true
+	_emit_career_changed()
+	_auto_save_if_enabled()
+
+
+func get_selected_pack_set_id() -> String:
+	if profile == null:
+		return PlayerProfile.DEFAULT_SET_ID
+	return profile.resolve_active_pack_set_id()
+
+
+func set_selected_pack_set_id(set_id: String) -> void:
+	if profile == null or set_id.is_empty():
+		return
+	profile.selected_pack_set_id = set_id
+	_emit_career_changed()
+	_auto_save_if_enabled()
+
+
+func cycle_selected_pack_set() -> String:
+	if profile == null:
+		return PlayerProfile.DEFAULT_SET_ID
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var set_ids: Array[String] = []
+	if card_db != null and card_db.has_method("get_set_ids"):
+		var raw_ids: Variant = card_db.call("get_set_ids")
+		if raw_ids is Array:
+			for sid_v: Variant in (raw_ids as Array):
+				set_ids.append(str(sid_v))
+	if set_ids.is_empty():
+		set_ids = ["set_01_origins", "set_02_abyss", "set_vintage_1999"]
+	var cur: String = profile.selected_pack_set_id
+	var idx: int = set_ids.find(cur)
+	var next_id: String = set_ids[(idx + 1) % set_ids.size()]
+	profile.selected_pack_set_id = next_id
+	_emit_career_changed()
+	_auto_save_if_enabled()
+	return next_id
+
+
+func get_pack_stock_summary() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var set_ids: Array[String] = ["set_01_origins", "set_02_abyss", "set_vintage_1999"]
+	if card_db != null and card_db.has_method("get_set_ids"):
+		var raw_ids: Variant = card_db.call("get_set_ids")
+		if raw_ids is Array and not (raw_ids as Array).is_empty():
+			set_ids.clear()
+			for sid_v: Variant in (raw_ids as Array):
+				set_ids.append(str(sid_v))
+	for sid: String in set_ids:
+		var cnt: int = profile.get_packs_for_set(sid) if profile != null else 0
+		var code: String = str(card_db.call("get_set_code", sid)) if (card_db != null and card_db.has_method("get_set_code")) else sid
+		var dname: String = str(card_db.call("get_set_display_name", sid)) if (card_db != null and card_db.has_method("get_set_display_name")) else sid
+		result.append({
+			"set_id": sid,
+			"code": code,
+			"name": dname,
+			"count": cnt,
+		})
+	return result
+
+
+func try_consume_pack_for_opening() -> Dictionary:
+	if profile == null:
+		return {"ok": false, "set_id": PlayerProfile.DEFAULT_SET_ID, "reason": "Perfil no inicializado."}
+	var active_set: String = profile.resolve_active_pack_set_id()
+	if not should_enforce_costs():
+		return {"ok": true, "set_id": active_set, "reason": ""}
+	if not profile.consume_pack_for_set(active_set):
+		return {
+			"ok": false,
+			"set_id": active_set,
+			"reason": "Sin sobres sellados en la caja. Compra más en el Portátil / Tienda [M].",
+		}
+	_emit_career_changed()
+	_auto_save_if_enabled()
+	return {"ok": true, "set_id": active_set, "reason": ""}
+
+
+func get_upgrades_catalog() -> Array[Dictionary]:
+	return UpgradeService.get_catalog(_get_upgrades_config())
+
+
+func purchase_upgrade(upgrade_id: String) -> Dictionary:
+	var res: Dictionary = UpgradeService.purchase_upgrade(profile, upgrade_id, _get_upgrades_config())
+	if bool(res.get("ok", false)):
+		if DisplayServer.get_name() != "headless":
+			var audio: Node = get_node_or_null("/root/DeskAudio")
+			if audio != null and audio.has_method("play_milestone_fanfare"):
+				audio.call("play_milestone_fanfare")
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return res
+
+
+func clean_card_surface(card: CardInstance) -> Dictionary:
+	if card == null:
+		return {"ok": false, "reason": "Carta inválida."}
+	if should_enforce_costs() and (profile == null or not profile.has_upgrade("microfiber_kit")):
+		return {
+			"ok": false,
+			"reason": "Necesitas el Paño de Microfibra Pro ($35 en Tienda [M]) para limpiar polvo.",
+		}
+	var res: Dictionary = GradingService.clean_card_surface(card)
+	if bool(res.get("ok", false)):
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return res
+
+
+func crack_card_slab(card_uid: String) -> Dictionary:
+	if profile == null or inventory == null or card_uid.is_empty():
+		return {"ok": false, "damaged": false, "reason": "Slab no encontrado."}
+	var entry: InventoryEntry = inventory.get_entry(card_uid)
+	if entry == null or entry.card == null:
+		return {"ok": false, "damaged": false, "reason": "Slab no encontrado en inventario."}
+	if entry.location == InventoryEntry.LOC_IN_GRADING or entry.location == InventoryEntry.LOC_LISTED_FOR_SALE:
+		return {"ok": false, "damaged": false, "reason": "Retira la carta del mercado o envío antes de abrir el Slab."}
+
+	var has_tool: bool = profile.has_upgrade("slab_cracker_pro")
+	var seed_val: int = absi(card_uid.hash()) ^ (profile.current_day * 1013 + entry.card.psa_grade * 71)
+	var res: Dictionary = GradingService.crack_slab(entry.card, has_tool, seed_val)
+	if bool(res.get("ok", false)):
+		if entry.location == InventoryEntry.LOC_SLAB_VAULT:
+			entry.location = InventoryEntry.LOC_BINDER
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return res
+
+
+func try_change_card_protection(card: CardInstance, target_protection: String) -> Dictionary:
+	var res: Dictionary = EconomyService.try_apply_protection(profile, card, target_protection, should_enforce_costs())
+	if bool(res.get("ok", false)):
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return res
+
+
+func try_charge_express_grade(company_code: String) -> Dictionary:
+	if not should_enforce_costs():
+		return {"ok": true, "fee_usd": 0.0, "reason": ""}
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var comp_cfg: Dictionary = card_db.call("get_grading_config", company_code) if card_db != null else {}
+	var econ_cfg: Dictionary = _get_economy_config()
+	var base_fee: float = float(comp_cfg.get("submission_fee_usd", 15.0))
+	var mult: float = float(econ_cfg.get("express_grading_fee_mult", 2.0))
+	var express_fee: float = snappedf(base_fee * mult, 0.01)
+	if not profile.try_spend_cash(express_fee, "express_grade", "Gradeo Express %s" % company_code.to_upper()):
+		return {
+			"ok": false,
+			"fee_usd": express_fee,
+			"reason": "Gradeo Express %s cuesta $%.2f (tienes $%.2f). Usa [N] Envío en Lote ($%.0f) para ahorrar." % [
+				company_code.to_upper(), express_fee, profile.cash_usd, base_fee,
+			],
+		}
+	_emit_career_changed()
+	_auto_save_if_enabled()
+	return {"ok": true, "fee_usd": express_fee, "reason": ""}
+
+
+func get_express_grade_fee(company_code: String) -> float:
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var comp_cfg: Dictionary = card_db.call("get_grading_config", company_code) if card_db != null else {}
+	var econ_cfg: Dictionary = _get_economy_config()
+	var base_fee: float = float(comp_cfg.get("submission_fee_usd", 15.0))
+	return snappedf(base_fee * float(econ_cfg.get("express_grading_fee_mult", 2.0)), 0.01)
+
+
+func purchase_shop_item(item_id: String) -> Dictionary:
+	var res: Dictionary = EconomyService.purchase_shop_item(profile, item_id, _get_economy_config())
+	if bool(res.get("ok", false)):
+		if DisplayServer.get_name() != "headless":
+			var audio: Node = get_node_or_null("/root/DeskAudio")
+			if audio != null and audio.has_method("play_cash_register"):
+				audio.call("play_cash_register")
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return res
+
+
+func register_opened_pack(cards: Array[CardInstance]) -> void:
+	profile.packs_opened_total += 1
+	for i: int in range(cards.size()):
+		var inst: CardInstance = cards[i]
+		if inst == null:
+			continue
+		inventory.register_new_card(inst, InventoryEntry.LOC_PLAYMAT, i, profile.current_day)
+		profile.record_card_discovered(inst.definition_id, inst.finish)
+	if auto_persist_enabled:
+		_has_restorable_session = true
+	_emit_career_changed()
+	_auto_save_if_enabled()
+
+
+func place_card_on_playmat(card: CardInstance, slot_idx: int) -> void:
+	if card == null:
+		return
+	if not inventory.has_uid(card.instance_uid):
+		inventory.register_new_card(card, InventoryEntry.LOC_PLAYMAT, slot_idx, profile.current_day)
+	else:
+		inventory.move_to_slot(card.instance_uid, InventoryEntry.LOC_PLAYMAT, slot_idx)
+	profile.record_card_discovered(card.definition_id, card.finish)
+	_emit_career_changed()
+	_auto_save_if_enabled()
+
+
+func place_card_on_shelf(card: CardInstance, slot_idx: int) -> void:
+	if card == null:
+		return
+	if not inventory.has_uid(card.instance_uid):
+		inventory.register_new_card(card, InventoryEntry.LOC_TROPHY_SHELF, slot_idx, profile.current_day)
+	else:
+		inventory.move_to_slot(card.instance_uid, InventoryEntry.LOC_TROPHY_SHELF, slot_idx)
+	profile.record_card_discovered(card.definition_id, card.finish)
+	_emit_career_changed()
+	_auto_save_if_enabled()
+
+
+func stow_card_instance(card: CardInstance) -> String:
+	if card == null:
+		return ""
+	if not inventory.has_uid(card.instance_uid):
+		var entry: InventoryEntry = inventory.register_new_card(card, "", -1, profile.current_day)
+		profile.record_card_discovered(card.definition_id, card.finish)
+		_emit_career_changed()
+		_auto_save_if_enabled()
+		return entry.location if entry != null else ""
+	var dest: String = inventory.move_to_storage(card.instance_uid)
+	_emit_career_changed()
+	_auto_save_if_enabled()
+	return dest
+
+
+func stow_all_playmat_cards() -> int:
+	var moved: int = inventory.stow_all_from_location(InventoryEntry.LOC_PLAYMAT)
+	if moved > 0:
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return moved
+
+
+func notify_card_mutated(card: CardInstance, was_newly_graded: bool = false) -> void:
+	if card == null:
+		return
+	if not inventory.has_uid(card.instance_uid):
+		inventory.register_new_card(card, "", -1, profile.current_day)
+	if was_newly_graded:
+		profile.cards_graded_total += 1
+	inventory.sync_card_graded_state(card.instance_uid)
+	profile.record_card_discovered(card.definition_id, card.finish)
+	_emit_career_changed()
+	_auto_save_if_enabled()
+
+
+func toggle_card_favorite(uid: String) -> bool:
+	var next_fav: bool = inventory.toggle_favorite(uid)
+	_emit_career_changed()
+	_auto_save_if_enabled()
+	return next_fav
+
+
+# =============================================================================
+# Fase 3: Envíos de Gradeo por Lotes y Ciclo de Días
+# =============================================================================
+
+func submit_grading_batch(card_uids: Array[String], company_code: String) -> Dictionary:
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var comp_cfg: Dictionary = card_db.call("get_grading_config", company_code) if card_db != null else {}
+	var res: Dictionary = GradingSubmissionService.submit_batch(
+		profile,
+		inventory,
+		grading_orders,
+		card_uids,
+		comp_cfg,
+		_get_economy_config(),
+		_order_seq
+	)
+	if bool(res.get("ok", false)):
+		_order_seq += 1
+		var order: GradingOrder = res.get("order", null) as GradingOrder
+		if order != null:
+			for uid: String in order.card_uids:
+				_emit_card_removed_from_world(uid)
+		if DisplayServer.get_name() != "headless":
+			var audio: Node = get_node_or_null("/root/DeskAudio")
+			if audio != null and audio.has_method("play_parcel_tape"):
+				audio.call("play_parcel_tape")
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return res
+
+
+func get_ready_grading_orders() -> Array[GradingOrder]:
+	var result: Array[GradingOrder] = []
+	for o: GradingOrder in grading_orders:
+		if o != null and o.status == GradingOrder.STATUS_READY:
+			result.append(o)
+	return result
+
+
+func get_ready_grading_orders_count() -> int:
+	return get_ready_grading_orders().size()
+
+
+func get_in_transit_grading_orders_count() -> int:
+	var cnt: int = 0
+	for o: GradingOrder in grading_orders:
+		if o != null and o.status == GradingOrder.STATUS_IN_TRANSIT:
+			cnt += 1
+	return cnt
+
+
+func unbox_grading_order(order_id: String) -> Array[Dictionary]:
+	var target: GradingOrder = null
+	for o: GradingOrder in grading_orders:
+		if o != null and o.order_id == order_id:
+			target = o
+			break
+	if target == null or target.status != GradingOrder.STATUS_READY:
+		return []
+
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var comp_cfg: Dictionary = card_db.call("get_grading_config", target.company_code) if card_db != null else {}
+	var defs_map: Dictionary = card_db.call("get_cards_by_id_map") if card_db != null else {}
+	var reports: Array[Dictionary] = GradingSubmissionService.unbox_order(
+		target,
+		profile,
+		inventory,
+		comp_cfg,
+		defs_map
+	)
+	if not reports.is_empty():
+		if DisplayServer.get_name() != "headless":
+			var audio: Node = get_node_or_null("/root/DeskAudio")
+			if audio != null and audio.has_method("play_grade_fanfare"):
+				var best_grade: int = 8
+				for rep: Dictionary in reports:
+					var g: int = int(rep.get("grade", 8))
+					if bool(rep.get("is_black_label", false)) or bool(rep.get("is_error_certified", false)) or g >= 10:
+						best_grade = 10
+				audio.call("play_grade_fanfare", best_grade)
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return reports
+
+
+func advance_day() -> Dictionary:
+	if profile == null:
+		return {}
+	profile.current_day += 1
+	var arrived: Array[GradingOrder] = GradingSubmissionService.process_arrivals_for_day(profile.current_day, grading_orders)
+
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var defs_map: Dictionary = card_db.call("get_cards_by_id_map") if card_db != null else {}
+	var companies: Dictionary = card_db.call("get_all_grading_companies") if card_db != null else {}
+	var new_offers: Array[Dictionary] = MarketService.generate_offers_for_listings(
+		profile.current_day,
+		inventory,
+		active_listings,
+		buyer_offers,
+		defs_map,
+		companies,
+		_get_market_config(),
+		false,
+		profile.has_upgrade("wall_display_case")
+	)
+
+	daily_prospects = _build_prospects_for_day(profile.current_day)
+	_prospects_day = profile.current_day
+	ensure_bounties_and_auctions(true)
+
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and events.has_signal("day_advanced"):
+		events.emit_signal("day_advanced", profile.current_day, profile.get_weekday_name(), arrived.size(), new_offers.size())
+	if DisplayServer.get_name() != "headless":
+		var audio_d: Node = get_node_or_null("/root/DeskAudio")
+		if audio_d != null and audio_d.has_method("play_day_chime"):
+			audio_d.call("play_day_chime")
+	_emit_career_changed()
+	_auto_save_if_enabled()
+	return {
+		"day": profile.current_day,
+		"weekday": profile.get_weekday_name(),
+		"is_weekend": profile.is_weekend(),
+		"arrived_orders": arrived.size(),
+		"new_offers": new_offers.size(),
+	}
+
+
+# =============================================================================
+# Fase 4: Mercado de Compradores y Caza de Cartas Raw
+# =============================================================================
+
+func get_daily_market_trend() -> Dictionary:
+	return MarketService.get_daily_trend(profile.current_day if profile != null else 1, _get_market_config())
+
+
+func list_card_for_sale(uid: String, asking_price_usd: float) -> bool:
+	var ok: bool = MarketService.list_card_for_sale(inventory, active_listings, uid, asking_price_usd, profile.current_day)
+	if not ok:
+		return false
+	_emit_card_removed_from_world(uid)
+
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db != null:
+		var defs_map: Dictionary = card_db.call("get_cards_by_id_map")
+		var companies: Dictionary = card_db.call("get_all_grading_companies")
+		MarketService.generate_offers_for_listings(
+			profile.current_day,
+			inventory,
+			active_listings,
+			buyer_offers,
+			defs_map,
+			companies,
+			_get_market_config(),
+			false,
+			profile.has_upgrade("wall_display_case")
+		)
+
+	_emit_career_changed()
+	_auto_save_if_enabled()
+	return true
+
+
+func unlist_card(uid: String) -> bool:
+	var ok: bool = MarketService.unlist_card(inventory, active_listings, buyer_offers, uid)
+	if ok:
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return ok
+
+
+func accept_buyer_offer(offer_id: String) -> Dictionary:
+	var res: Dictionary = MarketService.accept_offer(
+		offer_id,
+		buyer_offers,
+		active_listings,
+		profile,
+		inventory,
+		_get_economy_config()
+	)
+	if bool(res.get("ok", false)):
+		var uid: String = str(res.get("uid", ""))
+		if not uid.is_empty():
+			_emit_card_removed_from_world(uid)
+		if DisplayServer.get_name() != "headless":
+			var audio: Node = get_node_or_null("/root/DeskAudio")
+			if audio != null and audio.has_method("play_cash_register"):
+				audio.call("play_cash_register")
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return res
+
+
+func reject_buyer_offer(offer_id: String) -> bool:
+	for i: int in range(buyer_offers.size()):
+		if str(buyer_offers[i].get("offer_id", "")) == offer_id:
+			buyer_offers.remove_at(i)
+			_emit_career_changed()
+			_auto_save_if_enabled()
+			return true
+	return false
+
+
+func ensure_daily_prospects() -> Array[Dictionary]:
+	var cur_day: int = profile.current_day if profile != null else 1
+	if _prospects_day != cur_day or daily_prospects.is_empty():
+		daily_prospects = _build_prospects_for_day(cur_day)
+		_prospects_day = cur_day
+	return daily_prospects
+
+
+func find_prospect(prospect_id: String) -> Dictionary:
+	ensure_daily_prospects()
+	for p: Dictionary in daily_prospects:
+		if str(p.get("prospect_id", "")) == prospect_id:
+			return p
+	return {}
+
+
+func purchase_raw_prospect(prospect_id: String) -> Dictionary:
+	ensure_daily_prospects()
+	var res: Dictionary = MarketService.purchase_raw_prospect(prospect_id, daily_prospects, profile, inventory)
+	if bool(res.get("ok", false)):
+		if DisplayServer.get_name() != "headless":
+			var audio: Node = get_node_or_null("/root/DeskAudio")
+			if audio != null and audio.has_method("play_cash_register"):
+				audio.call("play_cash_register")
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return res
+
+
+# =============================================================================
+# Encargos VIP y Subastas Nocturnas Relámpago
+# =============================================================================
+
+func ensure_bounties_and_auctions(force_refresh_auctions: bool = false) -> void:
+	var cur_day: int = profile.current_day if profile != null else 1
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var companies: Dictionary = card_db.call("get_all_grading_companies") if card_db != null else {}
+	var all_cards: Array[CardDefinition] = _get_all_catalog_cards()
+	var vintage_cards: Array[CardDefinition] = _get_set_cards("set_vintage_1999")
+	active_bounties = BountyAuctionService.ensure_bounties(cur_day, active_bounties, all_cards, companies)
+	if force_refresh_auctions or _auctions_day != cur_day or daily_auctions.is_empty():
+		daily_auctions = BountyAuctionService.generate_daily_auctions(cur_day, all_cards, vintage_cards, companies)
+		_auctions_day = cur_day
+
+
+func fulfill_vip_bounty(bounty_id: String, card_uid: String) -> Dictionary:
+	ensure_bounties_and_auctions()
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var defs_map: Dictionary = card_db.call("get_cards_by_id_map") if card_db != null else {}
+	var companies: Dictionary = card_db.call("get_all_grading_companies") if card_db != null else {}
+	var res: Dictionary = BountyAuctionService.fulfill_bounty(
+		bounty_id,
+		card_uid,
+		active_bounties,
+		profile,
+		inventory,
+		defs_map,
+		companies
+	)
+	if bool(res.get("ok", false)):
+		_emit_card_removed_from_world(card_uid)
+		if DisplayServer.get_name() != "headless":
+			var audio: Node = get_node_or_null("/root/DeskAudio")
+			if audio != null and audio.has_method("play_milestone_fanfare"):
+				audio.call("play_milestone_fanfare")
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return res
+
+
+func bid_on_auction(lot_id: String) -> Dictionary:
+	ensure_bounties_and_auctions()
+	var res: Dictionary = BountyAuctionService.place_auction_bid(lot_id, daily_auctions, profile, inventory)
+	if bool(res.get("ok", false)):
+		var st: String = str(res.get("status", ""))
+		if DisplayServer.get_name() != "headless":
+			var audio: Node = get_node_or_null("/root/DeskAudio")
+			if audio != null:
+				if st == "won" and audio.has_method("play_cash_register"):
+					audio.call("play_cash_register")
+				elif st == "lost" and audio.has_method("play_error_buzz"):
+					audio.call("play_error_buzz")
+				elif audio.has_method("play_ui_tick"):
+					audio.call("play_ui_tick")
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return res
+
+
+# =============================================================================
+# Fase 5: Convención de Fin de Semana (Card Show)
+# =============================================================================
+
+func start_convention(tier_id: String, showcase_uids: Array[String], allow_weekday_pass: bool = true) -> Dictionary:
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var defs_map: Dictionary = card_db.call("get_cards_by_id_map") if card_db != null else {}
+	var companies: Dictionary = card_db.call("get_all_grading_companies") if card_db != null else {}
+	var res: Dictionary = ConventionService.start_session(
+		profile,
+		inventory,
+		tier_id,
+		showcase_uids,
+		defs_map,
+		companies,
+		_get_convention_config(),
+		allow_weekday_pass
+	)
+	if bool(res.get("ok", false)):
+		var raw_s: Variant = res.get("session", {})
+		active_convention = raw_s if raw_s is Dictionary else {}
+		var modern_cards: Array[CardDefinition] = _get_modern_cards()
+		var vintage_cards: Array[CardDefinition] = _get_set_cards("set_vintage_1999")
+		neighbor_booths = ConventionService.generate_neighbor_booths(
+			profile.current_day,
+			tier_id,
+			modern_cards,
+			vintage_cards,
+			companies
+		)
+		next_convention_encounter()
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return res
+
+
+func get_neighbor_booths() -> Array[Dictionary]:
+	return neighbor_booths
+
+
+func buy_from_neighbor_booth(booth_idx: int, item_id: String, haggle_discount: bool = false) -> Dictionary:
+	var res: Dictionary = ConventionService.buy_from_neighbor_booth(
+		neighbor_booths,
+		booth_idx,
+		item_id,
+		haggle_discount,
+		profile,
+		inventory
+	)
+	if bool(res.get("ok", false)):
+		if DisplayServer.get_name() != "headless":
+			var audio: Node = get_node_or_null("/root/DeskAudio")
+			if audio != null:
+				if bool(res.get("bought", false)) and audio.has_method("play_cash_register"):
+					audio.call("play_cash_register")
+				elif audio.has_method("play_ui_tick"):
+					audio.call("play_ui_tick")
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return res
+
+
+func next_convention_encounter() -> Dictionary:
+	if active_convention.is_empty():
+		return {}
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var defs_map: Dictionary = card_db.call("get_cards_by_id_map") if card_db != null else {}
+	var companies: Dictionary = card_db.call("get_all_grading_companies") if card_db != null else {}
+	var set_cards: Array[CardDefinition] = _get_modern_cards()
+	return ConventionService.generate_next_encounter(
+		active_convention,
+		inventory,
+		defs_map,
+		companies,
+		set_cards,
+		_get_market_config()
+	)
+
+
+func resolve_convention_haggle(action: String) -> Dictionary:
+	var res: Dictionary = ConventionService.resolve_haggle_action(active_convention, action, profile, inventory)
+	if bool(res.get("sold", false)):
+		var rem_uid: String = str(res.get("removed_uid", ""))
+		if not rem_uid.is_empty():
+			_emit_card_removed_from_world(rem_uid)
+		if DisplayServer.get_name() != "headless":
+			var audio: Node = get_node_or_null("/root/DeskAudio")
+			if audio != null and audio.has_method("play_cash_register"):
+				audio.call("play_cash_register")
+	_emit_career_changed()
+	_auto_save_if_enabled()
+	return res
+
+
+func resolve_convention_walkup(action: String) -> Dictionary:
+	var res: Dictionary = ConventionService.resolve_walkup_buy(active_convention, action, profile, inventory)
+	if bool(res.get("bought", false)) and DisplayServer.get_name() != "headless":
+		var audio: Node = get_node_or_null("/root/DeskAudio")
+		if audio != null and audio.has_method("play_cash_register"):
+			audio.call("play_cash_register")
+	_emit_career_changed()
+	_auto_save_if_enabled()
+	return res
+
+
+func resolve_convention_trade(accept: bool) -> Dictionary:
+	var res: Dictionary = ConventionService.resolve_live_trade(active_convention, accept, profile, inventory)
+	if bool(res.get("traded", false)):
+		var rem_uid: String = str(res.get("removed_uid", ""))
+		if not rem_uid.is_empty():
+			_emit_card_removed_from_world(rem_uid)
+		if DisplayServer.get_name() != "headless":
+			var audio: Node = get_node_or_null("/root/DeskAudio")
+			if audio != null and audio.has_method("play_cash_register"):
+				audio.call("play_cash_register")
+	_emit_career_changed()
+	_auto_save_if_enabled()
+	return res
+
+
+func finish_convention(advance_next_day: bool = true) -> Dictionary:
+	var summary: Dictionary = ConventionService.finish_session(active_convention, profile)
+	active_convention = {}
+	neighbor_booths.clear()
+	if advance_next_day:
+		advance_day()
+	else:
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return summary
+
+
+# =============================================================================
+# Guardado (3 Ranuras), Carga y Consultas de Portafolio
+# =============================================================================
+
+func get_slot_summaries() -> Array[Dictionary]:
+	return SaveService.list_slot_summaries(_get_career_config())
+
+
+func switch_save_slot(slot_index: int, start_fresh: bool = false) -> bool:
+	var clamped: int = clampi(slot_index, 1, SaveService.MAX_SLOTS)
+	active_slot = clamped
+	_active_save_path = SaveService.get_slot_path(clamped)
+	if start_fresh or not SaveService.has_save(_active_save_path):
+		reset_career(start_fresh)
+		if auto_persist_enabled:
+			save_now()
+		return true
+	return load_from_path(_active_save_path)
+
+
+func delete_save_slot(slot_index: int) -> bool:
+	var clamped: int = clampi(slot_index, 1, SaveService.MAX_SLOTS)
+	var path: String = SaveService.get_slot_path(clamped)
+	var removed: bool = SaveService.delete_save(path)
+	if clamped == active_slot:
+		reset_career(false)
+	return removed
+
+
+func save_now() -> bool:
+	return save_to_path(_active_save_path)
+
+
+func save_to_path(path: String) -> bool:
+	if profile == null or inventory == null:
+		return false
+	var orders_arr: Array[Dictionary] = []
+	for o: GradingOrder in grading_orders:
+		if o != null:
+			orders_arr.append(o.to_dict())
+	var extra: Dictionary = {
+		"order_seq": _order_seq,
+		"grading_orders": orders_arr,
+		"active_listings": active_listings.duplicate(true),
+		"buyer_offers": buyer_offers.duplicate(true),
+		"daily_prospects": daily_prospects.duplicate(true),
+		"prospects_day": _prospects_day,
+		"active_bounties": active_bounties.duplicate(true),
+		"daily_auctions": daily_auctions.duplicate(true),
+		"auctions_day": _auctions_day,
+	}
+	return SaveService.save_career(profile, inventory, path, extra)
+
+
+func load_from_path(path: String) -> bool:
+	var career_cfg: Dictionary = _get_career_config()
+	var res: Dictionary = SaveService.load_career(path, career_cfg)
+	if not bool(res.get("ok", false)):
+		return false
+	var raw_prof: Variant = res.get("profile", null)
+	var raw_inv: Variant = res.get("inventory", null)
+	if raw_prof is PlayerProfile:
+		profile = raw_prof
+	if raw_inv is InventoryService:
+		inventory = raw_inv
+
+	_clear_dynamic_career_tables()
+	var raw_extra: Variant = res.get("extra_state", {})
+	if raw_extra is Dictionary:
+		var extra: Dictionary = raw_extra
+		_order_seq = maxi(1, int(extra.get("order_seq", 1)))
+		var raw_orders: Variant = extra.get("grading_orders", [])
+		if raw_orders is Array:
+			var arr_o: Array = raw_orders
+			for item: Variant in arr_o:
+				if item is Dictionary:
+					grading_orders.append(GradingOrder.from_dict(item as Dictionary))
+		var raw_list: Variant = extra.get("active_listings", {})
+		if raw_list is Dictionary:
+			active_listings = (raw_list as Dictionary).duplicate(true)
+		var raw_off: Variant = extra.get("buyer_offers", [])
+		if raw_off is Array:
+			var arr_off: Array = raw_off
+			for item_o: Variant in arr_off:
+				if item_o is Dictionary:
+					buyer_offers.append((item_o as Dictionary).duplicate(true))
+		var raw_pr: Variant = extra.get("daily_prospects", [])
+		if raw_pr is Array:
+			var arr_pr: Array = raw_pr
+			for item_p: Variant in arr_pr:
+				if item_p is Dictionary:
+					daily_prospects.append((item_p as Dictionary).duplicate(true))
+		_prospects_day = int(extra.get("prospects_day", 0))
+		var raw_bn: Variant = extra.get("active_bounties", [])
+		if raw_bn is Array:
+			for item_b: Variant in (raw_bn as Array):
+				if item_b is Dictionary:
+					active_bounties.append((item_b as Dictionary).duplicate(true))
+		var raw_au: Variant = extra.get("daily_auctions", [])
+		if raw_au is Array:
+			for item_a: Variant in (raw_au as Array):
+				if item_a is Dictionary:
+					daily_auctions.append((item_a as Dictionary).duplicate(true))
+		_auctions_day = int(extra.get("auctions_day", 0))
+
+	ensure_daily_prospects()
+	ensure_bounties_and_auctions()
+	_has_restorable_session = true
+	_emit_career_changed()
+	return true
+
+
+func reset_career(delete_disk_save: bool = false) -> void:
+	var career_cfg: Dictionary = _get_career_config()
+	profile = PlayerProfile.create_default(career_cfg)
+	inventory.clear()
+	_clear_dynamic_career_tables()
+	_has_restorable_session = false
+	if delete_disk_save:
+		SaveService.delete_save(_active_save_path)
+	ensure_daily_prospects()
+	ensure_bounties_and_auctions()
+	_emit_career_changed()
+
+
+func get_portfolio_stats() -> Dictionary:
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db == null:
+		return {
+			"total_cards": inventory.get_total_count(),
+			"raw_count": 0,
+			"slab_count": 0,
+			"playmat_count": 0,
+			"shelf_count": 0,
+			"binder_count": 0,
+			"vault_count": 0,
+			"total_value_usd": 0.0,
+			"slabs_value_usd": 0.0,
+			"raw_value_usd": 0.0,
+		}
+	var defs_map: Dictionary = card_db.call("get_cards_by_id_map")
+	var companies: Dictionary = card_db.call("get_all_grading_companies")
+	return inventory.compute_portfolio_stats(defs_map, companies, "PCA")
+
+
+func get_set_dex_progress(set_id: String = "set_01_origins") -> Dictionary:
+	if profile == null:
+		return {
+			"discovered_species": 0,
+			"total_species": 0,
+			"discovered_variants": 0,
+			"total_variants": 0,
+			"completion_pct": 0.0,
+		}
+	return profile.get_set_dex_progress(_get_set_cards(set_id))
+
+
+func query_collection(filter_opts: Dictionary) -> Array[InventoryEntry]:
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db == null:
+		return inventory.get_all_entries()
+	var defs_map: Dictionary = card_db.call("get_cards_by_id_map")
+	var companies: Dictionary = card_db.call("get_all_grading_companies")
+	return inventory.query_collection(filter_opts, defs_map, companies, "PCA")
+
+
+func estimate_entry_value(entry: InventoryEntry) -> float:
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db == null:
+		return 0.0
+	var defs_map: Dictionary = card_db.call("get_cards_by_id_map")
+	var companies: Dictionary = card_db.call("get_all_grading_companies")
+	return inventory.estimate_entry_value(entry, defs_map, companies, "PCA")
+
+
+func get_milestones_status() -> Array[Dictionary]:
+	return MilestoneService.evaluate_milestones(
+		profile,
+		inventory,
+		_get_set_cards("set_01_origins"),
+		_get_milestones_config()
+	)
+
+
+func get_claimable_milestones_count() -> int:
+	var cnt: int = 0
+	for m: Dictionary in get_milestones_status():
+		if bool(m.get("can_claim", false)):
+			cnt += 1
+	return cnt
+
+
+func claim_milestone(milestone_id: String) -> Dictionary:
+	var res: Dictionary = MilestoneService.claim_milestone(
+		milestone_id,
+		profile,
+		inventory,
+		_get_set_cards("set_01_origins"),
+		_get_milestones_config()
+	)
+	if bool(res.get("ok", false)):
+		if DisplayServer.get_name() != "headless":
+			var audio: Node = get_node_or_null("/root/DeskAudio")
+			if audio != null and audio.has_method("play_milestone_fanfare"):
+				audio.call("play_milestone_fanfare")
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return res
+
+
+func get_net_worth_breakdown() -> Dictionary:
+	var stats: Dictionary = get_portfolio_stats()
+	var cash: float = profile.cash_usd if profile != null else 0.0
+	var slabs_val: float = float(stats.get("slabs_value_usd", 0.0))
+	var raw_val: float = float(stats.get("raw_value_usd", 0.0))
+	return {
+		"cash_usd": snappedf(cash, 0.01),
+		"slabs_value_usd": snappedf(slabs_val, 0.01),
+		"raw_value_usd": snappedf(raw_val, 0.01),
+		"net_worth_usd": snappedf(cash + slabs_val + raw_val, 0.01),
+	}
+
+
+func _get_milestones_config() -> Dictionary:
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db != null and card_db.has_method("get_milestones_config"):
+		var raw_cfg: Variant = card_db.call("get_milestones_config")
+		if raw_cfg is Dictionary:
+			return raw_cfg
+	return {}
+
+
+func _build_prospects_for_day(day: int) -> Array[Dictionary]:
+	return MarketService.generate_daily_raw_prospects(day, _get_modern_cards(), _get_market_config())
+
+
+func _get_modern_cards() -> Array[CardDefinition]:
+	var result: Array[CardDefinition] = []
+	for sid: String in ["set_01_origins", "set_02_abyss"]:
+		for cdef: CardDefinition in _get_set_cards(sid):
+			result.append(cdef)
+	return result
+
+
+func _get_all_catalog_cards() -> Array[CardDefinition]:
+	var result: Array[CardDefinition] = []
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db == null:
+		return result
+	var defs_map: Dictionary = card_db.call("get_cards_by_id_map")
+	for key_var: Variant in defs_map.keys():
+		var val: Variant = defs_map[key_var]
+		if val is CardDefinition:
+			result.append(val)
+	return result
+
+
+func _get_upgrades_config() -> Dictionary:
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db != null and card_db.has_method("get_upgrades_config"):
+		var raw_cfg: Variant = card_db.call("get_upgrades_config")
+		if raw_cfg is Dictionary:
+			return raw_cfg
+	return {}
+
+
+func _get_set_cards(set_id: String) -> Array[CardDefinition]:
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var result: Array[CardDefinition] = []
+	if card_db == null:
+		return result
+	var raw_cards: Variant = card_db.call("get_all_set_cards", set_id)
+	if raw_cards is Array:
+		var arr: Array = raw_cards
+		for item: Variant in arr:
+			if item is CardDefinition:
+				result.append(item)
+	return result
+
+
+func _clear_dynamic_career_tables() -> void:
+	grading_orders.clear()
+	active_listings.clear()
+	buyer_offers.clear()
+	daily_prospects.clear()
+	active_convention.clear()
+	active_bounties.clear()
+	daily_auctions.clear()
+	neighbor_booths.clear()
+	_order_seq = 1
+	_prospects_day = 0
+	_auctions_day = 0
+
+
+func _get_career_config() -> Dictionary:
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db != null and card_db.has_method("get_career_config"):
+		var raw_cfg: Variant = card_db.call("get_career_config")
+		if raw_cfg is Dictionary:
+			return raw_cfg
+	return {}
+
+
+func _get_economy_config() -> Dictionary:
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db != null and card_db.has_method("get_economy_config"):
+		var raw_cfg: Variant = card_db.call("get_economy_config")
+		if raw_cfg is Dictionary:
+			return raw_cfg
+	return {}
+
+
+func _get_market_config() -> Dictionary:
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db != null and card_db.has_method("get_market_config"):
+		var raw_cfg: Variant = card_db.call("get_market_config")
+		if raw_cfg is Dictionary:
+			return raw_cfg
+	return {}
+
+
+func _get_convention_config() -> Dictionary:
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db != null and card_db.has_method("get_convention_config"):
+		var raw_cfg: Variant = card_db.call("get_convention_config")
+		if raw_cfg is Dictionary:
+			return raw_cfg
+	return {}
+
+
+func _auto_save_if_enabled() -> void:
+	if auto_persist_enabled and DisplayServer.get_name() != "headless":
+		save_now()
+
+
+func _emit_career_changed() -> void:
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and events.has_signal("career_state_changed"):
+		events.emit_signal("career_state_changed")
+
+
+func _emit_card_removed_from_world(uid: String) -> void:
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and events.has_signal("card_removed_from_world_requested"):
+		events.emit_signal("card_removed_from_world_requested", uid)

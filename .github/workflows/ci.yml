@@ -1,38 +1,39 @@
-name: ci
+name: PZZZ Workspace Verification
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, master, visuales ]
   pull_request:
-    branches: [ main ]
 
 jobs:
-  verify:
+  headless-suite:
+    name: Headless Verification Suite
     runs-on: ubuntu-latest
     env:
-      GODOT_VERSION: 4.7.2-stable
+      GODOT_VERSION: "4.7.2-stable"
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Cache engine binary
         id: cache-engine
         uses: actions/cache@v4
         with:
-          path: ~/.local/bin/godot
-          key: engine-linux-${{ env.GODOT_VERSION }}
+          path: ~/.local/share/engine-bin
+          key: linux-engine-${{ env.GODOT_VERSION }}
 
-      - name: Install engine binary
+      - name: Download engine binary
         if: steps.cache-engine.outputs.cache-hit != 'true'
         run: |
-          mkdir -p ~/.local/bin/godot
-          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o /tmp/godot.zip
-          unzip -q /tmp/godot.zip -d ~/.local/bin/godot
-          chmod +x ~/.local/bin/godot/Godot_v${GODOT_VERSION}_linux.x86_64
-          rm -f /tmp/godot.zip
+          mkdir -p ~/.local/share/engine-bin
+          curl -fSL -o /tmp/engine.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -o /tmp/engine.zip -d ~/.local/share/engine-bin
+          chmod +x ~/.local/share/engine-bin/Godot_v${GODOT_VERSION}_linux.x86_64
 
-      - name: Import resources
-        run: ~/.local/bin/godot/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . --import
+      - name: Import workspace resources
+        run: |
+          ~/.local/share/engine-bin/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . --import
 
-      - name: Run verification suite
-        run: ~/.local/bin/godot/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . -s res://tests/run_tests.gd
+      - name: Run automated verification suite
+        run: |
+          ~/.local/share/engine-bin/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . -s res://tests/run_tests.gd

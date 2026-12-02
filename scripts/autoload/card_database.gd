@@ -2,11 +2,26 @@ extends Node
 ## Autoload encargado de cargar definiciones de expansiones y configuración CGS desde JSON.
 
 const GRADING_CONFIG_PATH: String = "res://data/config/grading_config.json"
+const CAREER_CONFIG_PATH: String = "res://data/config/career_config.json"
+const ECONOMY_CONFIG_PATH: String = "res://data/config/economy_config.json"
+const MARKET_CONFIG_PATH: String = "res://data/config/market_config.json"
+const CONVENTION_CONFIG_PATH: String = "res://data/config/convention_config.json"
+const MILESTONES_CONFIG_PATH: String = "res://data/config/milestones_config.json"
+const UPGRADES_CONFIG_PATH: String = "res://data/config/upgrades_config.json"
 const SET_PATHS: Array[String] = [
 	"res://data/sets/set_01_origins.json",
+	"res://data/sets/set_02_abyss.json",
+	"res://data/sets/set_vintage_1999.json",
 ]
 
 var _grading_config: Dictionary = {}
+var _career_config: Dictionary = {}
+var _economy_config: Dictionary = {}
+var _market_config: Dictionary = {}
+var _convention_config: Dictionary = {}
+var _milestones_config: Dictionary = {}
+var _upgrades_config: Dictionary = {}
+var _set_order: Array[String] = []
 var _sets_meta: Dictionary = {}
 var _cards_by_id: Dictionary = {}
 var _cards_by_set: Dictionary = {}
@@ -18,6 +33,13 @@ func _ready() -> void:
 
 func reload_all() -> void:
 	_grading_config.clear()
+	_career_config.clear()
+	_economy_config.clear()
+	_market_config.clear()
+	_convention_config.clear()
+	_milestones_config.clear()
+	_upgrades_config.clear()
+	_set_order.clear()
 	_sets_meta.clear()
 	_cards_by_id.clear()
 	_cards_by_set.clear()
@@ -26,8 +48,94 @@ func reload_all() -> void:
 	if not loaded_config.is_empty():
 		_grading_config = loaded_config
 
+	var loaded_career: Dictionary = _load_json_dict(CAREER_CONFIG_PATH)
+	if not loaded_career.is_empty():
+		_career_config = loaded_career
+
+	var loaded_econ: Dictionary = _load_json_dict(ECONOMY_CONFIG_PATH)
+	if not loaded_econ.is_empty():
+		_economy_config = loaded_econ
+
+	var loaded_mkt: Dictionary = _load_json_dict(MARKET_CONFIG_PATH)
+	if not loaded_mkt.is_empty():
+		_market_config = loaded_mkt
+
+	var loaded_conv: Dictionary = _load_json_dict(CONVENTION_CONFIG_PATH)
+	if not loaded_conv.is_empty():
+		_convention_config = loaded_conv
+
+	var loaded_miles: Dictionary = _load_json_dict(MILESTONES_CONFIG_PATH)
+	if not loaded_miles.is_empty():
+		_milestones_config = loaded_miles
+
+	var loaded_upg: Dictionary = _load_json_dict(UPGRADES_CONFIG_PATH)
+	if not loaded_upg.is_empty():
+		_upgrades_config = loaded_upg
+
 	for path: String in SET_PATHS:
 		_load_set_file(path)
+
+
+func get_career_config() -> Dictionary:
+	return _career_config.duplicate(true)
+
+
+func get_economy_config() -> Dictionary:
+	return _economy_config.duplicate(true)
+
+
+func get_market_config() -> Dictionary:
+	return _market_config.duplicate(true)
+
+
+func get_convention_config() -> Dictionary:
+	return _convention_config.duplicate(true)
+
+
+func get_milestones_config() -> Dictionary:
+	return _milestones_config.duplicate(true)
+
+
+func get_upgrades_config() -> Dictionary:
+	return _upgrades_config.duplicate(true)
+
+
+func get_set_ids() -> Array[String]:
+	var copy: Array[String] = []
+	for sid: String in _set_order:
+		copy.append(sid)
+	return copy
+
+
+func get_set_meta(set_id: String) -> Dictionary:
+	if _sets_meta.has(set_id):
+		var raw_meta: Variant = _sets_meta[set_id]
+		if raw_meta is Dictionary:
+			var meta_d: Dictionary = raw_meta
+			return meta_d.duplicate(true)
+	return {}
+
+
+func get_set_display_name(set_id: String) -> String:
+	if _sets_meta.has(set_id):
+		var raw_meta: Variant = _sets_meta[set_id]
+		if raw_meta is Dictionary:
+			var meta_d: Dictionary = raw_meta
+			return str(meta_d.get("name", set_id))
+	return set_id
+
+
+func get_set_code(set_id: String) -> String:
+	if _sets_meta.has(set_id):
+		var raw_meta: Variant = _sets_meta[set_id]
+		if raw_meta is Dictionary:
+			var meta_d: Dictionary = raw_meta
+			return str(meta_d.get("code", "GPR"))
+	return "GPR"
+
+
+func get_cards_by_id_map() -> Dictionary:
+	return _cards_by_id
 
 
 func get_grading_config(company_code: String = "") -> Dictionary:
@@ -110,6 +218,8 @@ func _load_set_file(path: String) -> void:
 		return
 
 	_sets_meta[set_id] = data
+	if not _set_order.has(set_id):
+		_set_order.append(set_id)
 	var set_cards: Array[CardDefinition] = []
 
 	var raw_cards: Variant = data.get("cards", [])

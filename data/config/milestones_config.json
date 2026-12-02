@@ -1,0 +1,84 @@
+{
+  "milestones": [
+    {
+      "id": "first_slab",
+      "title": "Primer Encapsulado",
+      "description": "Certifica tu primera carta en cualquier empresa (PCA, VGS, CGA o LGA).",
+      "metric": "cards_graded_total",
+      "target": 1,
+      "reward_cash_usd": 25.0,
+      "reward_rep": 3,
+      "reward_packs": 0
+    },
+    {
+      "id": "pack_hunter_5",
+      "title": "Cazador de Sobres",
+      "description": "Abre 5 sobres sellados de Génesis Prismática en tu escritorio.",
+      "metric": "packs_opened_total",
+      "target": 5,
+      "reward_cash_usd": 30.0,
+      "reward_rep": 3,
+      "reward_packs": 2
+    },
+    {
+      "id": "active_seller_5",
+      "title": "Comerciante Activo",
+      "description": "Cierra 5 ventas de cartas o slabs (mercado online o convenciones).",
+      "metric": "cards_sold_total",
+      "target": 5,
+      "reward_cash_usd": 45.0,
+      "reward_rep": 5,
+      "reward_packs": 0
+    },
+    {
+      "id": "dex_explorer_6",
+      "title": "Explorador Génesis",
+      "description": "Descubre 6 especies distintas en tu Set Dex de Génesis Prismática.",
+      "metric": "discovered_species",
+      "target": 6,
+      "reward_cash_usd": 60.0,
+      "reward_rep": 6,
+      "reward_packs": 1
+    },
+    {
+      "id": "first_convention",
+      "title": "Debut en Convención",
+      "description": "Completa tu primera jornada como vendedor en una Convención de Cartas.",
+      "metric": "conventions_completed",
+      "target": 1,
+      "reward_cash_usd": 50.0,
+      "reward_rep": 6,
+      "reward_packs": 0
+    },
+    {
+      "id": "dex_master_10",
+      "title": "Colección Maestra",
+      "description": "Descubre las 10 especies completas del set Génesis Prismática.",
+      "metric": "discovered_species",
+      "target": 10,
+      "reward_cash_usd": 150.0,
+      "reward_rep": 12,
+      "reward_packs": 3
+    },
+    {
+      "id": "grail_owner",
+      "title": "Joya Suprema",
+      "description": "Posee un Slab de élite: VGS Black Label, CGA Pristine/Error 10 o LGA 990+.",
+      "metric": "has_grail_slab",
+      "target": 1,
+      "reward_cash_usd": 200.0,
+      "reward_rep": 15,
+      "reward_packs": 0
+    },
+    {
+      "id": "expo_tycoon",
+      "title": "Magnate del Recinto",
+      "description": "Completa 3 Convenciones de Cartas para consolidar tu reputación nacional.",
+      "metric": "conventions_completed",
+      "target": 3,
+      "reward_cash_usd": 300.0,
+      "reward_rep": 20,
+      "reward_packs": 4
+    }
+  ]
+}

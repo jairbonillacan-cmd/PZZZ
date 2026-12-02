@@ -30,6 +30,10 @@ var pan_offset: Vector2 = Vector2.ZERO
 var centering_guide_enabled: bool = false
 var corner_cycle_index: int = 0
 var selected_company_code: String = "PCA"
+var is_prospect_preview: bool = false
+var prospect_preview_id: String = ""
+var prospect_asking_price: float = 0.0
+var prospect_context_tag: String = ""
 
 var _mat_anchor: Marker3D = null
 var _trophy_shelf: TrophyShelfController = null
@@ -42,6 +46,7 @@ var _card_tween: Tween = null
 var _flip_tween: Tween = null
 var _is_dragging_rotate: bool = false
 var _is_dragging_pan: bool = false
+var _uv_active: bool = false
 
 
 func _ready() -> void:
@@ -49,6 +54,19 @@ func _ready() -> void:
 	_trophy_shelf = get_node_or_null(trophy_shelf_path) as TrophyShelfController
 	_card_showcase = get_node_or_null(card_showcase_path) as DeskCardShowcase
 	_ensure_hold_pivot()
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null:
+		if not events.is_connected("card_removed_from_world_requested", _on_card_removed_from_world):
+			events.connect("card_removed_from_world_requested", _on_card_removed_from_world)
+		if events.has_signal("uv_mode_changed") and not events.is_connected("uv_mode_changed", _on_uv_mode_changed):
+			events.connect("uv_mode_changed", _on_uv_mode_changed)
+
+
+func _on_uv_mode_changed(is_uv_on: bool) -> void:
+	_uv_active = is_uv_on
+	if is_active() and inspected_card != null:
+		inspected_card.set_uv_blacklight(1.0 if _uv_active else 0.0)
+	_emit_loupe_telemetry()
 
 
 func _process(delta: float) -> void:
@@ -94,6 +112,7 @@ func begin_inspection(card: Card3D, instant: bool = false) -> void:
 	_is_dragging_pan = false
 
 	card.prepare_for_hand_inspection()
+	card.set_uv_blacklight(1.0 if _uv_active else 0.0)
 	_update_pivot_transform()
 
 	if card.get_parent() == null:
@@ -123,6 +142,63 @@ func begin_inspection(card: Card3D, instant: bool = false) -> void:
 		_emit_grading_report(existing_report)
 
 
+func begin_prospect_preview(
+	card_def: CardDefinition,
+	card_inst: CardInstance,
+	prospect_id: String,
+	asking_price: float,
+	context_tag: String = "market",
+	instant: bool = false
+) -> bool:
+	if card_def == null or card_inst == null:
+		return false
+	_resolve_deps()
+	_ensure_hold_pivot()
+	if is_active():
+		end_inspection(true)
+
+	var temp_card: Card3D = Card3D.new()
+	temp_card.name = "ProspectPreviewCard"
+	temp_card.setup(card_def, card_inst)
+
+	is_prospect_preview = true
+	prospect_preview_id = prospect_id
+	prospect_asking_price = asking_price
+	prospect_context_tag = context_tag
+	inspected_card = temp_card
+	_came_from_shelf_slot = -1
+	_return_parent = null
+	_return_rest_pos = Vector3.ZERO
+
+	yaw_angle = 0.0
+	pitch_angle = 0.0
+	zoom_ratio = 0.0
+	pan_offset = Vector2.ZERO
+	corner_cycle_index = 0
+	_is_dragging_rotate = false
+	_is_dragging_pan = false
+
+	temp_card.prepare_for_hand_inspection()
+	temp_card.set_uv_blacklight(1.0 if _uv_active else 0.0)
+	_update_pivot_transform()
+	_hold_pivot.add_child(temp_card)
+	temp_card.transform = Transform3D.IDENTITY
+
+	_kill_card_tween()
+	_kill_flip_tween()
+	if not instant and DisplayServer.get_name() != "headless" and is_inside_tree():
+		var audio: Node = get_node_or_null("/root/DeskAudio")
+		if audio != null:
+			audio.call("play_card_slide", 1.05)
+
+	_emit_inspection_state()
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and events.has_signal("prospect_preview_state_changed"):
+		events.emit_signal("prospect_preview_state_changed", true, prospect_id, asking_price, context_tag)
+	_emit_summary("Inspección previa ($%.2f) — Gira 360°, [V] reverso, [U] Luz UV, [Z/C] esquinas, [G] guía" % asking_price)
+	return true
+
+
 func end_inspection(instant: bool = false) -> void:
 	if not is_active():
 		inspected_card = null
@@ -130,6 +206,7 @@ func end_inspection(instant: bool = false) -> void:
 
 	_resolve_deps()
 	var card: Card3D = inspected_card
+	var was_prospect: bool = is_prospect_preview
 	var face_up_now: bool = cos(yaw_angle) >= 0.0
 	var from_shelf_slot: int = _came_from_shelf_slot
 	var dest_parent: Node = _return_parent if (_return_parent != null and is_instance_valid(_return_parent)) else get_parent()
@@ -140,11 +217,30 @@ func end_inspection(instant: bool = false) -> void:
 	_is_dragging_pan = false
 
 	inspected_card = null
+	is_prospect_preview = false
+	prospect_preview_id = ""
+	prospect_asking_price = 0.0
+	prospect_context_tag = ""
 	_came_from_shelf_slot = -1
 	centering_guide_enabled = false
 	zoom_ratio = 0.0
 	pan_offset = Vector2.ZERO
 	corner_cycle_index = 0
+
+	if was_prospect:
+		if card != null and is_instance_valid(card):
+			if card.get_parent() != null:
+				card.get_parent().remove_child(card)
+			if instant or DisplayServer.get_name() == "headless":
+				card.free()
+			else:
+				card.queue_free()
+		var events_p: Node = get_node_or_null("/root/GameEvents")
+		if events_p != null and events_p.has_signal("prospect_preview_state_changed"):
+			events_p.emit_signal("prospect_preview_state_changed", false, "", 0.0, "")
+		_emit_grading_closed()
+		_emit_inspection_state()
+		return
 
 	if from_shelf_slot >= 0 and _trophy_shelf != null:
 		_trophy_shelf.place_card_in_shelf(card, from_shelf_slot, instant)
@@ -255,18 +351,20 @@ func cycle_corner_focus() -> void:
 	focus_corner_preset(CORNER_PRESETS[corner_cycle_index])
 
 
-func toggle_sleeve(instant: bool = false) -> void:
-	if not is_active():
-		return
-	inspected_card.toggle_sleeve(instant)
+func toggle_sleeve(instant: bool = false) -> String:
+	if not is_active() or is_prospect_preview:
+		return "raw"
+	var res: String = inspected_card.toggle_sleeve(instant)
 	_emit_inspection_state()
+	return res
 
 
-func toggle_toploader(instant: bool = false) -> void:
-	if not is_active():
-		return
-	inspected_card.toggle_toploader(instant)
+func toggle_toploader(instant: bool = false) -> String:
+	if not is_active() or is_prospect_preview:
+		return "raw"
+	var res: String = inspected_card.toggle_toploader(instant)
 	_emit_inspection_state()
+	return res
 
 
 func toggle_centering_guide() -> void:
@@ -293,17 +391,25 @@ func cycle_grading_company() -> String:
 
 
 func grade_inspected_card(instant: bool = false, company_override: String = "") -> Dictionary:
-	if not is_active():
+	if not is_active() or is_prospect_preview:
 		return {}
 
 	var target_co: String = company_override.strip_edges().to_upper()
 	if target_co.is_empty():
 		target_co = selected_company_code
+	if inspected_card.card_inst != null and not inspected_card.card_inst.is_graded:
+		var career_g: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+		if career_g != null:
+			var charge_res: Dictionary = career_g.try_charge_express_grade(target_co)
+			if not bool(charge_res.get("ok", true)):
+				_emit_summary(str(charge_res.get("reason", "Fondos insuficientes para Gradeo Express.")))
+				return {}
 	var card_db: Node = get_node_or_null("/root/CardDatabase")
 	var cfg: Dictionary = card_db.call("get_grading_config", target_co) if card_db != null else {}
 	var report: Dictionary = inspected_card.encapsulate_in_slab(cfg, instant)
+	var rejected_auth: bool = bool(report.get("rejected_authenticity", false))
 	var grade: int = int(report.get("grade", 0))
-	var is_jackpot: bool = grade >= 10 or bool(report.get("is_black_label", false)) or bool(report.get("is_error_certified", false))
+	var is_jackpot: bool = (not rejected_auth) and (grade >= 10 or bool(report.get("is_black_label", false)) or bool(report.get("is_error_certified", false)))
 
 	if not instant and DisplayServer.get_name() != "headless" and is_inside_tree():
 		_kill_flip_tween()
@@ -319,7 +425,10 @@ func grade_inspected_card(instant: bool = false, company_override: String = "") 
 
 		var audio: Node = get_node_or_null("/root/DeskAudio")
 		if audio != null:
-			audio.call("play_grade_fanfare", 10 if is_jackpot else grade)
+			if rejected_auth and audio.has_method("play_error_buzz"):
+				audio.call("play_error_buzz")
+			else:
+				audio.call("play_grade_fanfare", 10 if is_jackpot else grade)
 
 		if is_jackpot:
 			_spawn_gem_mint_sparks()
@@ -333,12 +442,64 @@ func grade_inspected_card(instant: bool = false, company_override: String = "") 
 
 	_emit_grading_report(report)
 	_emit_inspection_state()
-	_emit_summary(inspected_card.get_summary_text())
+	if rejected_auth:
+		_emit_summary("RECHAZADA por %s: %s" % [target_co, str(report.get("label", "No auténtica"))])
+	else:
+		_emit_summary(inspected_card.get_summary_text())
 	return report
 
 
+func clean_inspected_card_surface() -> Dictionary:
+	if not is_active() or is_prospect_preview or inspected_card == null or inspected_card.card_inst == null:
+		return {"ok": false, "reason": "No hay carta propia activa para limpiar."}
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return {"ok": false, "reason": "CareerData no disponible."}
+	var res: Dictionary = career.clean_card_surface(inspected_card.card_inst)
+	if bool(res.get("ok", false)):
+		inspected_card.refresh_condition_uniforms()
+		if DisplayServer.get_name() != "headless":
+			var audio: Node = get_node_or_null("/root/DeskAudio")
+			if audio != null and audio.has_method("play_cloth_wipe"):
+				audio.call("play_cloth_wipe")
+		_emit_inspection_state()
+	_emit_summary(str(res.get("reason", "")))
+	return res
+
+
+func crack_inspected_slab(instant: bool = false) -> Dictionary:
+	if not is_active() or is_prospect_preview or inspected_card == null or inspected_card.card_inst == null:
+		return {"ok": false, "reason": "No hay un Slab propio en mano."}
+	if not inspected_card.card_inst.is_graded and inspected_card.card_inst.protection != "slabbed":
+		var msg_raw: String = "Esta carta no está dentro de un Slab."
+		_emit_summary(msg_raw)
+		return {"ok": false, "reason": msg_raw}
+
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	var res: Dictionary = {}
+	if career != null:
+		res = career.crack_card_slab(inspected_card.card_inst.instance_uid)
+	else:
+		res = GradingService.crack_slab(inspected_card.card_inst, false, absi(inspected_card.card_inst.instance_uid.hash()))
+
+	if bool(res.get("ok", false)):
+		inspected_card.unencapsulate_slab()
+		_emit_grading_closed()
+		_update_pivot_transform()
+		_emit_inspection_state()
+		if not instant and DisplayServer.get_name() != "headless":
+			var audio: Node = get_node_or_null("/root/DeskAudio")
+			if audio != null and audio.has_method("play_slab_crack"):
+				audio.call("play_slab_crack")
+			var events: Node = get_node_or_null("/root/GameEvents")
+			if events != null:
+				events.emit_signal("camera_shake_requested", 0.0055, 0.18)
+	_emit_summary(str(res.get("reason", "")))
+	return res
+
+
 func toggle_shelf_placement(instant: bool = false) -> void:
-	if not is_active():
+	if not is_active() or is_prospect_preview:
 		return
 	_resolve_deps()
 
@@ -376,6 +537,56 @@ func toggle_shelf_placement(instant: bool = false) -> void:
 	var events: Node = get_node_or_null("/root/GameEvents")
 	if events != null:
 		events.emit_signal("shelf_placement_changed", not was_from_shelf)
+
+
+func stow_inspected_card_to_collection(instant: bool = false) -> bool:
+	if not is_active() or is_prospect_preview:
+		return false
+	_resolve_deps()
+
+	var card: Card3D = inspected_card
+	var card_title: String = card.get_summary_text() if is_instance_valid(card) else "Carta"
+
+	_kill_card_tween()
+	_kill_flip_tween()
+	_is_dragging_rotate = false
+	_is_dragging_pan = false
+
+	inspected_card = null
+	_came_from_shelf_slot = -1
+	centering_guide_enabled = false
+	zoom_ratio = 0.0
+	pan_offset = Vector2.ZERO
+	corner_cycle_index = 0
+
+	if _card_showcase != null:
+		_card_showcase.remove_card_from_showcase(card)
+	if _trophy_shelf != null:
+		_trophy_shelf.remove_card_from_shelf(card)
+
+	var dest_loc: String = InventoryEntry.LOC_BINDER
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career != null and card != null and card.card_inst != null:
+		dest_loc = career.stow_card_instance(card.card_inst)
+
+	if card != null and is_instance_valid(card):
+		if card.get_parent() != null:
+			card.get_parent().remove_child(card)
+		if instant or DisplayServer.get_name() == "headless":
+			card.free()
+		else:
+			card.queue_free()
+
+	if not instant and DisplayServer.get_name() != "headless":
+		var audio: Node = get_node_or_null("/root/DeskAudio")
+		if audio != null and audio.has_method("play_binder_page"):
+			audio.call("play_binder_page")
+
+	var dest_name: String = "Bóveda de Slabs" if dest_loc == InventoryEntry.LOC_SLAB_VAULT else "Álbum"
+	_emit_grading_closed()
+	_emit_inspection_state()
+	_emit_summary("Guardada en %s: %s" % [dest_name, card_title])
+	return true
 
 
 func get_hold_pivot() -> Node3D:
@@ -437,6 +648,7 @@ func _update_pivot_transform() -> void:
 	)
 	var local_rot: Basis = Basis.from_euler(Vector3(pitch_angle, yaw_angle, 0.0))
 	_hold_pivot.global_transform = Transform3D(cam_tf.basis * local_rot, pivot_pos)
+	_emit_loupe_telemetry()
 
 
 func _ensure_hold_pivot() -> void:
@@ -477,6 +689,32 @@ func _emit_inspection_state() -> void:
 	if is_active() and inspected_card.card_inst != null:
 		prot = inspected_card.card_inst.protection
 	events.emit_signal("inspection_state_changed", is_active(), prot, centering_guide_enabled, _came_from_shelf_slot >= 0)
+	_emit_loupe_telemetry()
+
+
+func _emit_loupe_telemetry() -> void:
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events == null or not events.has_signal("loupe_telemetry_changed"):
+		return
+	if not is_active() or inspected_card == null or inspected_card.card_inst == null:
+		events.emit_signal("loupe_telemetry_changed", false, {})
+		return
+	var career_u: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	var has_uv_pro: bool = career_u != null and career_u.profile != null and career_u.profile.has_upgrade("uv_pro_scanner")
+	var has_micro: bool = career_u != null and career_u.profile != null and career_u.profile.has_upgrade("microfiber_kit")
+	var has_cracker: bool = career_u != null and career_u.profile != null and career_u.profile.has_upgrade("slab_cracker_pro")
+	var obs: Dictionary = GradingService.build_loupe_observation(inspected_card.card_inst, _uv_active, has_uv_pro)
+	obs["company_code"] = selected_company_code
+	obs["zoom_ratio"] = zoom_ratio
+	obs["pan_offset"] = pan_offset
+	obs["is_back_side"] = cos(yaw_angle) < 0.0
+	obs["guide_enabled"] = centering_guide_enabled
+	obs["is_graded"] = inspected_card.card_inst.is_graded
+	obs["uv_active"] = _uv_active
+	obs["has_uv_pro"] = has_uv_pro
+	obs["has_microfiber"] = has_micro
+	obs["has_slab_cracker"] = has_cracker
+	events.emit_signal("loupe_telemetry_changed", true, obs)
 
 
 func _emit_grading_report(report: Dictionary) -> void:
@@ -500,6 +738,7 @@ func _emit_grader_selection() -> void:
 	var fee: float = float(cfg.get("submission_fee_usd", 15.0))
 	var tag: String = str(cfg.get("tagline", ""))
 	events.emit_signal("grader_selection_changed", selected_company_code, fee, tag)
+	_emit_loupe_telemetry()
 
 
 func _resolve_deps() -> void:
@@ -558,6 +797,26 @@ func _emit_help_summary() -> void:
 		inspected_card.card_def.name if inspected_card.card_def != null else "Carta",
 		prot,
 	])
+
+
+func _on_card_removed_from_world(uid: String) -> void:
+	if not is_active() or is_prospect_preview:
+		return
+	if inspected_card != null and inspected_card.card_inst != null and inspected_card.card_inst.instance_uid == uid:
+		var card: Card3D = inspected_card
+		inspected_card = null
+		_came_from_shelf_slot = -1
+		centering_guide_enabled = false
+		zoom_ratio = 0.0
+		pan_offset = Vector2.ZERO
+		if card.get_parent() != null:
+			card.get_parent().remove_child(card)
+		if DisplayServer.get_name() == "headless":
+			card.free()
+		else:
+			card.queue_free()
+		_emit_grading_closed()
+		_emit_inspection_state()
 
 
 func _emit_summary(text: String) -> void:

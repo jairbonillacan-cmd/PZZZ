@@ -32,6 +32,17 @@ func _ready() -> void:
 	_clips["shelf_place"] = synthesize_clip("shelf_place", 0.105, 145.0)
 	_clips["footstep_wood"] = synthesize_clip("footstep_wood", 0.075, 135.0)
 	_clips["footstep_rug"] = synthesize_clip("footstep_rug", 0.080, 95.0)
+	_clips["crouch_cloth"] = synthesize_clip("crouch_cloth", 0.085, 220.0)
+	_clips["binder_page"] = synthesize_clip("binder_page", 0.085, 290.0)
+	_clips["cash_register"] = synthesize_clip("cash_register", 0.280, 1318.5)
+	_clips["parcel_tape"] = synthesize_clip("parcel_tape", 0.145, 980.0)
+	_clips["ui_tick"] = synthesize_clip("ui_tick", 0.030, 1450.0)
+	_clips["day_chime"] = synthesize_clip("day_chime", 0.340, 440.0)
+	_clips["error_buzz"] = synthesize_clip("error_buzz", 0.160, 155.0)
+	_clips["milestone_fanfare"] = synthesize_clip("milestone_fanfare", 0.520, 587.33)
+	_clips["uv_hum"] = synthesize_clip("uv_hum", 0.145, 185.0)
+	_clips["slab_crack"] = synthesize_clip("slab_crack", 0.170, 1280.0)
+	_clips["cloth_wipe"] = synthesize_clip("cloth_wipe", 0.150, 440.0)
 
 	for i: int in range(POOL_SIZE):
 		var player: AudioStreamPlayer = AudioStreamPlayer.new()
@@ -121,6 +132,57 @@ static func synthesize_clip(kind: String, duration_sec: float = 0.08, freq_hz: f
 				var env_fr: float = sin(norm * PI) * exp(-norm * 5.0)
 				lp_state = lerpf(lp_state, white, 0.14)
 				sample = (sin(TAU * freq_hz * t) * 0.25 + lp_state * 0.50) * env_fr
+			"crouch_cloth":
+				var env_cc: float = sin(norm * PI) * exp(-norm * 3.8)
+				lp_state = lerpf(lp_state, white, 0.10)
+				sample = (lp_state * 0.42 + sin(TAU * freq_hz * t) * 0.08) * env_cc
+			"binder_page":
+				var env_bp: float = sin(norm * PI) * exp(-norm * 3.0)
+				lp_state = lerpf(lp_state, hp_noise, 0.24)
+				sample = (lp_state * 0.48 + sin(TAU * lerpf(freq_hz, freq_hz * 1.35, norm) * t) * 0.12) * env_bp
+			"cash_register":
+				var env_cr1: float = exp(-norm * 10.0) * (1.0 - exp(-norm * 90.0))
+				var env_cr2: float = exp(-maxf(0.0, norm - 0.28) * 8.0) if norm >= 0.28 else 0.0
+				sample = sin(TAU * freq_hz * t) * 0.42 * env_cr1 + sin(TAU * (freq_hz * 1.3348) * t) * 0.46 * env_cr2
+			"parcel_tape":
+				var env_pt: float = sin(norm * PI) * exp(-norm * 2.2)
+				var zf: float = lerpf(freq_hz * 0.85, freq_hz * 1.45, norm)
+				sample = (hp_noise * 0.62 + sin(TAU * zf * t) * 0.24) * env_pt
+			"ui_tick":
+				var env_ut: float = exp(-norm * 18.0)
+				sample = (sin(TAU * freq_hz * t) * 0.55 + hp_noise * 0.18) * env_ut
+			"day_chime":
+				var env_dc1: float = exp(-norm * 6.5) * (1.0 - exp(-norm * 60.0))
+				var env_dc2: float = exp(-maxf(0.0, norm - 0.24) * 5.2) * (1.0 - exp(-maxf(0.0, norm - 0.24) * 70.0)) if norm >= 0.24 else 0.0
+				sample = sin(TAU * freq_hz * t) * 0.38 * env_dc1 + sin(TAU * (freq_hz * 1.498) * t) * 0.42 * env_dc2
+			"error_buzz":
+				var p1: float = exp(-absf(norm - 0.18) * 16.0)
+				var p2: float = exp(-absf(norm - 0.66) * 16.0)
+				sample = (sin(TAU * freq_hz * t) * 0.55 + sin(TAU * (freq_hz * 1.12) * t) * 0.25) * (p1 + p2) * 0.65
+			"milestone_fanfare":
+				var m_freqs: Array[float] = [freq_hz, freq_hz * 1.25, freq_hz * 1.5, freq_hz * 2.0, freq_hz * 2.5]
+				var m_acc: float = 0.0
+				for mi: int in range(m_freqs.size()):
+					var ms_t: float = float(mi) * 0.055
+					if t >= ms_t:
+						var mdt: float = t - ms_t
+						var menv: float = exp(-mdt * 4.5) * (1.0 - exp(-mdt * 90.0))
+						m_acc += sin(TAU * m_freqs[mi] * mdt) * menv * 0.28
+				sample = m_acc
+			"uv_hum":
+				var env_uv: float = sin(norm * PI) * (0.4 + 0.6 * exp(-norm * 4.0))
+				var buzz: float = sin(TAU * freq_hz * t) * 0.45 + sin(TAU * freq_hz * 2.0 * t) * 0.25
+				var click_uv: float = hp_noise * 0.45 * exp(-norm * 24.0)
+				sample = buzz * env_uv + click_uv
+			"slab_crack":
+				var env_sc1: float = exp(-norm * 16.0)
+				var env_sc2: float = exp(-absf(norm - 0.26) * 28.0) * 0.72
+				var snap_tone: float = sin(TAU * lerpf(freq_hz, freq_hz * 0.42, norm) * t)
+				sample = (snap_tone * 0.52 + hp_noise * 0.68) * (env_sc1 + env_sc2) * 0.78
+			"cloth_wipe":
+				var env_cw: float = sin(norm * PI) * 0.85
+				lp_state = lerpf(lp_state, hp_noise, 0.16)
+				sample = (lp_state * 0.58 + sin(TAU * freq_hz * t) * 0.06) * env_cw
 			_:
 				sample = sin(TAU * freq_hz * t) * exp(-norm * 6.0) * 0.4
 
@@ -204,12 +266,68 @@ func play_shelf_place() -> void:
 	play_clip("shelf_place", randf_range(0.95, 1.05), -1.5)
 
 
-func play_footstep(on_rug: bool) -> void:
+func play_crouch_shift(crouching: bool) -> void:
+	play_clip("crouch_cloth", 0.90 if crouching else 1.08, -12.5)
+
+
+func play_binder_page() -> void:
+	play_clip("binder_page", randf_range(0.94, 1.08), -5.0)
+
+
+func play_cash_register() -> void:
+	play_clip("cash_register", randf_range(0.97, 1.03), -2.5)
+
+
+func play_parcel_tape() -> void:
+	play_clip("parcel_tape", randf_range(0.95, 1.06), -4.0)
+
+
+func play_ui_tick() -> void:
+	play_clip("ui_tick", randf_range(0.95, 1.06), -11.0)
+
+
+func play_day_chime() -> void:
+	play_clip("day_chime", 1.0, -5.0)
+
+
+func play_error_buzz() -> void:
+	play_clip("error_buzz", 1.0, -5.5)
+
+
+func play_milestone_fanfare() -> void:
+	play_clip("milestone_fanfare", 1.0, -1.5)
+
+
+func play_uv_toggle(is_on: bool) -> void:
+	play_clip("uv_hum", 1.12 if is_on else 0.88, -4.0)
+
+
+func play_slab_crack() -> void:
+	play_clip("slab_crack", randf_range(0.95, 1.05), 0.5)
+
+
+func play_cloth_wipe() -> void:
+	play_clip("cloth_wipe", randf_range(0.94, 1.08), -3.5)
+
+
+func play_footstep(on_rug: bool, intensity: float = 0.8, foot_side: int = 0) -> void:
 	var now: int = Time.get_ticks_msec()
-	if now - _last_step_ms < FOOTSTEP_COOLDOWN_MS:
+	var clamped_int: float = clampf(intensity, 0.0, 1.0)
+	var cooldown_ms: int = int(roundf(lerpf(250.0, 165.0, clamped_int)))
+	if now - _last_step_ms < cooldown_ms:
 		return
 	_last_step_ms = now
-	if on_rug:
-		play_clip("footstep_rug", randf_range(0.93, 1.07), -6.5)
+
+	var pitch: float = randf_range(0.93, 0.99) if foot_side == 0 else randf_range(1.01, 1.07)
+	var wood_db: float = -4.8
+	if clamped_int <= 0.80:
+		var t_low: float = clampf((clamped_int - 0.45) / 0.35, 0.0, 1.0)
+		wood_db = lerpf(-10.5, -4.8, t_low)
 	else:
-		play_clip("footstep_wood", randf_range(0.93, 1.07), -4.5)
+		var t_hi: float = clampf((clamped_int - 0.80) / 0.20, 0.0, 1.0)
+		wood_db = lerpf(-4.8, -2.2, t_hi)
+
+	if on_rug:
+		play_clip("footstep_rug", pitch, wood_db - 2.0)
+	else:
+		play_clip("footstep_wood", pitch, wood_db)

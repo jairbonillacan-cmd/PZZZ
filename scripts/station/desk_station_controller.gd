@@ -105,6 +105,27 @@ func toggle_lamp() -> void:
 		_desk_lamp.interact()
 
 
+func toggle_uv_blacklight() -> bool:
+	resolve_nodes()
+	if _desk_lamp != null:
+		return _desk_lamp.toggle_uv_blacklight()
+	return false
+
+
+func clean_inspected_card() -> Dictionary:
+	resolve_nodes()
+	if _card_inspection != null:
+		return _card_inspection.clean_inspected_card_surface()
+	return {}
+
+
+func crack_inspected_slab() -> Dictionary:
+	resolve_nodes()
+	if _card_inspection != null:
+		return _card_inspection.crack_inspected_slab()
+	return {}
+
+
 func end_active_subflows_instant() -> void:
 	resolve_nodes()
 	clear_hovered_card()
@@ -149,6 +170,12 @@ func handle_inspection_input(event: InputEvent) -> bool:
 	if event.is_action_pressed("toggle_lamp"):
 		toggle_lamp()
 		return true
+	if event.is_action_pressed("toggle_uv"):
+		toggle_uv_blacklight()
+		return true
+	if event.is_action_pressed("crack_slab"):
+		_card_inspection.crack_inspected_slab()
+		return true
 	if event.is_action_pressed("flip_inspected"):
 		_card_inspection.flip_180()
 		return true
@@ -175,6 +202,9 @@ func handle_inspection_input(event: InputEvent) -> bool:
 		return true
 	if event.is_action_pressed("place_shelf"):
 		_card_inspection.toggle_shelf_placement()
+		return true
+	if event.is_action_pressed("toggle_binder"):
+		_card_inspection.stow_inspected_card_to_collection()
 		return true
 	if event is InputEventMouseButton or event is InputEventMouseMotion:
 		_card_inspection.handle_inspection_input(event)
@@ -277,6 +307,8 @@ func handle_left_click(
 		return {"action": "flipped"}
 	elif collider is PackDispenser:
 		return {"action": "start_pack"}
+	elif collider is DeskLaptop:
+		return {"action": "open_market"}
 	elif collider is DeskLamp:
 		var lamp: DeskLamp = collider
 		lamp.interact()
