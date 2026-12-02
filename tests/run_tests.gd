@@ -91,7 +91,7 @@ func _test_database_and_json_schema() -> void:
 	var raw_cards: Variant = card_db.call("get_all_set_cards", "set_01_origins")
 	_assert_true(raw_cards is Array, "Set 01 retorna arreglo tipado")
 	var set_cards: Array = raw_cards as Array
-	_assert_true(set_cards.size() == 10, "Set 01 contiene exactamente 10 cartas", "encontradas: %d" % set_cards.size())
+	_assert_true(set_cards.size() == 20, "Set 01 contiene exactamente 20 cartas (18 base + 2 raras secretas)", "encontradas: %d" % set_cards.size())
 
 	var seen_rarities: Dictionary = {}
 	var all_valid: bool = true
@@ -3168,8 +3168,14 @@ func _test_coleqtr_price_app_and_dealer_conventions() -> void:
 		or (not bool(r_app.get("sold", false)))
 	)
 
-	sess["current_turn"] = 2
-	var enc_w: Dictionary = ConventionService.generate_next_encounter(sess, career.inventory, defs_map, companies, set_cards, mkt_cfg, price_cfg)
+	# Buscar un día cuyo vendedor traiga algo con valor (con cartas de bulto la oferta mínima de $0.25 ya cubre su mínimo).
+	var enc_w: Dictionary = {}
+	for probe_day: int in range(6, 120):
+		sess["day"] = probe_day
+		sess["current_turn"] = 2
+		enc_w = ConventionService.generate_next_encounter(sess, career.inventory, defs_map, companies, set_cards, mkt_cfg, price_cfg)
+		if float(enc_w.get("min_accept_usd", 0.0)) >= 1.0:
+			break
 	var w_app: float = float(enc_w.get("app_price_usd", 0.0))
 	var w_floor: float = float(enc_w.get("min_accept_usd", 0.0))
 	var w_ask: float = float(enc_w.get("asking_price_usd", 0.0))

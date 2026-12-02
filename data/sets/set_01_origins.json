@@ -3,7 +3,7 @@
   "name": "Génesis Prismática",
   "code": "GPR",
   "release_order": 1,
-  "total_base_cards": 10,
+  "total_base_cards": 18,
   "pack_config": {
     "cards_per_pack": 5,
     "pack_msrp_usd": 4.99,
@@ -17,7 +17,7 @@
   "cards": [
     {
       "id": "gpr_001",
-      "collector_number": "001/010",
+      "collector_number": "001/018",
       "name": "Pyrokit",
       "title": "Chispa Errante",
       "element": "fire",
@@ -48,7 +48,7 @@
     },
     {
       "id": "gpr_002",
-      "collector_number": "002/010",
+      "collector_number": "002/018",
       "name": "Aquafin",
       "title": "Aleta Cristalina",
       "element": "water",
@@ -79,7 +79,7 @@
     },
     {
       "id": "gpr_003",
-      "collector_number": "003/010",
+      "collector_number": "003/018",
       "name": "Sylvaling",
       "title": "Brote Antiguo",
       "element": "grass",
@@ -110,7 +110,7 @@
     },
     {
       "id": "gpr_004",
-      "collector_number": "004/010",
+      "collector_number": "004/018",
       "name": "Voltrix",
       "title": "Chispa Estática",
       "element": "electric",
@@ -141,7 +141,7 @@
     },
     {
       "id": "gpr_005",
-      "collector_number": "005/010",
+      "collector_number": "010/018",
       "name": "Nebulynx",
       "title": "Mirada Astral",
       "element": "psychic",
@@ -172,7 +172,7 @@
     },
     {
       "id": "gpr_006",
-      "collector_number": "006/010",
+      "collector_number": "011/018",
       "name": "Ferroguard",
       "title": "Bastión Cromado",
       "element": "metal",
@@ -203,7 +203,7 @@
     },
     {
       "id": "gpr_007",
-      "collector_number": "007/010",
+      "collector_number": "015/018",
       "name": "Drakovyr",
       "title": "Soberano del Vórtice",
       "element": "dragon",
@@ -234,7 +234,7 @@
     },
     {
       "id": "gpr_008",
-      "collector_number": "008/010",
+      "collector_number": "017/018",
       "name": "Ignivex EX",
       "title": "Fénix de Tungsteno",
       "element": "fire",
@@ -264,7 +264,7 @@
     },
     {
       "id": "gpr_009",
-      "collector_number": "009/010",
+      "collector_number": "019/018",
       "name": "Lumivern",
       "title": "Vigía del Crepúsculo",
       "element": "psychic",
@@ -294,7 +294,7 @@
     },
     {
       "id": "gpr_010",
-      "collector_number": "010/010",
+      "collector_number": "020/018",
       "name": "Aetherion Prime",
       "title": "El Santo Grial Prismático",
       "element": "dragon",
@@ -320,6 +320,315 @@
       "flavor_text": "La pieza central de Génesis Prismática; en condición GEM MT 10 financia toda una convención.",
       "market_prices_usd": {
         "gold_etched": 85.00
+      }
+    },
+    {
+      "id": "gpr_011",
+      "collector_number": "005/018",
+      "name": "Brasito",
+      "title": "Cachorro de Brasa",
+      "element": "fire",
+      "stage": "Basic",
+      "hp": 50,
+      "rarity": "common",
+      "art_layout": "standard_frame",
+      "palette_primary": "#F97316",
+      "palette_secondary": "#FED7AA",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Chispazo",
+          "energy_cost": ["fire"],
+          "damage": 10,
+          "effect_tag": "none",
+          "description": "Escupe una chispa que deja olor a fósforo."
+        }
+      ],
+      "weakness": "water",
+      "retreat_cost": 1,
+      "illustrator": "R. Ishiguro",
+      "flavor_text": "Duerme enroscado sobre las lámparas de escritorio para no perder el calor.",
+      "market_prices_usd": {
+        "standard": 0.05,
+        "reverse_holo": 0.25
+      }
+    },
+    {
+      "id": "gpr_012",
+      "collector_number": "006/018",
+      "name": "Burbulín",
+      "title": "Pez Burbuja",
+      "element": "water",
+      "stage": "Basic",
+      "hp": 60,
+      "rarity": "common",
+      "art_layout": "standard_frame",
+      "palette_primary": "#0EA5E9",
+      "palette_secondary": "#BAE6FD",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Burbujeo",
+          "energy_cost": ["water"],
+          "damage": 20,
+          "effect_tag": "none",
+          "description": "Una ráfaga de burbujas que empaña cualquier lupa."
+        }
+      ],
+      "weakness": "electric",
+      "retreat_cost": 1,
+      "illustrator": "M. Aoki",
+      "flavor_text": "Las burbujas que suelta nunca se revientan hasta que alguien estornuda.",
+      "market_prices_usd": {
+        "standard": 0.06,
+        "reverse_holo": 0.28
+      }
+    },
+    {
+      "id": "gpr_013",
+      "collector_number": "007/018",
+      "name": "Musgüelo",
+      "title": "Musgo Andante",
+      "element": "grass",
+      "stage": "Basic",
+      "hp": 70,
+      "rarity": "common",
+      "art_layout": "standard_frame",
+      "palette_primary": "#4D7C0F",
+      "palette_secondary": "#D9F99D",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Tirón de Raíz",
+          "energy_cost": ["grass", "colorless"],
+          "damage": 20,
+          "effect_tag": "none",
+          "description": "Se aferra al suelo y tira con todas sus raíces."
+        }
+      ],
+      "weakness": "fire",
+      "retreat_cost": 2,
+      "illustrator": "K. Morimoto",
+      "flavor_text": "Si lo dejas quieto una semana, crece sobre tu álbum de cartas.",
+      "market_prices_usd": {
+        "standard": 0.05,
+        "reverse_holo": 0.26
+      }
+    },
+    {
+      "id": "gpr_014",
+      "collector_number": "008/018",
+      "name": "Zumbit",
+      "title": "Abejorro de Chispa",
+      "element": "electric",
+      "stage": "Basic",
+      "hp": 50,
+      "rarity": "common",
+      "art_layout": "standard_frame",
+      "palette_primary": "#CA8A04",
+      "palette_secondary": "#FDE68A",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Picadura Estática",
+          "energy_cost": ["electric"],
+          "damage": 20,
+          "effect_tag": "paralyze_chance_10",
+          "description": "Su aguijón deja la carta del rival con estática."
+        }
+      ],
+      "weakness": "metal",
+      "retreat_cost": 1,
+      "illustrator": "S. Takahashi",
+      "flavor_text": "Zumba más fuerte cuando hay una carta holográfica cerca.",
+      "market_prices_usd": {
+        "standard": 0.07,
+        "reverse_holo": 0.30
+      }
+    },
+    {
+      "id": "gpr_015",
+      "collector_number": "009/018",
+      "name": "Tuerquín",
+      "title": "Tuerca Curiosa",
+      "element": "metal",
+      "stage": "Basic",
+      "hp": 70,
+      "rarity": "common",
+      "art_layout": "standard_frame",
+      "palette_primary": "#475569",
+      "palette_secondary": "#CBD5E1",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Giro de Tuerca",
+          "energy_cost": ["metal", "colorless"],
+          "damage": 20,
+          "effect_tag": "none",
+          "description": "Gira sobre sí mismo hasta marearse."
+        }
+      ],
+      "weakness": "fire",
+      "retreat_cost": 2,
+      "illustrator": "H. Egawa",
+      "flavor_text": "Colecciona tornillos sueltos como otros coleccionan sobres sellados.",
+      "market_prices_usd": {
+        "standard": 0.06,
+        "reverse_holo": 0.27
+      }
+    },
+    {
+      "id": "gpr_016",
+      "collector_number": "012/018",
+      "name": "Brasónix",
+      "title": "Lobo de Brasa",
+      "element": "fire",
+      "stage": "Stage 1",
+      "hp": 100,
+      "rarity": "uncommon",
+      "art_layout": "standard_frame",
+      "palette_primary": "#EA580C",
+      "palette_secondary": "#FDBA74",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Mordida Ígnea",
+          "energy_cost": ["fire", "colorless"],
+          "damage": 50,
+          "effect_tag": "burn_chance_10",
+          "description": "Sus colmillos dejan marcas que siguen humeando."
+        }
+      ],
+      "weakness": "water",
+      "retreat_cost": 1,
+      "illustrator": "R. Ishiguro",
+      "flavor_text": "Evoluciona cuando Brasito pasa una noche entera junto a la lámpara de un tasador.",
+      "market_prices_usd": {
+        "standard": 0.14,
+        "reverse_holo": 0.45
+      }
+    },
+    {
+      "id": "gpr_017",
+      "collector_number": "013/018",
+      "name": "Coralia",
+      "title": "Guardiana del Arrecife",
+      "element": "water",
+      "stage": "Stage 1",
+      "hp": 110,
+      "rarity": "uncommon",
+      "art_layout": "standard_frame",
+      "palette_primary": "#0284C7",
+      "palette_secondary": "#99F6E4",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Marea Coral",
+          "energy_cost": ["water", "water"],
+          "damage": 60,
+          "effect_tag": "none",
+          "description": "Levanta una ola con fragmentos de coral afilado."
+        }
+      ],
+      "weakness": "grass",
+      "retreat_cost": 2,
+      "illustrator": "M. Aoki",
+      "flavor_text": "Protege los arrecifes donde, según la leyenda, se imprimieron los primeros sobres.",
+      "market_prices_usd": {
+        "standard": 0.13,
+        "reverse_holo": 0.42
+      }
+    },
+    {
+      "id": "gpr_018",
+      "collector_number": "014/018",
+      "name": "Espectrel",
+      "title": "Polilla del Eco",
+      "element": "psychic",
+      "stage": "Stage 1",
+      "hp": 90,
+      "rarity": "uncommon",
+      "art_layout": "standard_frame",
+      "palette_primary": "#7C3AED",
+      "palette_secondary": "#DDD6FE",
+      "supported_finishes": ["standard", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Eco Hipnótico",
+          "energy_cost": ["psychic", "colorless"],
+          "damage": 40,
+          "effect_tag": "confuse_chance_10",
+          "description": "Repite el último sonido que oyó hasta confundir al rival."
+        }
+      ],
+      "weakness": "metal",
+      "retreat_cost": 1,
+      "illustrator": "Y. Himeno",
+      "flavor_text": "Sus alas reflejan la luz UV como si guardaran un secreto de imprenta.",
+      "market_prices_usd": {
+        "standard": 0.16,
+        "reverse_holo": 0.48
+      }
+    },
+    {
+      "id": "gpr_019",
+      "collector_number": "016/018",
+      "name": "Fulgorax",
+      "title": "Tormenta Encadenada",
+      "element": "electric",
+      "stage": "Stage 2",
+      "hp": 150,
+      "rarity": "holo_rare",
+      "art_layout": "holo_frame",
+      "palette_primary": "#A16207",
+      "palette_secondary": "#FACC15",
+      "supported_finishes": ["holo_foil", "reverse_holo"],
+      "attacks": [
+        {
+          "name": "Cadena Voltaica",
+          "energy_cost": ["electric", "electric", "colorless"],
+          "damage": 120,
+          "effect_tag": "none",
+          "description": "Un rayo salta entre cada carta de la mesa antes de golpear."
+        }
+      ],
+      "weakness": "metal",
+      "retreat_cost": 2,
+      "illustrator": "S. Takahashi",
+      "flavor_text": "Los coleccionistas juran que su holo cambia de patrón con cada tormenta.",
+      "market_prices_usd": {
+        "holo_foil": 1.25,
+        "reverse_holo": 0.80
+      }
+    },
+    {
+      "id": "gpr_020",
+      "collector_number": "018/018",
+      "name": "Silvaurus EX",
+      "title": "Coloso del Bosque",
+      "element": "grass",
+      "stage": "Basic EX",
+      "hp": 230,
+      "rarity": "double_rare_ex",
+      "art_layout": "ex_dynamic_frame",
+      "palette_primary": "#166534",
+      "palette_secondary": "#86EFAC",
+      "supported_finishes": ["holo_foil"],
+      "attacks": [
+        {
+          "name": "Raíz Milenaria",
+          "energy_cost": ["grass", "grass", "colorless"],
+          "damage": 180,
+          "effect_tag": "ex_burst",
+          "description": "Las raíces atraviesan el borde de la carta y sostienen todo el tapete."
+        }
+      ],
+      "weakness": "fire",
+      "retreat_cost": 3,
+      "illustrator": "5ban Dekimon",
+      "flavor_text": "Tan pesado que su slab necesita un estuche reforzado.",
+      "market_prices_usd": {
+        "holo_foil": 4.75
       }
     }
   ]

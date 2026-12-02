@@ -100,9 +100,9 @@
     {
       "id": "dex_master_10",
       "title": "Colección Maestra",
-      "description": "Descubre las 10 especies completas del set Génesis Prismática.",
+      "description": "Descubre las 20 especies completas del set Génesis Prismática (incluidas sus 2 raras secretas).",
       "metric": "discovered_species",
-      "target": 10,
+      "target": 20,
       "reward_cash_usd": 150.0,
       "reward_rep": 12,
       "reward_packs": 3
