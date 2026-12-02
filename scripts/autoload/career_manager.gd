@@ -93,6 +93,8 @@ func register_showcase_cards(cards: Array[CardInstance]) -> void:
 func get_selected_pack_set_id() -> String:
 	if profile == null:
 		return PlayerProfile.DEFAULT_SET_ID
+	if not should_enforce_costs():
+		return profile.selected_pack_set_id if not profile.selected_pack_set_id.is_empty() else PlayerProfile.DEFAULT_SET_ID
 	return profile.resolve_active_pack_set_id()
 
 
@@ -151,9 +153,10 @@ func get_pack_stock_summary() -> Array[Dictionary]:
 func try_consume_pack_for_opening() -> Dictionary:
 	if profile == null:
 		return {"ok": false, "set_id": PlayerProfile.DEFAULT_SET_ID, "reason": "Perfil no inicializado."}
-	var active_set: String = profile.resolve_active_pack_set_id()
 	if not should_enforce_costs():
-		return {"ok": true, "set_id": active_set, "reason": ""}
+		var free_set: String = profile.selected_pack_set_id if not profile.selected_pack_set_id.is_empty() else PlayerProfile.DEFAULT_SET_ID
+		return {"ok": true, "set_id": free_set, "reason": ""}
+	var active_set: String = profile.resolve_active_pack_set_id()
 	if not profile.consume_pack_for_set(active_set):
 		return {
 			"ok": false,
@@ -439,13 +442,22 @@ func unbox_grading_order(order_id: String) -> Array[Dictionary]:
 	if not reports.is_empty():
 		if DisplayServer.get_name() != "headless":
 			var audio: Node = get_node_or_null("/root/DeskAudio")
-			if audio != null and audio.has_method("play_grade_fanfare"):
-				var best_grade: int = 8
+			if audio != null:
+				var best_grade: int = 0
+				var any_accepted: bool = false
 				for rep: Dictionary in reports:
+					if bool(rep.get("rejected_authenticity", false)):
+						continue
+					any_accepted = true
 					var g: int = int(rep.get("grade", 8))
 					if bool(rep.get("is_black_label", false)) or bool(rep.get("is_error_certified", false)) or g >= 10:
 						best_grade = 10
-				audio.call("play_grade_fanfare", best_grade)
+					else:
+						best_grade = maxi(best_grade, g)
+				if not any_accepted and audio.has_method("play_error_buzz"):
+					audio.call("play_error_buzz")
+				elif audio.has_method("play_grade_fanfare"):
+					audio.call("play_grade_fanfare", best_grade)
 		_emit_career_changed()
 		_auto_save_if_enabled()
 	return reports
@@ -552,8 +564,11 @@ func accept_buyer_offer(offer_id: String) -> Dictionary:
 			_emit_card_removed_from_world(uid)
 		if DisplayServer.get_name() != "headless":
 			var audio: Node = get_node_or_null("/root/DeskAudio")
-			if audio != null and audio.has_method("play_cash_register"):
-				audio.call("play_cash_register")
+			if audio != null:
+				if bool(res.get("counterfeit_dispute", false)) and audio.has_method("play_error_buzz"):
+					audio.call("play_error_buzz")
+				elif audio.has_method("play_cash_register"):
+					audio.call("play_cash_register")
 		_emit_career_changed()
 		_auto_save_if_enabled()
 	return res
@@ -562,7 +577,11 @@ func accept_buyer_offer(offer_id: String) -> Dictionary:
 func reject_buyer_offer(offer_id: String) -> bool:
 	for i: int in range(buyer_offers.size()):
 		if str(buyer_offers[i].get("offer_id", "")) == offer_id:
+			var rej_uid: String = str(buyer_offers[i].get("uid", ""))
 			buyer_offers.remove_at(i)
+			if not rej_uid.is_empty() and active_listings.has(rej_uid) and active_listings[rej_uid] is Dictionary:
+				var l_dict: Dictionary = active_listings[rej_uid]
+				l_dict["rejected_day"] = profile.current_day if profile != null else 1
 			_emit_career_changed()
 			_auto_save_if_enabled()
 			return true
@@ -663,6 +682,8 @@ func bid_on_auction(lot_id: String) -> Dictionary:
 # =============================================================================
 
 func start_convention(tier_id: String, showcase_uids: Array[String], allow_weekday_pass: bool = true) -> Dictionary:
+	if bool(active_convention.get("active", false)):
+		return {"ok": false, "session": active_convention, "reason": "Ya hay una convención en curso."}
 	var card_db: Node = get_node_or_null("/root/CardDatabase")
 	var defs_map: Dictionary = card_db.call("get_cards_by_id_map") if card_db != null else {}
 	var companies: Dictionary = card_db.call("get_all_grading_companies") if card_db != null else {}
@@ -809,14 +830,23 @@ func get_slot_summaries() -> Array[Dictionary]:
 
 func switch_save_slot(slot_index: int, start_fresh: bool = false) -> bool:
 	var clamped: int = clampi(slot_index, 1, SaveService.MAX_SLOTS)
-	active_slot = clamped
-	_active_save_path = SaveService.get_slot_path(clamped)
-	if start_fresh or not SaveService.has_save(_active_save_path):
+	var target_path: String = SaveService.get_slot_path(clamped)
+	if start_fresh or not SaveService.has_save(target_path):
+		active_slot = clamped
+		_active_save_path = target_path
 		reset_career(start_fresh)
 		if auto_persist_enabled:
 			save_now()
 		return true
-	return load_from_path(_active_save_path)
+	var prev_slot: int = active_slot
+	var prev_path: String = _active_save_path
+	active_slot = clamped
+	_active_save_path = target_path
+	if not load_from_path(target_path):
+		active_slot = prev_slot
+		_active_save_path = prev_path
+		return false
+	return true
 
 
 ## Herramientas de desarrollo (capturas, demos): aísla la sesión para que nunca escriba sobre las ranuras del jugador.
@@ -849,13 +879,15 @@ func save_to_path(path: String) -> bool:
 	var extra: Dictionary = {
 		"order_seq": _order_seq,
 		"grading_orders": orders_arr,
-		"active_listings": active_listings.duplicate(true),
-		"buyer_offers": buyer_offers.duplicate(true),
-		"daily_prospects": daily_prospects.duplicate(true),
+		"active_listings": active_listings,
+		"buyer_offers": buyer_offers,
+		"daily_prospects": daily_prospects,
 		"prospects_day": _prospects_day,
-		"active_bounties": active_bounties.duplicate(true),
-		"daily_auctions": daily_auctions.duplicate(true),
+		"active_bounties": active_bounties,
+		"daily_auctions": daily_auctions,
 		"auctions_day": _auctions_day,
+		"active_convention": active_convention,
+		"neighbor_booths": neighbor_booths,
 	}
 	return SaveService.save_career(profile, inventory, path, extra)
 
@@ -910,6 +942,14 @@ func load_from_path(path: String) -> bool:
 				if item_a is Dictionary:
 					daily_auctions.append((item_a as Dictionary).duplicate(true))
 		_auctions_day = int(extra.get("auctions_day", 0))
+		var raw_conv: Variant = extra.get("active_convention", {})
+		if raw_conv is Dictionary and bool((raw_conv as Dictionary).get("active", false)):
+			active_convention = (raw_conv as Dictionary).duplicate(true)
+		var raw_nb: Variant = extra.get("neighbor_booths", [])
+		if raw_nb is Array:
+			for item_nb: Variant in (raw_nb as Array):
+				if item_nb is Dictionary:
+					neighbor_booths.append((item_nb as Dictionary).duplicate(true))
 
 	ensure_daily_prospects()
 	ensure_bounties_and_auctions()
@@ -1021,6 +1061,12 @@ func get_variant_copy_counts() -> Dictionary:
 	return inventory.get_variant_copy_counts()
 
 
+func count_variant_copies(definition_id: String, finish: String) -> int:
+	if inventory == null:
+		return 0
+	return inventory.count_variant_copies(definition_id, finish)
+
+
 func preview_duplicate_bulk(max_unit_value_usd: float = 8.0, only_uids: Array[String] = []) -> Dictionary:
 	var card_db: Node = get_node_or_null("/root/CardDatabase")
 	if card_db == null or inventory == null or profile == null:
@@ -1048,8 +1094,8 @@ func sell_duplicate_bulk(max_unit_value_usd: float = 8.0, only_uids: Array[Strin
 		}
 
 	var payout: float = float(prev.get("payout_usd", 0.0))
+	inventory.remove_cards_batch(uids)
 	for uid: String in uids:
-		inventory.remove_card(uid)
 		_emit_card_removed_from_world(uid)
 
 	profile.add_cash(payout, "bulk_dupes_sale", "Liquidación Bulk (%d repes)" % uids.size())
@@ -1087,7 +1133,7 @@ func quick_sell_card_direct(uid: String) -> Dictionary:
 		return {"ok": false, "payout_usd": 0.0, "reason": "Carta sin valor comercial directo."}
 
 	var rate: float = 0.87 if profile.has_upgrade("wall_display_case") else 0.82
-	var payout: float = snappedf(maxf(0.25, val_usd * rate), 0.01)
+	var payout: float = snappedf(maxf(0.05, val_usd * rate), 0.01)
 	var card_db: Node = get_node_or_null("/root/CardDatabase")
 	var cdef: CardDefinition = card_db.call("get_card_def", entry.card.definition_id) as CardDefinition if card_db != null else null
 	var cname: String = cdef.name if cdef != null else entry.card.definition_id
@@ -1140,7 +1186,7 @@ func auto_sleeve_hits(min_value_usd: float = 4.0, only_playmat: bool = false) ->
 		if DisplayServer.get_name() != "headless":
 			var audio: Node = get_node_or_null("/root/DeskAudio")
 			if audio != null and audio.has_method("play_sleeve_slide"):
-				audio.call("play_sleeve_slide")
+				audio.call("play_sleeve_slide", false)
 		_emit_career_changed()
 		_auto_save_if_enabled()
 		var msg: String = "¡%d hit(s) enfundado(s) automáticamente!" % sleeved_uids.size()
@@ -1319,6 +1365,19 @@ func quote_card(card: CardInstance) -> Dictionary:
 	return PriceGuideService.quote(card, cdef, companies, day, get_price_guide_config(), _get_market_config())
 
 
+## Cotización ligera del día (sin historial 30d ni comps), ideal para tooltips y telemetría.
+func quote_card_spot(card: CardInstance) -> Dictionary:
+	if card == null:
+		return {}
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db == null:
+		return {}
+	var cdef: CardDefinition = card_db.call("get_card_def", card.definition_id) as CardDefinition
+	var companies: Dictionary = card_db.call("get_all_grading_companies")
+	var day: int = profile.current_day if profile != null else 1
+	return PriceGuideService.quote_spot(card, cdef, companies, day, get_price_guide_config(), _get_market_config())
+
+
 ## Escanea con el cel: devuelve la cotización y añade la variante al portafolio de la app.
 func scan_card_price(card: CardInstance) -> Dictionary:
 	var q: Dictionary = quote_card(card)
@@ -1344,7 +1403,16 @@ func is_card_price_known(card: CardInstance) -> bool:
 func get_known_app_price(card: CardInstance) -> float:
 	if not is_card_price_known(card):
 		return -1.0
-	return float(quote_card(card).get("market_usd", -1.0))
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db == null:
+		return -1.0
+	var cdef: CardDefinition = card_db.call("get_card_def", card.definition_id) as CardDefinition
+	if cdef == null:
+		return -1.0
+	var companies: Dictionary = card_db.call("get_all_grading_companies")
+	var day: int = profile.current_day if profile != null else 1
+	var q: Dictionary = PriceGuideService.quote_spot(card, cdef, companies, day, get_price_guide_config(), _get_market_config())
+	return float(q.get("market_usd", -1.0))
 
 
 ## Resumen del portafolio de la app: solo cuenta lo que el jugador ha escaneado.
@@ -1365,10 +1433,9 @@ func get_price_portfolio() -> Dictionary:
 		var cdef: CardDefinition = card_db.call("get_card_def", e.card.definition_id) as CardDefinition if card_db != null else null
 		if cdef == null:
 			continue
-		var q: Dictionary = PriceGuideService.quote(e.card, cdef, companies, day, price_cfg, mkt_cfg)
-		var hist: Array = q.get("history", [])
+		var q: Dictionary = PriceGuideService.quote_portfolio_row(e.card, cdef, companies, day, price_cfg, mkt_cfg)
 		var today_v: float = float(q.get("market_usd", 0.0))
-		var prev_v: float = float(hist[hist.size() - 2]) if hist.size() >= 2 else today_v
+		var prev_v: float = float(q.get("prev_usd", today_v))
 		total_today += today_v
 		total_yesterday += prev_v
 		scanned += 1

@@ -147,7 +147,13 @@ static func start_session(
 		if valid_uids.size() >= max_slots:
 			break
 		var e: InventoryEntry = inventory.get_entry(uid)
-		if e != null and e.card != null and e.location != InventoryEntry.LOC_IN_GRADING and not valid_uids.has(uid):
+		if (
+			e != null
+			and e.card != null
+			and e.location != InventoryEntry.LOC_IN_GRADING
+			and e.location != InventoryEntry.LOC_LISTED_FOR_SALE
+			and not valid_uids.has(uid)
+		):
 			valid_uids.append(uid)
 			entries.append(e)
 
@@ -254,7 +260,7 @@ static func generate_next_encounter(
 		elif card.is_graded and card.is_error_certified:
 			open_mult = maxf(open_mult, 1.06)
 
-		var open_offer: float = snappedf(maxf(1.0, market_val * open_mult), 0.01)
+		var open_offer: float = snappedf(maxf(0.05, market_val * open_mult), 0.01)
 		var max_willing: float = snappedf(maxf(open_offer, market_val * rng.randf_range(1.08, 1.24) * budget_mult), 0.01)
 		var label_txt: String = "%s %s" % [card.grading_company, card.grade_label] if card.is_graded else card.finish.to_upper().replace("_", " ")
 
@@ -266,13 +272,13 @@ static func generate_next_encounter(
 		]
 		if not price_cfg.is_empty() and cdef != null:
 			var ccfg: Dictionary = _price_conv_cfg(price_cfg)
-			var q: Dictionary = PriceGuideService.quote(card, cdef, grading_companies, day, price_cfg, market_cfg)
+			var q: Dictionary = PriceGuideService.quote_spot(card, cdef, grading_companies, day, price_cfg, market_cfg)
 			app_price = float(q.get("market_usd", market_val))
 			var true_val: float = float(q.get("true_value_usd", app_price))
 			# Las Raw las revisa en la mano: su ancla mezcla el precio NM de la app con la condición real.
 			var anchor: float = app_price if card.is_graded else lerpf(app_price, true_val, 0.7)
 			var bonus_mult: float = 1.04 if (card.is_graded and (card.is_black_label or card.is_error_certified)) else 1.0
-			open_offer = snappedf(maxf(1.0, anchor * rng.randf_range(float(ccfg.get("buyer_open_min", 0.84)), float(ccfg.get("buyer_open_max", 0.98))) * budget_mult * bonus_mult), 0.01)
+			open_offer = snappedf(maxf(0.05, anchor * rng.randf_range(float(ccfg.get("buyer_open_min", 0.84)), float(ccfg.get("buyer_open_max", 0.98))) * budget_mult * bonus_mult), 0.01)
 			max_willing = snappedf(maxf(open_offer, anchor * rng.randf_range(float(ccfg.get("buyer_max_min", 1.02)), float(ccfg.get("buyer_max_max", 1.16))) * budget_mult * bonus_mult), 0.01)
 			var lowballer: bool = rng.randf() < 0.35
 			claimed_app = snappedf(app_price * (rng.randf_range(0.78, 0.9) if lowballer else 1.0), 0.01)
@@ -321,13 +327,13 @@ static func generate_next_encounter(
 			# Modo dealer: el vendedor pide cerca del precio NM de la app; su mínimo depende de la condición real.
 			var ccfg_w: Dictionary = _price_conv_cfg(price_cfg)
 			var w_inst: CardInstance = CardInstance.from_dict(c_dict)
-			var wq: Dictionary = PriceGuideService.quote(w_inst, w_def, grading_companies, day, price_cfg, market_cfg)
-			w_app = maxf(0.5, float(wq.get("market_usd", ask_usd)))
+			var wq: Dictionary = PriceGuideService.quote_spot(w_inst, w_def, grading_companies, day, price_cfg, market_cfg)
+			w_app = maxf(0.25, float(wq.get("market_usd", ask_usd)))
 			var w_true: float = float(wq.get("true_value_usd", w_app))
 			var cond_ratio: float = clampf(w_true / w_app, 0.3, 1.0)
 			var cond_w: float = float(ccfg_w.get("seller_condition_weight", 0.6))
-			ask_usd = snappedf(maxf(0.75, w_app * rng.randf_range(float(ccfg_w.get("seller_ask_min", 0.86)), float(ccfg_w.get("seller_ask_max", 1.02)))), 0.01)
-			min_accept = snappedf(maxf(0.5, w_app * rng.randf_range(float(ccfg_w.get("seller_floor_min", 0.56)), float(ccfg_w.get("seller_floor_max", 0.8))) * lerpf(1.0, cond_ratio, cond_w)), 0.01)
+			ask_usd = snappedf(maxf(0.25, w_app * rng.randf_range(float(ccfg_w.get("seller_ask_min", 0.86)), float(ccfg_w.get("seller_ask_max", 1.02)))), 0.01)
+			min_accept = snappedf(maxf(0.15, w_app * rng.randf_range(float(ccfg_w.get("seller_floor_min", 0.56)), float(ccfg_w.get("seller_floor_max", 0.8))) * lerpf(1.0, cond_ratio, cond_w)), 0.01)
 			min_accept = minf(min_accept, ask_usd)
 			w_speech = "Traigo esta %s sin gradear. En %s sale a $%.2f... te la dejo en $%.2f. Revísala si quieres." % [
 				str(raw_prospect["card_name"]),
@@ -367,12 +373,15 @@ static func generate_next_encounter(
 		var their_raw_val: float = float(offer_raw["base_raw_usd"])
 		if not price_cfg.is_empty():
 			if cdef != null:
-				my_val = float(PriceGuideService.quote(card, cdef, grading_companies, day, price_cfg, market_cfg).get("market_usd", my_val))
+				var mq: Dictionary = PriceGuideService.quote_spot(card, cdef, grading_companies, day, price_cfg, market_cfg)
+				var m_app: float = float(mq.get("market_usd", my_val))
+				var m_true: float = float(mq.get("true_value_usd", m_app))
+				my_val = m_app if card.is_graded else lerpf(m_app, m_true, 0.7)
 			var t_dict: Dictionary = offer_raw["card_dict"]
 			var t_def_v: Variant = defs_by_id.get(str(t_dict.get("definition_id", "")), null)
 			if t_def_v is CardDefinition:
 				var t_inst: CardInstance = CardInstance.from_dict(t_dict)
-				their_raw_val = float(PriceGuideService.quote(t_inst, t_def_v as CardDefinition, grading_companies, day, price_cfg, market_cfg).get("market_usd", their_raw_val))
+				their_raw_val = float(PriceGuideService.quote_spot(t_inst, t_def_v as CardDefinition, grading_companies, day, price_cfg, market_cfg).get("market_usd", their_raw_val))
 		var cash_topup: float = snappedf(maxf(0.0, my_val * rng.randf_range(0.92, 1.12) - their_raw_val * 0.90), 0.01)
 		var badge_mine: String = "%s %s" % [card.grading_company, card.grade_label] if card.is_graded else card.finish.to_upper().replace("_", " ")
 
@@ -554,10 +563,23 @@ static func resolve_live_trade(
 		return {"ok": true, "turn_ended": true, "traded": false, "message": "Rechazaste el trueque."}
 
 	var target_uid: String = str(enc.get("target_uid", ""))
-	if not inventory.has_uid(target_uid):
+	var target_entry: InventoryEntry = inventory.get_entry(target_uid)
+	if target_entry == null or target_entry.card == null:
 		enc["resolved"] = true
 		session["current_turn"] = int(session.get("current_turn", 0)) + 1
 		return {"ok": false, "turn_ended": true, "traded": false, "message": "Tu carta ya no estaba disponible."}
+
+	if target_entry.card.condition != null and not target_entry.card.condition.is_authentic():
+		profile.reputation_points = maxi(0, profile.reputation_points - 3)
+		enc["resolved"] = true
+		session["current_turn"] = int(session.get("current_turn", 0)) + 1
+		return {
+			"ok": true,
+			"turn_ended": true,
+			"traded": false,
+			"counterfeit_dispute": true,
+			"message": "¡El trader detectó que tu carta no es auténtica! Trueque cancelado (-3 Reputación).",
+		}
 
 	var cash_topup: float = float(enc.get("cash_topup_usd", 0.0))
 	var raw_cd: Variant = enc.get("card_dict", {})
@@ -587,7 +609,7 @@ static func resolve_live_trade(
 
 
 static func finish_session(session: Dictionary, profile: PlayerProfile) -> Dictionary:
-	if session.is_empty():
+	if session.is_empty() or not bool(session.get("active", false)):
 		return {}
 	session["active"] = false
 	var rep_gain: int = int(session.get("rep_gained", 0))
@@ -622,10 +644,26 @@ static func _finalize_booth_sale(
 	profile: PlayerProfile,
 	inventory: InventoryService
 ) -> Dictionary:
-	if not inventory.has_uid(target_uid):
+	var target_entry: InventoryEntry = inventory.get_entry(target_uid)
+	if target_entry == null or target_entry.card == null:
 		enc["resolved"] = true
 		session["current_turn"] = int(session.get("current_turn", 0)) + 1
 		return {"ok": false, "turn_ended": true, "sold": false, "message": "La carta ya fue vendida."}
+
+	if target_entry.card.condition != null and not target_entry.card.condition.is_authentic():
+		profile.reputation_points = maxi(0, profile.reputation_points - 3)
+		enc["resolved"] = true
+		session["current_turn"] = int(session.get("current_turn", 0)) + 1
+		return {
+			"ok": true,
+			"turn_ended": true,
+			"sold": false,
+			"counterfeit_dispute": true,
+			"message": "¡%s detectó que %s no es auténtica bajo la luz! Venta cancelada (-3 Reputación)." % [
+				str(enc.get("visitor_name", "El cliente")),
+				str(enc.get("card_name", target_uid)),
+			],
+		}
 
 	inventory.remove_card(target_uid)
 	_remove_uid_from_showcase(session, target_uid)
@@ -716,6 +754,15 @@ static func _build_convention_raw_card(
 			pool.append(cdef)
 	if pool.is_empty():
 		pool = set_cards.duplicate()
+	if pool.is_empty():
+		return {
+			"seller_name": "Asistente #%d" % (salt + 1),
+			"card_name": "Carta",
+			"finish": "standard",
+			"base_raw_usd": 1.0,
+			"asking_price_usd": 1.0,
+			"card_dict": {},
+		}
 	var chosen: CardDefinition = pool[rng.randi_range(0, pool.size() - 1)]
 	var finish: String = chosen.supported_finishes[rng.randi_range(0, chosen.supported_finishes.size() - 1)] if not chosen.supported_finishes.is_empty() else "standard"
 	var seed_val: int = int(rng.randi() & 0x7FFFFFFF)
@@ -822,7 +869,7 @@ static func generate_neighbor_booths(
 	if not hits_pool.is_empty():
 		var cg_def: CardDefinition = hits_pool[rng.randi_range(0, hits_pool.size() - 1)]
 		var cg_fin: String = cg_def.supported_finishes[0] if not cg_def.supported_finishes.is_empty() else "standard"
-		var cg_cond: CardCondition = CardCondition.create_from_params(int(rng.randi() & 0x7FFFFFFF), 0.508, 0.504, 0.004, 0.004, 0.004, [], "", 0.67, 0.50)
+		var cg_cond: CardCondition = CardCondition.create_from_params(int(rng.randi() & 0x7FFFFFFF), 0.508, 0.504, 0.004, 0.004, 0.004, [], "", 0.71, 0.50)
 		var cg_inst: CardInstance = CardInstance.create_new("nb1_cg_d%d_%s" % [day, cg_def.id], cg_def.id, cg_def.set_id, cg_fin, cg_cond)
 		var raw_vgs: Variant = grading_companies.get("VGS", {})
 		var vgs_cfg: Dictionary = raw_vgs if raw_vgs is Dictionary else {}

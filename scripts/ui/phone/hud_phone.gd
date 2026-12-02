@@ -82,8 +82,16 @@ func _build() -> void:
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
 	foot.add_theme_constant_override("separation", 8)
 	vb.add_child(foot)
-	_target_hint = _status_label("Tab / Esc para guardar el cel")
-	foot.add_child(_target_hint)
+	var close_btn: Button = Button.new()
+	close_btn.text = "Guardar cel · Tab / Esc"
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.flat = true
+	close_btn.add_theme_font_override("font", ColeqtrApp.app_font(true))
+	close_btn.add_theme_font_size_override("font_size", 13)
+	close_btn.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	close_btn.add_theme_color_override("font_hover_color", Color(1, 1, 1, 1.0))
+	close_btn.pressed.connect(func() -> void: close_requested.emit())
+	foot.add_child(close_btn)
 
 
 func _status_label(text: String) -> Label:

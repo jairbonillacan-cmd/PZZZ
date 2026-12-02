@@ -8,7 +8,24 @@ extends RefCounted
 
 
 static func evaluate_condition(condition: CardCondition, config: Dictionary) -> Dictionary:
-	if condition != null and not condition.is_authentic():
+	if condition == null:
+		return {
+			"company_code": str(config.get("company_code", "PCA")),
+			"grade": 1,
+			"grade_score": 1.0,
+			"score_1000": 100,
+			"label": "POOR 1",
+			"cert_number": "00000000",
+			"is_black_label": false,
+			"is_pristine": false,
+			"is_error_certified": false,
+			"misprint_tag": "",
+			"rejected_authenticity": false,
+			"limiting_factor": "Sin datos de condición",
+			"subgrades": {"centering": 1.0, "corners": 1.0, "edges": 1.0, "surface": 1.0},
+			"forensic_findings": [],
+		}
+	if not condition.is_authentic():
 		return _build_authenticity_rejection(condition, config)
 	var scale_type: String = str(config.get("scale_type", "psa_standard"))
 	match scale_type:
@@ -22,6 +39,8 @@ static func evaluate_condition(condition: CardCondition, config: Dictionary) -> 
 
 
 static func apply_grade_to_card(card: CardInstance, config: Dictionary) -> Dictionary:
+	if card == null or card.condition == null:
+		return {}
 	var report: Dictionary = evaluate_condition(card.condition, config)
 	if bool(report.get("rejected_authenticity", false)):
 		card.is_graded = false
@@ -61,9 +80,9 @@ static func apply_grade_to_card(card: CardInstance, config: Dictionary) -> Dicti
 
 
 static func estimate_value_usd(card: CardInstance, definition: CardDefinition, config: Dictionary) -> float:
-	if definition == null:
+	if card == null or definition == null:
 		return 0.0
-	if card != null and card.condition != null and not card.condition.is_authentic():
+	if card.condition != null and not card.condition.is_authentic():
 		return 0.0
 
 	var base_price: float = definition.get_base_price(card.finish)
@@ -612,8 +631,12 @@ static func _evaluate_lga(condition: CardCondition, config: Dictionary) -> Dicti
 		int_grade = 7
 		grade_score = 7.0
 		tier_name = "NM 7"
+	elif score_1000 >= 590:
+		int_grade = 6
+		grade_score = 6.0
+		tier_name = _vgs_label_for_score(6.0)
 	else:
-		int_grade = clampi(int(score_1000 / 115), 1, 6)
+		int_grade = clampi(int(score_1000 / 118), 1, 5)
 		grade_score = float(int_grade)
 		tier_name = _vgs_label_for_score(grade_score)
 
@@ -1213,7 +1236,7 @@ static func build_loupe_observation(
 	var back_str: String = "%d/%d H • %d/%d V" % [bx, 100 - bx, by, 100 - by]
 
 	var eligible_10: Array[String] = []
-	if mp == "factory_miscut" or mp == "holo_shift":
+	if mp == "factory_miscut" or mp == "holo_shift" or mp == "ink_error":
 		eligible_10.append("CGA ERROR 10")
 	else:
 		if worst_f <= 0.512 and worst_b <= 0.55:
@@ -1254,6 +1277,8 @@ static func build_loupe_observation(
 		sc_txt += " • CORTE DESPLAZADO (Misprint CGA)"
 	elif mp == "holo_shift":
 		sc_txt += " • HOLO CORRIDO (Misprint CGA)"
+	elif mp == "ink_error":
+		sc_txt += " • ERROR DE TINTA (Misprint CGA)"
 
 	var uv_verdict: String = "Enciende Luz UV [U] para autenticar sello y bordes."
 	var auth_alert: String = ""

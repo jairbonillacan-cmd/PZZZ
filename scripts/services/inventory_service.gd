@@ -70,6 +70,11 @@ func upsert_card(
 	if target_loc.is_empty():
 		target_loc = InventoryEntry.LOC_SLAB_VAULT if (card.is_graded or card.protection == "slabbed") else InventoryEntry.LOC_BINDER
 	var clean_slot: int = slot_index if (target_loc == InventoryEntry.LOC_PLAYMAT or target_loc == InventoryEntry.LOC_TROPHY_SHELF) else -1
+	if clean_slot >= 0:
+		var occupant: InventoryEntry = find_slot_occupant(target_loc, clean_slot)
+		if occupant != null:
+			occupant.location = occupant.get_default_storage_location()
+			occupant.slot_index = -1
 	var entry: InventoryEntry = InventoryEntry.create(card, target_loc, clean_slot, acquired_day)
 	_entries_by_uid[uid] = entry
 	_ordered_uids.append(uid)
@@ -100,6 +105,29 @@ func remove_card(uid: String) -> bool:
 	_entries_by_uid.erase(uid)
 	_ordered_uids.erase(uid)
 	return true
+
+
+func remove_cards_batch(uids: Array[String]) -> int:
+	if uids.is_empty():
+		return 0
+	var to_remove: Dictionary = {}
+	var removed: int = 0
+	for uid: String in uids:
+		if _entries_by_uid.has(uid):
+			_entries_by_uid.erase(uid)
+			to_remove[uid] = true
+			removed += 1
+	if removed == 0:
+		return 0
+	var kept: Array[String] = []
+	kept.resize(_ordered_uids.size() - removed)
+	var write_idx: int = 0
+	for existing_uid: String in _ordered_uids:
+		if not to_remove.has(existing_uid):
+			kept[write_idx] = existing_uid
+			write_idx += 1
+	_ordered_uids = kept
+	return removed
 
 
 func get_total_count() -> int:
@@ -249,7 +277,7 @@ func query_collection(
 		var card_def: CardDefinition = raw_def if raw_def is CardDefinition else null
 
 		match tab:
-			"binder":
+			"binder", "raw":
 				if card.is_graded or card.protection == "slabbed":
 					continue
 			"slab_vault":
@@ -426,6 +454,15 @@ func get_variant_copy_counts() -> Dictionary:
 		var vkey: String = "%s|%s" % [entry.card.definition_id, entry.card.finish]
 		counts[vkey] = int(counts.get(vkey, 0)) + 1
 	return counts
+
+
+func count_variant_copies(definition_id: String, finish: String) -> int:
+	var count: int = 0
+	for uid: String in _ordered_uids:
+		var entry: InventoryEntry = get_entry(uid)
+		if entry != null and entry.card != null and entry.card.definition_id == definition_id and entry.card.finish == finish:
+			count += 1
+	return count
 
 
 func preview_duplicate_bulk_sale(

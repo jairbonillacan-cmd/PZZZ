@@ -84,31 +84,31 @@ func reload_all() -> void:
 
 
 func get_career_config() -> Dictionary:
-	return _career_config.duplicate(true)
+	return _career_config
 
 
 func get_economy_config() -> Dictionary:
-	return _economy_config.duplicate(true)
+	return _economy_config
 
 
 func get_market_config() -> Dictionary:
-	return _market_config.duplicate(true)
+	return _market_config
 
 
 func get_convention_config() -> Dictionary:
-	return _convention_config.duplicate(true)
+	return _convention_config
 
 
 func get_milestones_config() -> Dictionary:
-	return _milestones_config.duplicate(true)
+	return _milestones_config
 
 
 func get_upgrades_config() -> Dictionary:
-	return _upgrades_config.duplicate(true)
+	return _upgrades_config
 
 
 func get_price_guide_config() -> Dictionary:
-	return _price_guide_config.duplicate(true)
+	return _price_guide_config
 
 
 func get_set_ids() -> Array[String]:

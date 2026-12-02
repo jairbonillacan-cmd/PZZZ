@@ -179,6 +179,12 @@ func _setup_runtime_widgets() -> void:
 	# El cel va por encima de todo menos del menú principal.
 	_phone = HudPhone.new()
 	_phone.app.scanned.connect(_on_phone_scanned)
+	_phone.close_requested.connect(func() -> void:
+		if _player != null:
+			_player.set_phone_open(false)
+		elif _phone != null:
+			_on_phone_toggled(false)
+	)
 	add_child(_phone)
 	move_child(_main_menu, get_child_count() - 1)
 	_apply_studio_theme()
@@ -616,6 +622,15 @@ func _on_convention_modal_toggled(is_open: bool) -> void:
 		_station_bar.visible = false
 		if _convention_modal.is_live_show_active():
 			var booth: ConventionBoothBuilder = _get_convention_booth()
+			if booth != null and not booth.visible:
+				var career_c: CareerManager = _get_career()
+				if career_c != null:
+					var raw_uids: Variant = career_c.active_convention.get("showcase_uids", [])
+					if raw_uids is Array and not (raw_uids as Array).is_empty():
+						var live_uids: Array[String] = []
+						for u_v: Variant in (raw_uids as Array):
+							live_uids.append(str(u_v))
+						booth.populate_showcase(live_uids)
 			if _player != null and booth != null:
 				var nb_idx: int = _convention_modal.get_exploring_neighbor_idx()
 				if nb_idx >= 0:
@@ -644,6 +659,13 @@ func _on_main_menu_slot_selected(slot_index: int, start_fresh: bool, sandbox_mod
 	var career: CareerManager = _get_career()
 	if _card_inspection != null and _card_inspection.is_active():
 		_card_inspection.end_inspection(true)
+	if _pack_opening != null and _pack_opening.is_active():
+		_pack_opening.finish_remaining_to_mat_instant()
+	if _pack_summary != null and _pack_summary.visible:
+		_pack_summary.close_summary()
+	if _player != null and _player.is_phone_open():
+		_player.set_phone_open(false)
+	_last_hover_payload.clear()
 	if career != null:
 		career.switch_save_slot(slot_index, start_fresh)
 		if start_fresh:
@@ -662,6 +684,13 @@ func _on_career_reset_requested() -> void:
 	var career: CareerManager = _get_career()
 	if _card_inspection != null and _card_inspection.is_active():
 		_card_inspection.end_inspection(true)
+	if _pack_opening != null and _pack_opening.is_active():
+		_pack_opening.finish_remaining_to_mat_instant()
+	if _pack_summary != null and _pack_summary.visible:
+		_pack_summary.close_summary()
+	if _player != null and _player.is_phone_open():
+		_player.set_phone_open(false)
+	_last_hover_payload.clear()
 	if _trophy_shelf != null:
 		var displayed: Array[Card3D] = _trophy_shelf.get_displayed_cards()
 		for c: Card3D in displayed:
@@ -1443,4 +1472,10 @@ func _on_price_scanned(variant_key: String, quote: Dictionary) -> void:
 	if hov != null and PriceGuideService.variant_key(hov) == variant_key:
 		_last_hover_payload["price_known"] = true
 		_last_hover_payload["market_value_usd"] = float(quote.get("market_usd", 0.0))
+		var graded_v: Variant = quote.get("graded", [])
+		if graded_v is Array:
+			for gl: Variant in (graded_v as Array):
+				if gl is Dictionary and str((gl as Dictionary).get("label", "")) == "PCA 10":
+					_last_hover_payload["projected_pca10_usd"] = float((gl as Dictionary).get("usd", -1.0))
+					break
 		_on_card_hover_telemetry_changed(true, _last_hover_payload)

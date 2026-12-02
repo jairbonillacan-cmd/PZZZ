@@ -4,17 +4,16 @@ extends RefCounted
 
 
 static func get_daily_trend(day: int, market_cfg: Dictionary) -> Dictionary:
-	var raw_elems: Variant = market_cfg.get("hot_elements", ["fire", "water", "grass", "electric", "psychic", "metal", "dragon"])
-	var elems: Array[String] = []
-	if raw_elems is Array:
+	var raw_elems: Variant = market_cfg.get("hot_elements", null)
+	var hot_element: String = "fire"
+	if raw_elems is Array and not (raw_elems as Array).is_empty():
 		var arr: Array = raw_elems
-		for item: Variant in arr:
-			elems.append(str(item))
-	if elems.is_empty():
-		elems = ["fire", "dragon", "psychic"]
-	var idx: int = absi(day * 3 + 1) % elems.size()
+		hot_element = str(arr[absi(day * 3 + 1) % arr.size()])
+	else:
+		var fallback: PackedStringArray = PackedStringArray(["fire", "water", "grass", "electric", "psychic", "metal", "dragon"])
+		hot_element = fallback[absi(day * 3 + 1) % fallback.size()]
 	return {
-		"hot_element": elems[idx],
+		"hot_element": hot_element,
 		"hot_bonus_mult": float(market_cfg.get("hot_bonus_mult", 1.12)),
 	}
 
@@ -112,6 +111,8 @@ static func generate_offers_for_listings(
 		if not (raw_list_data is Dictionary):
 			continue
 		var list_data: Dictionary = raw_list_data
+		if not force_immediate and int(list_data.get("rejected_day", -1)) == day:
+			continue
 		var asking: float = float(list_data.get("asking_price_usd", 1.0))
 
 		var market_val: float = inventory.estimate_entry_value(entry, defs_by_id, grading_companies, "PCA")
@@ -168,7 +169,7 @@ static func generate_offers_for_listings(
 			elif co == "PCA" and card.psa_grade >= 9:
 				reason_note = "Alta liquidez PCA — compra directa rápida."
 
-		var offer_usd: float = snappedf(maxf(0.25, minf(asking * 1.15, market_val * offer_mult)), 0.01)
+		var offer_usd: float = snappedf(maxf(0.05, minf(asking * 1.15, market_val * offer_mult)), 0.01)
 		var buyer_name: String = _pick_name(arch, rng)
 		var offer_dict: Dictionary = {
 			"offer_id": "off_%d_%s" % [day, uid],

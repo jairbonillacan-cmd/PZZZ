@@ -127,6 +127,8 @@ func _ready() -> void:
 		events.connect("convention_modal_toggled", _on_convention_modal_toggled)
 		if events.has_signal("main_menu_toggled"):
 			events.connect("main_menu_toggled", _on_main_menu_modal_toggled)
+		if events.has_signal("phone_toggled"):
+			events.connect("phone_toggled", _on_phone_toggled)
 
 	_apply_mouse_mode_for_state(Mode.FREE_ROAM)
 	_emit_station_state()
@@ -277,6 +279,7 @@ func _physics_process(delta: float) -> void:
 		_motion_rig.fov_offset = 0.0
 		_prev_physics_pos = global_position
 		_curr_physics_pos = global_position
+		_current_target = null
 		_set_prompt("", false)
 
 
@@ -464,11 +467,11 @@ func _sync_modal_mouse_mode() -> void:
 
 
 func set_focus_zoom(active: bool) -> void:
-	_is_focus_zooming = active and current_mode == Mode.FREE_ROAM and not is_any_modal_open()
+	_is_focus_zooming = active and current_mode == Mode.FREE_ROAM and not is_any_modal_open() and not _phone_open
 
 
 func is_focus_zooming() -> bool:
-	return _is_focus_zooming and current_mode == Mode.FREE_ROAM and not is_any_modal_open()
+	return _is_focus_zooming and current_mode == Mode.FREE_ROAM and not is_any_modal_open() and not _phone_open
 
 
 func get_focus_weight() -> float:
@@ -989,7 +992,7 @@ func _cast_interact_ray(from_pos: Vector3, to_pos: Vector3) -> Dictionary:
 
 
 func _interact_with_target(target: Object) -> void:
-	if target == null:
+	if target == null or not is_instance_valid(target):
 		return
 	if target is DeskLamp:
 		var lamp: DeskLamp = target
@@ -1029,6 +1032,7 @@ func _update_station_parallax(delta: float) -> void:
 	_station_idle_phase += delta * 1.4
 	var allow_parallax: bool = (
 		not is_any_modal_open()
+		and not _phone_open
 		and not _in_convention_camera
 		and _is_head_bob_enabled()
 		and not _desk_station.is_inspecting()
@@ -1157,6 +1161,13 @@ func _on_main_menu_modal_toggled(is_open: bool) -> void:
 	_sync_modal_mouse_mode()
 
 
+func _on_phone_toggled(is_open: bool) -> void:
+	_phone_open = is_open
+	if _phone_open:
+		_is_focus_zooming = false
+	_sync_modal_mouse_mode()
+
+
 func _tween_camera_fov(target_fov: float, duration: float) -> void:
 	if _camera == null:
 		return
@@ -1178,7 +1189,7 @@ func _kill_active_tween() -> void:
 
 
 func _apply_mouse_mode_for_state(target_mode: Mode) -> void:
-	if _is_headless() or is_any_modal_open() or _in_convention_camera:
+	if _is_headless() or is_any_modal_open() or _in_convention_camera or _phone_open:
 		return
 	if target_mode == Mode.FREE_ROAM:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:

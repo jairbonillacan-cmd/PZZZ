@@ -185,10 +185,25 @@ func save_settings(path: String = DEFAULT_SETTINGS_PATH) -> bool:
 		"master_volume_linear": master_volume_linear,
 		"show_fps_counter": show_fps_counter,
 	}
+	var json_text: String = JSON.stringify(payload, "\t")
+	var tmp_path: String = path + ".tmp"
+	var tmp_file: FileAccess = FileAccess.open(tmp_path, FileAccess.WRITE)
+	if tmp_file != null:
+		tmp_file.store_string(json_text)
+		tmp_file.flush()
+		tmp_file.close()
+		var abs_tmp: String = ProjectSettings.globalize_path(tmp_path)
+		var abs_dst: String = ProjectSettings.globalize_path(path)
+		if DirAccess.rename_absolute(abs_tmp, abs_dst) == OK:
+			return true
+		if FileAccess.file_exists(tmp_path):
+			DirAccess.remove_absolute(abs_tmp)
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		return false
-	file.store_string(JSON.stringify(payload, "\t"))
+	file.store_string(json_text)
+	file.flush()
+	file.close()
 	return true
 
 

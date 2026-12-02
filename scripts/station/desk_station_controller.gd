@@ -26,6 +26,8 @@ var _card_inspection: CardInspectionController = null
 var _trophy_shelf: TrophyShelfController = null
 
 var _hovered_card: Card3D = null
+var _hovered_shelf_card: Card3D = null
+var _hover_telemetry_active: bool = false
 
 
 func _ready() -> void:
@@ -255,12 +257,15 @@ func update_hover(camera: Camera3D, screen_pos: Vector2, exclude_rid: RID) -> vo
 		if _hovered_card != null and is_instance_valid(_hovered_card):
 			_hovered_card.clear_hover_tilt()
 		_hovered_card = null
-		var events_s: Node = get_node_or_null("/root/GameEvents")
-		if events_s != null:
-			events_s.emit_signal("card_summary_changed", "[Repisa] %s — Clic para inspeccionar" % card.get_summary_text())
+		if _hovered_shelf_card != card:
+			_hovered_shelf_card = card
+			var events_s: Node = get_node_or_null("/root/GameEvents")
+			if events_s != null:
+				events_s.emit_signal("card_summary_changed", "[Repisa] %s — Clic para inspeccionar" % card.get_summary_text())
 			_emit_hover_telemetry(card, true)
 		return
 
+	_hovered_shelf_card = null
 	if _hovered_card != null and _hovered_card != card and is_instance_valid(_hovered_card):
 		_hovered_card.clear_hover_tilt()
 
@@ -286,10 +291,14 @@ func update_hover(camera: Camera3D, screen_pos: Vector2, exclude_rid: RID) -> vo
 func clear_hovered_card() -> void:
 	if _hovered_card != null and is_instance_valid(_hovered_card):
 		_hovered_card.clear_hover_tilt()
+	var had_hover: bool = _hovered_card != null or _hovered_shelf_card != null or _hover_telemetry_active
 	_hovered_card = null
-	var events: Node = get_node_or_null("/root/GameEvents")
-	if events != null and events.has_signal("card_hover_telemetry_changed"):
-		events.emit_signal("card_hover_telemetry_changed", false, {})
+	_hovered_shelf_card = null
+	_hover_telemetry_active = false
+	if had_hover:
+		var events: Node = get_node_or_null("/root/GameEvents")
+		if events != null and events.has_signal("card_hover_telemetry_changed"):
+			events.emit_signal("card_hover_telemetry_changed", false, {})
 
 
 func _emit_hover_telemetry(card: Card3D, on_shelf: bool) -> void:
@@ -297,8 +306,10 @@ func _emit_hover_telemetry(card: Card3D, on_shelf: bool) -> void:
 	if events == null or not events.has_signal("card_hover_telemetry_changed"):
 		return
 	if card == null or card.card_inst == null or card.card_def == null:
+		_hover_telemetry_active = false
 		events.emit_signal("card_hover_telemetry_changed", false, {})
 		return
+	_hover_telemetry_active = true
 	var inst: CardInstance = card.card_inst
 	var cdef: CardDefinition = card.card_def
 	var card_db: Node = get_node_or_null("/root/CardDatabase")
@@ -322,19 +333,18 @@ func _emit_hover_telemetry(card: Card3D, on_shelf: bool) -> void:
 		var entry: InventoryEntry = career.inventory.get_entry(inst.instance_uid)
 		if entry != null:
 			is_fav = entry.is_favorite
-		var counts: Dictionary = career.get_variant_copy_counts()
-		copy_cnt = maxi(1, int(counts.get("%s|%s" % [inst.definition_id, inst.finish], 1)))
+		copy_cnt = maxi(1, career.count_variant_copies(inst.definition_id, inst.finish))
 
 	# Precio solo si la variante ya está escaneada en la app (como un dealer real: sin cel no hay precio).
 	var price_known: bool = career != null and career.is_card_price_known(inst)
 	if price_known:
-		var q: Dictionary = career.quote_card(inst)
+		var q: Dictionary = career.quote_card_spot(inst)
 		mkt_val = float(q.get("market_usd", mkt_val))
-		var graded_v: Variant = q.get("graded", [])
-		if graded_v is Array:
-			for gl: Variant in (graded_v as Array):
-				if gl is Dictionary and str((gl as Dictionary).get("label", "")) == "PCA 10":
-					proj_10 = float((gl as Dictionary).get("usd", proj_10))
+		var pca_cfg: Dictionary = card_db.call("get_grading_config", "PCA") if card_db != null else {}
+		var pca_mults_v: Variant = pca_cfg.get("grade_multipliers", {})
+		var pca_mults: Dictionary = pca_mults_v if pca_mults_v is Dictionary else {}
+		var mult_10: float = float(pca_mults.get("10", 5.0))
+		proj_10 = snappedf(float(q.get("raw_nm_usd", cdef.get_base_price(inst.finish))) * mult_10, 0.01)
 	else:
 		mkt_val = -1.0
 		proj_10 = -1.0

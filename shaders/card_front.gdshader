@@ -160,13 +160,15 @@ void fragment() {
 		metal = mix(0.08, 0.50, area);
 	}
 
-	for (int i = 0; i < 4; i++) {
-		if (i >= scratch_count) break;
-		vec2 unused_perp = vec2(0.0);
-		float is_pl = 0.0;
-		float g = eval_scratch_groove(UV, scratch_data[i], unused_perp, is_pl);
-		float sev = get_vec4_comp(scratch_severities, i);
-		rough = clamp(rough + g * sev * 0.16 * (1.0 - is_pl * 0.92), 0.10, 0.95);
+	if (scratch_count > 0) {
+		for (int i = 0; i < 4; i++) {
+			if (i >= scratch_count) break;
+			vec2 unused_perp = vec2(0.0);
+			float is_pl = 0.0;
+			float g = eval_scratch_groove(UV, scratch_data[i], unused_perp, is_pl);
+			float sev = get_vec4_comp(scratch_severities, i);
+			rough = clamp(rough + g * sev * 0.16 * (1.0 - is_pl * 0.92), 0.10, 0.95);
+		}
 	}
 
 	vec3 uv_emit = vec3(0.0);
@@ -307,20 +309,22 @@ void light() {
 		}
 
 		// Print lines rectas de imprenta (invisibles de frente, destellan al inclinar) y rayones diagonales de uso
-		for (int i = 0; i < 4; i++) {
-			if (i >= scratch_count) break;
-			vec2 perp_dir = vec2(0.0, 1.0);
-			float is_pl = 0.0;
-			float g = eval_scratch_groove(UV, scratch_data[i], perp_dir, is_pl);
-			float sev = get_vec4_comp(scratch_severities, i);
-			if (g > 0.001 && sev > 0.001) {
-				vec3 groove_n_dir = normalize(t_vs * perp_dir.x + b_vs * perp_dir.y);
-				float aniso = abs(dot(h, groove_n_dir));
-				float spec_exp = mix(14.0, 28.0, is_pl);
-				float aniso_mix = mix(0.35 + 0.65 * aniso, 0.20 + 0.80 * aniso, is_pl);
-				float glint_gain = mix(3.2, 2.6, is_pl);
-				float glint = pow(ndh, spec_exp) * aniso_mix;
-				SPECULAR_LIGHT += vec3(1.0, 0.98, 0.94) * g * sev * glint * glint_gain * radiance * ndl;
+		if (scratch_count > 0) {
+			for (int i = 0; i < 4; i++) {
+				if (i >= scratch_count) break;
+				vec2 perp_dir = vec2(0.0, 1.0);
+				float is_pl = 0.0;
+				float g = eval_scratch_groove(UV, scratch_data[i], perp_dir, is_pl);
+				float sev = get_vec4_comp(scratch_severities, i);
+				if (g > 0.001 && sev > 0.001) {
+					vec3 groove_n_dir = normalize(t_vs * perp_dir.x + b_vs * perp_dir.y);
+					float aniso = abs(dot(h, groove_n_dir));
+					float spec_exp = mix(14.0, 28.0, is_pl);
+					float aniso_mix = mix(0.35 + 0.65 * aniso, 0.20 + 0.80 * aniso, is_pl);
+					float glint_gain = mix(3.2, 2.6, is_pl);
+					float glint = pow(ndh, spec_exp) * aniso_mix;
+					SPECULAR_LIGHT += vec3(1.0, 0.98, 0.94) * g * sev * glint * glint_gain * radiance * ndl;
+				}
 			}
 		}
 	}

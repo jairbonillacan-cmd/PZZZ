@@ -8,13 +8,14 @@ const STRIP_HEIGHT: float = 0.022
 const PACK_DEPTH: float = 0.006
 const STRIP_SEGMENTS: int = 8
 
-static var _shared_body_mat: StandardMaterial3D = null
+static var _shared_body_mats_by_set: Dictionary = {}
 static var _shared_strip_mat: StandardMaterial3D = null
 static var _shared_body_mesh: BoxMesh = null
 static var _shared_crimp_mesh: BoxMesh = null
 static var _shared_seam_mesh: BoxMesh = null
 static var _shared_seg_mesh: BoxMesh = null
 
+var set_id: String = "set_01_origins"
 var tear_progress: float = 0.0
 
 var _pack_body: MeshInstance3D = null
@@ -25,7 +26,7 @@ var _is_built: bool = false
 
 
 static func clear_caches() -> void:
-	_shared_body_mat = null
+	_shared_body_mats_by_set.clear()
 	_shared_strip_mat = null
 	_shared_body_mesh = null
 	_shared_crimp_mesh = null
@@ -35,7 +36,10 @@ static func clear_caches() -> void:
 
 func _ready() -> void:
 	_build_geometry()
-	PackFoilRenderer.build_and_apply_pack_texture(self, _shared_body_mat)
+	var body_mat: StandardMaterial3D = _get_or_create_body_mat(set_id)
+	if _pack_body != null:
+		_pack_body.set_surface_override_material(0, body_mat)
+	PackFoilRenderer.build_and_apply_pack_texture(self, body_mat, set_id)
 
 
 func ensure_built() -> void:
@@ -93,16 +97,24 @@ func play_discard_animation(instant: bool = false) -> void:
 	tween.chain().tween_callback(queue_free)
 
 
+func _get_or_create_body_mat(target_set_id: String) -> StandardMaterial3D:
+	var key: String = target_set_id if not target_set_id.is_empty() else "set_01_origins"
+	var raw: Variant = _shared_body_mats_by_set.get(key, null)
+	if raw is StandardMaterial3D:
+		return raw
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.metallic = 0.64
+	mat.roughness = 0.26
+	mat.clearcoat_enabled = true
+	mat.clearcoat_roughness = 0.16
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_shared_body_mats_by_set[key] = mat
+	return mat
+
+
 func _ensure_shared_resources() -> void:
 	if _shared_body_mesh != null:
 		return
-
-	_shared_body_mat = StandardMaterial3D.new()
-	_shared_body_mat.metallic = 0.64
-	_shared_body_mat.roughness = 0.26
-	_shared_body_mat.clearcoat_enabled = true
-	_shared_body_mat.clearcoat_roughness = 0.16
-	_shared_body_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	_shared_strip_mat = StandardMaterial3D.new()
 	_shared_strip_mat.albedo_color = Color("#E5B84B")
@@ -112,7 +124,7 @@ func _ensure_shared_resources() -> void:
 
 	_shared_body_mesh = BoxMesh.new()
 	_shared_body_mesh.size = Vector3(PACK_WIDTH, PACK_BODY_HEIGHT, PACK_DEPTH)
-	_shared_body_mesh.material = _shared_body_mat
+	_shared_body_mesh.material = _get_or_create_body_mat("set_01_origins")
 
 	_shared_crimp_mesh = BoxMesh.new()
 	_shared_crimp_mesh.size = Vector3(PACK_WIDTH, 0.008, PACK_DEPTH * 0.85)

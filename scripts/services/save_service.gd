@@ -34,51 +34,75 @@ static func get_slot_summary(slot_index: int, career_cfg: Dictionary = {}) -> Di
 			"saved_at_unix": 0,
 		}
 
-	var loaded: Dictionary = load_career(path, career_cfg)
-	if not bool(loaded.get("ok", false)):
-		return {
-			"slot": idx,
-			"path": path,
-			"exists": false,
-			"day": 0,
-			"weekday": "",
-			"cash_usd": 0.0,
-			"card_count": 0,
-			"slab_count": 0,
-			"reputation": 0,
-			"upgrades_count": 0,
-			"sandbox": false,
-			"saved_at_unix": 0,
-		}
+	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return _empty_slot_summary(idx, path)
+	var text: String = file.get_as_text()
+	file.close()
 
-	var prof: PlayerProfile = loaded["profile"]
-	var inv: InventoryService = loaded["inventory"]
+	var parsed: Variant = JSON.parse_string(text)
+	if not (parsed is Dictionary):
+		return _empty_slot_summary(idx, path)
+	var root_dict: Dictionary = parsed
+	if int(root_dict.get("schema_version", 0)) <= 0:
+		return _empty_slot_summary(idx, path)
+
+	var raw_prof: Variant = root_dict.get("profile", {})
+	var prof_dict: Dictionary = raw_prof if raw_prof is Dictionary else {}
+	var cur_day: int = maxi(1, int(prof_dict.get("current_day", int(career_cfg.get("starting_day", 1)))))
+	var weekdays: Array[String] = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
+	var weekday_str: String = weekdays[(cur_day - 1) % 7]
+
+	var upg_cnt: int = 0
+	var raw_upg: Variant = prof_dict.get("purchased_upgrades", [])
+	if raw_upg is Array:
+		upg_cnt = (raw_upg as Array).size()
+
+	var card_cnt: int = 0
 	var slab_cnt: int = 0
-	for e: InventoryEntry in inv.get_all_entries():
-		if e != null and e.card != null and e.card.is_graded:
-			slab_cnt += 1
-
-	var saved_unix: int = 0
-	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
-	if f != null:
-		var parsed: Variant = JSON.parse_string(f.get_as_text())
-		f.close()
-		if parsed is Dictionary:
-			saved_unix = int((parsed as Dictionary).get("saved_at_unix", 0))
+	var raw_inv: Variant = root_dict.get("inventory", {})
+	if raw_inv is Dictionary:
+		var raw_entries: Variant = (raw_inv as Dictionary).get("entries", [])
+		if raw_entries is Array:
+			for e_var: Variant in (raw_entries as Array):
+				if not (e_var is Dictionary):
+					continue
+				var raw_card: Variant = (e_var as Dictionary).get("card", null)
+				if raw_card is Dictionary:
+					card_cnt += 1
+					if bool((raw_card as Dictionary).get("is_graded", false)):
+						slab_cnt += 1
 
 	return {
 		"slot": idx,
 		"path": path,
 		"exists": true,
-		"day": prof.current_day,
-		"weekday": prof.get_weekday_name(),
-		"cash_usd": prof.cash_usd,
-		"card_count": inv.get_total_count(),
+		"day": cur_day,
+		"weekday": weekday_str,
+		"cash_usd": snappedf(float(prof_dict.get("cash_usd", float(career_cfg.get("starting_cash_usd", 180.0)))), 0.01),
+		"card_count": card_cnt,
 		"slab_count": slab_cnt,
-		"reputation": prof.reputation_points,
-		"upgrades_count": prof.purchased_upgrades.size(),
-		"sandbox": prof.sandbox_free_mode,
-		"saved_at_unix": saved_unix,
+		"reputation": maxi(0, int(prof_dict.get("reputation_points", 0))),
+		"upgrades_count": upg_cnt,
+		"sandbox": bool(prof_dict.get("sandbox_free_mode", false)),
+		"saved_at_unix": int(root_dict.get("saved_at_unix", 0)),
+	}
+
+
+static func _empty_slot_summary(idx: int, path: String) -> Dictionary:
+	return {
+		"slot": idx,
+		"path": path,
+		"exists": false,
+		"day": 0,
+		"weekday": "",
+		"cash_usd": 0.0,
+		"card_count": 0,
+		"slab_count": 0,
+		"reputation": 0,
+		"upgrades_count": 0,
+		"sandbox": false,
+		"saved_at_unix": 0,
 	}
 
 
@@ -103,7 +127,7 @@ static func save_career(
 		"saved_at_unix": int(Time.get_unix_time_from_system()),
 		"profile": profile.to_dict(),
 		"inventory": inventory.to_dict(),
-		"extra_state": extra_state.duplicate(true),
+		"extra_state": extra_state,
 	}
 	var json_text: String = JSON.stringify(payload, "\t")
 	var tmp_path: String = path + ".tmp"

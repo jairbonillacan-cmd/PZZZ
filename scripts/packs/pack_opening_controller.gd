@@ -158,6 +158,7 @@ func start_pack_opening(custom_seed: int = -1, instant: bool = false) -> void:
 
 	active_pack = BoosterPack3D.new()
 	active_pack.name = "ActiveBoosterPack"
+	active_pack.set_id = active_set_id
 	add_child(active_pack)
 	active_pack.ensure_built()
 
@@ -373,9 +374,7 @@ func _build_card_reveal_info(card: Card3D, slot_idx: int) -> Dictionary:
 		val_usd = GradingService.estimate_value_usd(inst, cdef, pca_cfg)
 		proj_pca10 = snappedf(cdef.get_base_price(inst.finish) * 5.0, 0.01)
 		if career != null:
-			var counts: Dictionary = career.get_variant_copy_counts()
-			var vkey: String = "%s|%s" % [inst.definition_id, inst.finish]
-			copy_cnt = maxi(1, int(counts.get(vkey, 1)))
+			copy_cnt = maxi(1, career.count_variant_copies(inst.definition_id, inst.finish))
 			if auto_sleeve_hits_enabled and val_usd >= 4.0 and inst.protection == "raw":
 				var slv_res: Dictionary = career.try_change_card_protection(inst, "sleeved")
 				if bool(slv_res.get("ok", false)):

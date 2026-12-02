@@ -439,7 +439,7 @@ func _rebuild_setup(career: CareerManager) -> void:
 	var selected_entries: Array[InventoryEntry] = []
 
 	for e: InventoryEntry in entries:
-		if e == null or e.card == null or e.location == InventoryEntry.LOC_IN_GRADING:
+		if e == null or e.card == null or e.location == InventoryEntry.LOC_IN_GRADING or e.location == InventoryEntry.LOC_LISTED_FOR_SALE:
 			continue
 		var uid: String = e.get_uid()
 		var card: CardInstance = e.card
@@ -450,7 +450,7 @@ func _rebuild_setup(career: CareerManager) -> void:
 
 		var row_p: PanelContainer = PanelContainer.new()
 		var rst: StyleBoxFlat = StyleBoxFlat.new()
-		rst.bg_color = UiPalette.RAISED if is_sel else UiPalette.RAISED
+		rst.bg_color = UiPalette.LAMP_TINT if is_sel else UiPalette.RAISED
 		rst.border_color = UiPalette.LAMP if is_sel else UiPalette.LINE
 		rst.set_border_width_all(1)
 		rst.set_corner_radius_all(6)
@@ -701,7 +701,13 @@ func _auto_select_best_showcase() -> void:
 	for e: InventoryEntry in entries:
 		if _selected_uids.size() >= 8:
 			break
-		if e != null and e.card != null and e.location != InventoryEntry.LOC_IN_GRADING:
+		if (
+			e != null
+			and e.card != null
+			and e.location != InventoryEntry.LOC_IN_GRADING
+			and e.location != InventoryEntry.LOC_LISTED_FOR_SALE
+			and (e.card.condition == null or e.card.condition.is_authentic())
+		):
 			_selected_uids[e.get_uid()] = true
 
 
@@ -717,7 +723,12 @@ func _on_open_booth_pressed() -> void:
 		_last_action_msg = str(res.get("reason", "¡Mesa abierta!"))
 		_exploring_neighbor_idx = -1
 		current_phase = Phase.LIVE_SHOW
-		convention_started.emit(uids)
+		var validated_uids: Array[String] = []
+		var raw_s: Variant = career.active_convention.get("showcase_uids", uids)
+		if raw_s is Array:
+			for u_v: Variant in (raw_s as Array):
+				validated_uids.append(str(u_v))
+		convention_started.emit(validated_uids)
 		refresh_view()
 	else:
 		_setup_feedback_label.text = str(res.get("reason", "No se pudo abrir mesa."))

@@ -62,6 +62,8 @@ static func synthesize_clip(kind: String, duration_sec: float = 0.08, freq_hz: f
 
 	var lp_state: float = 0.0
 	var prev_noise: float = 0.0
+	var chime_freqs: Array[float] = [freq_hz, freq_hz * 1.25, freq_hz * 1.5, freq_hz * 2.0]
+	var milestone_freqs: Array[float] = [freq_hz, freq_hz * 1.25, freq_hz * 1.5, freq_hz * 2.0, freq_hz * 2.5]
 
 	for i: int in range(sample_count):
 		var t: float = float(i) / float(MIX_RATE)
@@ -110,14 +112,13 @@ static func synthesize_clip(kind: String, duration_sec: float = 0.08, freq_hz: f
 				sample = body_lo + click_hi + hp_noise * 0.22 * exp(-norm * 14.0)
 			"gem_mint_chime":
 				# Acorde ascendente C5-E5-G5-C6 brillante
-				var freqs: Array[float] = [freq_hz, freq_hz * 1.25, freq_hz * 1.5, freq_hz * 2.0]
 				var acc: float = 0.0
-				for n_idx: int in range(freqs.size()):
+				for n_idx: int in range(chime_freqs.size()):
 					var start_t: float = float(n_idx) * 0.06
 					if t >= start_t:
 						var dt: float = t - start_t
 						var env_n: float = exp(-dt * 5.2) * (1.0 - exp(-dt * 95.0))
-						acc += sin(TAU * freqs[n_idx] * dt) * env_n * 0.34
+						acc += sin(TAU * chime_freqs[n_idx] * dt) * env_n * 0.34
 				sample = acc
 			"shelf_place":
 				var env_sp: float = exp(-norm * 9.0)
@@ -160,14 +161,13 @@ static func synthesize_clip(kind: String, duration_sec: float = 0.08, freq_hz: f
 				var p2: float = exp(-absf(norm - 0.66) * 16.0)
 				sample = (sin(TAU * freq_hz * t) * 0.55 + sin(TAU * (freq_hz * 1.12) * t) * 0.25) * (p1 + p2) * 0.65
 			"milestone_fanfare":
-				var m_freqs: Array[float] = [freq_hz, freq_hz * 1.25, freq_hz * 1.5, freq_hz * 2.0, freq_hz * 2.5]
 				var m_acc: float = 0.0
-				for mi: int in range(m_freqs.size()):
+				for mi: int in range(milestone_freqs.size()):
 					var ms_t: float = float(mi) * 0.055
 					if t >= ms_t:
 						var mdt: float = t - ms_t
 						var menv: float = exp(-mdt * 4.5) * (1.0 - exp(-mdt * 90.0))
-						m_acc += sin(TAU * m_freqs[mi] * mdt) * menv * 0.28
+						m_acc += sin(TAU * milestone_freqs[mi] * mdt) * menv * 0.28
 				sample = m_acc
 			"uv_hum":
 				var env_uv: float = sin(norm * PI) * (0.4 + 0.6 * exp(-norm * 4.0))
@@ -249,7 +249,7 @@ func play_card_slide(pitch: float = 1.0) -> void:
 	play_clip("card_slide", pitch, -3.5)
 
 
-func play_sleeve_slide(is_toploader: bool) -> void:
+func play_sleeve_slide(is_toploader: bool = false) -> void:
 	if is_toploader:
 		play_clip("toploader_click", randf_range(0.97, 1.04), -1.0)
 	else:

@@ -54,6 +54,7 @@ func _ready() -> void:
 	_trophy_shelf = get_node_or_null(trophy_shelf_path) as TrophyShelfController
 	_card_showcase = get_node_or_null(card_showcase_path) as DeskCardShowcase
 	_ensure_hold_pivot()
+	set_process(false)
 	var events: Node = get_node_or_null("/root/GameEvents")
 	if events != null:
 		if not events.is_connected("card_removed_from_world_requested", _on_card_removed_from_world):
@@ -132,6 +133,7 @@ func begin_inspection(card: Card3D, instant: bool = false) -> void:
 		_card_tween = TransformAnimator.tween_local_transform(self, card, Transform3D.IDENTITY, 0.22)
 
 	_emit_inspection_state()
+	set_process(true)
 	_emit_grader_selection()
 	_emit_help_summary()
 	if card.card_inst != null and card.card_inst.is_graded:
@@ -192,6 +194,7 @@ func begin_prospect_preview(
 			audio.call("play_card_slide", 1.05)
 
 	_emit_inspection_state()
+	set_process(true)
 	var events: Node = get_node_or_null("/root/GameEvents")
 	if events != null and events.has_signal("prospect_preview_state_changed"):
 		events.emit_signal("prospect_preview_state_changed", true, prospect_id, asking_price, context_tag)
@@ -217,6 +220,7 @@ func end_inspection(instant: bool = false) -> void:
 	_is_dragging_pan = false
 
 	inspected_card = null
+	set_process(false)
 	is_prospect_preview = false
 	prospect_preview_id = ""
 	prospect_asking_price = 0.0

@@ -81,7 +81,8 @@ static func claim_milestone(
 		if cash_rew > 0.0:
 			profile.add_cash(cash_rew, "milestone", "Meta: %s" % title)
 		profile.reputation_points += rep_rew
-		profile.sealed_packs += packs_rew
+		if packs_rew > 0:
+			profile.add_packs_for_set(PlayerProfile.DEFAULT_SET_ID, packs_rew)
 
 		var parts: Array[String] = []
 		if cash_rew > 0.0:
@@ -136,6 +137,6 @@ static func _count_grail_slabs(inventory: InventoryService) -> int:
 		if entry == null or entry.card == null or not entry.card.is_graded:
 			continue
 		var c: CardInstance = entry.card
-		if c.is_black_label or c.is_pristine or c.is_error_certified or c.score_1000 >= 990:
+		if c.is_black_label or c.is_pristine or (c.is_error_certified and c.psa_grade >= 10) or c.score_1000 >= 990:
 			count += 1
 	return count

@@ -38,6 +38,7 @@ func _initialize() -> void:
 	_test_pack_fresh_vs_used_profiles()
 	await _test_tcg_shop_and_rip_it_gameplay_ux()
 	await _test_coleqtr_price_app_and_dealer_conventions()
+	await _test_audit_fixes_and_regressions()
 
 	CardMeshBuilder.clear_cached_mesh()
 	SlabMeshBuilder.clear_caches()
@@ -3209,6 +3210,207 @@ func _test_coleqtr_price_app_and_dealer_conventions() -> void:
 
 	root.remove_child(room)
 	room.free()
+	career.enforce_costs_in_headless = false
+	career.reset_career(false)
+	await process_frame
+
+
+func _test_audit_fixes_and_regressions() -> void:
+	var card_db: Node = root.get_node_or_null("CardDatabase")
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	var audio: DeskAudioManager = root.get_node_or_null("DeskAudio") as DeskAudioManager
+	if card_db == null or career == null:
+		return
+
+	career.reset_career(false)
+	career.enforce_costs_in_headless = true
+	career.profile.current_day = 6
+	career.profile.cash_usd = 500.0
+	career.profile.reputation_points = 10
+
+	# 1. Convenciones: sin piso $1 en comunes baratas, excluye listadas, rechaza falsificaciones, guarda sesión activa y finish es idempotente
+	var cheap_c: CardInstance = CardInstance.create_new("reg_cheap", "gpr_001", "set_01_origins", "standard", CardCondition.create_from_params(5101, 0.50, 0.50, 0.0, 0.0, 0.0))
+	var listed_c: CardInstance = CardInstance.create_new("reg_listed", "gpr_008", "set_01_origins", "holo_foil", CardCondition.create_from_params(5102, 0.50, 0.50, 0.0, 0.0, 0.0))
+	var fake_cond: CardCondition = CardCondition.create_from_params(5103, 0.50, 0.50, 0.0, 0.0, 0.0)
+	fake_cond.authenticity_flag = "counterfeit"
+	var fake_c: CardInstance = CardInstance.create_new("reg_fake", "gpr_009", "set_01_origins", "full_art_holo", fake_cond)
+
+	career.inventory.register_new_card(cheap_c, InventoryEntry.LOC_BINDER, -1, 6)
+	career.inventory.register_new_card(listed_c, InventoryEntry.LOC_BINDER, -1, 6)
+	career.inventory.register_new_card(fake_c, InventoryEntry.LOC_BINDER, -1, 6)
+	career.list_card_for_sale("reg_listed", 12.0)
+
+	var defs_map: Dictionary = card_db.call("get_cards_by_id_map")
+	var companies: Dictionary = card_db.call("get_all_grading_companies")
+	var mkt_cfg: Dictionary = card_db.call("get_market_config")
+	var price_cfg: Dictionary = card_db.call("get_price_guide_config")
+	var set_cards: Array[CardDefinition] = card_db.call("get_all_set_cards", "set_01_origins")
+
+	var start_res: Dictionary = career.start_convention("local_meetup", ["reg_cheap", "reg_listed"], false)
+	var double_start: Dictionary = career.start_convention("local_meetup", ["reg_cheap"], false)
+	var sess_uids: Array = career.active_convention.get("showcase_uids", [])
+	var enc0: Dictionary = career.active_convention.get("current_encounter", {}) as Dictionary
+	var cheap_offer: float = float(enc0.get("current_offer_usd", 99.0))
+	var cheap_app: float = float(enc0.get("app_price_usd", 0.15))
+
+	# Persistencia de convención activa
+	var tmp_save: String = "user://_test_audit_conv_save.json"
+	career.save_to_path(tmp_save)
+	var conv_loaded: bool = career.load_from_path(tmp_save) and bool(career.active_convention.get("active", false))
+	SaveService.delete_save(tmp_save)
+
+	# Disputa anti-falsificaciones en venta de convención
+	var fake_sess: Dictionary = {"active": true, "current_turn": 0, "total_encounters": 6, "day": 6, "tier_id": "local_meetup", "showcase_uids": ["reg_fake"], "budget_mult": 1.0}
+	ConventionService.generate_next_encounter(fake_sess, career.inventory, defs_map, companies, set_cards, mkt_cfg, price_cfg)
+	var rep_before_fake: int = career.profile.reputation_points
+	var cash_before_fake: float = career.profile.cash_usd
+	var fake_sale: Dictionary = ConventionService.resolve_haggle_action(fake_sess, "accept", career.profile, career.inventory)
+	var fake_caught: bool = bool(fake_sale.get("counterfeit_dispute", false)) and not bool(fake_sale.get("sold", true)) and is_equal_approx(career.profile.cash_usd, cash_before_fake) and career.profile.reputation_points < rep_before_fake
+
+	# finish_session idempotente
+	var convs_before: int = career.profile.conventions_completed
+	var fin1: Dictionary = ConventionService.finish_session(career.active_convention, career.profile)
+	var fin2: Dictionary = ConventionService.finish_session(career.active_convention, career.profile)
+	var idempotent_ok: bool = (not fin1.is_empty()) and fin2.is_empty() and career.profile.conventions_completed == convs_before + 1
+	career.active_convention.clear()
+
+	_assert_true(
+		bool(start_res.get("ok", false)) and not bool(double_start.get("ok", true))
+		and sess_uids.size() == 1 and str(sess_uids[0]) == "reg_cheap"
+		and cheap_offer < maxf(0.50, cheap_app * 1.5)
+		and conv_loaded and fake_caught and idempotent_ok,
+		"Regresión Convenciones: oferta proporcional en comunes ($%.2f vs app $%.2f), excluye listadas, persiste sesión, atrapa falsificaciones y finish idempotente" % [cheap_offer, cheap_app],
+		"uids=%s conv_load=%s fake=%s idemp=%s" % [str(sess_uids), str(conv_loaded), str(fake_caught), str(idempotent_ok)]
+	)
+
+	# 2. Encargos VIP: sin respawn infinito el mismo día y sin PCA 9.5 imposible
+	career.reset_career(false)
+	career.profile.current_day = 3
+	career.ensure_bounties_and_auctions(true)
+	var grail_id: String = ""
+	var any_impossible_pca95: bool = false
+	for b: Dictionary in career.active_bounties:
+		if int(b.get("bonus_vintage_pack", 0)) > 0:
+			grail_id = str(b.get("bounty_id", ""))
+		if str(b.get("target_company", "")) == "PCA" and is_equal_approx(float(b.get("min_grade_score", 9.0)), 9.5):
+			any_impossible_pca95 = true
+	var pca_cfg: Dictionary = card_db.call("get_grading_config", "PCA")
+	var vip_card: CardInstance = CardInstance.create_new("reg_vip10", "gpr_009", "set_01_origins", "full_art_holo", CardCondition.create_from_params(5201, 0.50, 0.50, 0.0, 0.0, 0.0))
+	GradingService.apply_grade_to_card(vip_card, pca_cfg)
+	career.inventory.register_new_card(vip_card, InventoryEntry.LOC_SLAB_VAULT, -1, 3)
+	var vip_ful: Dictionary = career.fulfill_vip_bounty(grail_id, "reg_vip10")
+	career.ensure_bounties_and_auctions(false)
+	var grail_still_done: bool = false
+	for b2: Dictionary in career.active_bounties:
+		if str(b2.get("bounty_id", "")) == grail_id and bool(b2.get("fulfilled", false)):
+			grail_still_done = true
+	_assert_true(
+		bool(vip_ful.get("ok", false)) and grail_still_done and not any_impossible_pca95,
+		"Regresión VIP Bounties: sin respawn infinito el mismo día y sin PCA 9.5 imposible"
+	)
+
+	# 3. Exploit de metas -> sobres Vintage cerrado + sandbox abre set 0-stock seleccionado
+	career.reset_career(false)
+	career.profile.packs_opened_total = 5
+	career.set_selected_pack_set_id("set_vintage_1999")
+	var packs_gpr_pre: int = career.profile.get_packs_for_set("set_01_origins")
+	var packs_ori_pre: int = career.profile.get_packs_for_set("set_vintage_1999")
+	var m_res: Dictionary = career.claim_milestone("pack_hunter_5")
+	var packs_gpr_post: int = career.profile.get_packs_for_set("set_01_origins")
+	var packs_ori_post: int = career.profile.get_packs_for_set("set_vintage_1999")
+	career.set_sandbox_free_mode(true)
+	career.set_selected_pack_set_id("set_vintage_1999")
+	var sb_pack: Dictionary = career.try_consume_pack_for_opening()
+	_assert_true(
+		bool(m_res.get("ok", false)) and packs_ori_post == packs_ori_pre and packs_gpr_post == packs_gpr_pre + 2
+		and bool(sb_pack.get("ok", false)) and str(sb_pack.get("set_id", "")) == "set_vintage_1999",
+		"Regresión Metas y Sandbox: recompensas de metas acreditan GPR (sin exploit Vintage) y Sandbox abre set seleccionado"
+	)
+
+	# 4. LGA Grado 6 alcanzable + Loupe detecta ink_error + ori_003|holo_foil obtenible + tab raw filtra slabs
+	var lga_cfg: Dictionary = card_db.call("get_grading_config", "LGA")
+	var lga6_cond: CardCondition = CardCondition.create_from_params(5301, 0.62, 0.58, 0.36, 0.36, 0.30)
+	var lga6_rep: Dictionary = GradingService.evaluate_condition(lga6_cond, lga_cfg)
+	var ink_cond: CardCondition = CardCondition.create_from_params(5302, 0.51, 0.50, 0.0, 0.0, 0.0, [], "ink_error")
+	var ink_card: CardInstance = CardInstance.create_new("reg_ink", "gpr_005", "set_01_origins", "standard", ink_cond)
+	var loupe_ink: Dictionary = GradingService.build_loupe_observation(ink_card, false, false)
+
+	var ori_cards: Array[CardDefinition] = card_db.call("get_all_set_cards", "set_vintage_1999")
+	var ori_cfg: Dictionary = card_db.call("get_set_pack_config", "set_vintage_1999")
+	var saw_ori003_holo: bool = false
+	for sd: int in range(250):
+		var pk: Array[CardInstance] = PackGenerator.open_pack(ori_cards, 70000 + sd, ori_cfg)
+		if pk.size() >= 5 and pk[4].definition_id == "ori_003" and pk[4].finish == "holo_foil":
+			saw_ori003_holo = true
+			break
+
+	career.reset_career(false)
+	var raw_one: CardInstance = CardInstance.create_new("reg_raw1", "gpr_001", "set_01_origins", "standard", CardCondition.create_from_params(5303, 0.50, 0.50, 0.0, 0.0, 0.0))
+	var slab_one: CardInstance = CardInstance.create_new("reg_slab1", "gpr_002", "set_01_origins", "standard", CardCondition.create_from_params(5304, 0.50, 0.50, 0.0, 0.0, 0.0))
+	GradingService.apply_grade_to_card(slab_one, pca_cfg)
+	career.inventory.register_new_card(raw_one, InventoryEntry.LOC_BINDER, -1, 1)
+	career.inventory.register_new_card(slab_one, InventoryEntry.LOC_SLAB_VAULT, -1, 1)
+	var only_raw: Array[InventoryEntry] = career.query_collection({"tab": "raw"})
+
+	# 5. Sobres 3D cacheados por set + DeskAudio.play_sleeve_slide() sin args seguro
+	var bp1: BoosterPack3D = BoosterPack3D.new()
+	bp1.set_id = "set_01_origins"
+	var bp2: BoosterPack3D = BoosterPack3D.new()
+	bp2.set_id = "set_02_abyss"
+	var bp3: BoosterPack3D = BoosterPack3D.new()
+	bp3.set_id = "set_vintage_1999"
+	root.add_child(bp1)
+	root.add_child(bp2)
+	root.add_child(bp3)
+	await process_frame
+	var foil_stats: Dictionary = CardRenderCache.get_stats()
+	root.remove_child(bp1)
+	root.remove_child(bp2)
+	root.remove_child(bp3)
+	bp1.free()
+	bp2.free()
+	bp3.free()
+	if audio != null:
+		audio.play_sleeve_slide()
+
+	_assert_true(
+		int(lga6_rep.get("grade", 0)) == 6
+		and str(loupe_ink.get("centering_verdict", "")).contains("CGA ERROR 10")
+		and str(loupe_ink.get("surface_verdict", "")).contains("ERROR DE TINTA")
+		and saw_ori003_holo
+		and only_raw.size() == 1 and only_raw[0].get_uid() == "reg_raw1"
+		and int(foil_stats.get("pack_foils", 0)) >= 3,
+		"Regresión LGA 6, Lupa ink_error, ori_003|holo_foil obtenible, filtro tab=raw y texturas de sobre por set",
+		"lga_g=%d score=%d ori003=%s raw=%d foils=%d" % [
+			int(lga6_rep.get("grade", 0)),
+			int(lga6_rep.get("score_1000", 0)),
+			str(saw_ori003_holo),
+			only_raw.size(),
+			int(foil_stats.get("pack_foils", 0)),
+		]
+	)
+
+	# 6. Oferta rechazada no reaparece el mismo día
+	career.reset_career(false)
+	career.enforce_costs_in_headless = true
+	var rej_c: CardInstance = CardInstance.create_new("reg_rej", "gpr_009", "set_01_origins", "full_art_holo", CardCondition.create_from_params(5401, 0.50, 0.50, 0.0, 0.0, 0.0))
+	var other_c: CardInstance = CardInstance.create_new("reg_other", "gpr_008", "set_01_origins", "holo_foil", CardCondition.create_from_params(5402, 0.50, 0.50, 0.0, 0.0, 0.0))
+	career.inventory.register_new_card(rej_c, InventoryEntry.LOC_BINDER, -1, 1)
+	career.inventory.register_new_card(other_c, InventoryEntry.LOC_BINDER, -1, 1)
+	career.list_card_for_sale("reg_rej", 8.0)
+	var rejected_any: bool = false
+	if not career.buyer_offers.is_empty():
+		rejected_any = career.reject_buyer_offer(str(career.buyer_offers[0].get("offer_id", "")))
+	career.list_card_for_sale("reg_other", 5.0)
+	var respawned_same_day: bool = false
+	for off_chk: Dictionary in career.buyer_offers:
+		if str(off_chk.get("uid", "")) == "reg_rej":
+			respawned_same_day = true
+	_assert_true(
+		(not rejected_any) or (not respawned_same_day),
+		"Regresión Mercado: oferta rechazada no reaparece idéntica el mismo día"
+	)
+
 	career.enforce_costs_in_headless = false
 	career.reset_career(false)
 	await process_frame

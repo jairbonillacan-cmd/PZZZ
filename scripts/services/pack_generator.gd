@@ -66,7 +66,7 @@ static func open_pack(
 
 	# Slot 5: Hit Slot ponderado
 	var hit_def: CardDefinition = _pick_hit_card(hits_by_rarity, set_cards, pack_config, rng)
-	var hit_finish: String = _pick_hit_finish(hit_def)
+	var hit_finish: String = _pick_hit_finish(hit_def, rng)
 	result.append(_instantiate_card(hit_def, hit_finish, pack_seed, slot_idx, rng, is_vintage))
 
 	return result
@@ -141,11 +141,20 @@ static func _pick_hit_card(
 	return _pick_random_def(fallback_cards, rng)
 
 
-static func _pick_hit_finish(card_def: CardDefinition) -> String:
+static func _pick_hit_finish(card_def: CardDefinition, rng: RandomNumberGenerator = null) -> String:
+	var candidates: Array[String] = []
 	for preferred: String in ["gold_etched", "cosmos_holo", "full_art_holo", "holo_foil"]:
 		if card_def.supports_finish(preferred):
-			return preferred
-	return _default_finish(card_def)
+			candidates.append(preferred)
+	if candidates.is_empty():
+		return _default_finish(card_def)
+	if candidates.size() == 1 or rng == null:
+		return candidates[0]
+	# Si la carta soporta varios acabados especiales (ej. cosmos_holo + holo_foil en ori_003),
+	# ponderamos hacia el chase principal (70%) sin volver inobtenibles las variantes secundarias.
+	if rng.randf() < 0.70:
+		return candidates[0]
+	return candidates[rng.randi_range(1, candidates.size() - 1)]
 
 
 static func _default_finish(card_def: CardDefinition) -> String:

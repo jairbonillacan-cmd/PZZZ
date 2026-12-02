@@ -74,11 +74,13 @@ static func grade_tag(card: CardInstance) -> String:
 	var co: String = card.grading_company.to_upper()
 	if card.is_black_label:
 		return "%s BL" % co
+	var g: float = card.grade_score if card.grade_score > 0.0 else float(card.psa_grade)
 	if card.is_error_certified:
-		return "%s ERR" % co
+		return "%s ERR %s" % [co, format_grade(g)]
 	if co == "LGA" and card.score_1000 > 0:
 		return "LGA %d" % card.score_1000
-	var g: float = card.grade_score if card.grade_score > 0.0 else float(card.psa_grade)
+	if card.is_pristine:
+		return "%s P%s" % [co, format_grade(g)]
 	return "%s %s" % [co, format_grade(g)]
 
 
@@ -86,6 +88,76 @@ static func format_grade(g: float) -> String:
 	if is_equal_approx(g, roundf(g)):
 		return str(int(roundf(g)))
 	return "%.1f" % g
+
+
+## Cotización ligera del día (sin historial 30d ni ventas recientes). Evita trabajo extra en rutas calientes.
+static func quote_spot(
+	card: CardInstance,
+	definition: CardDefinition,
+	companies: Dictionary,
+	day: int,
+	price_cfg: Dictionary,
+	market_cfg: Dictionary
+) -> Dictionary:
+	if card == null or definition == null:
+		return {}
+	var idx_today: float = market_index(definition, card.finish, day, price_cfg, market_cfg)
+	var base_nm: float = definition.get_base_price(card.finish)
+	var co_code: String = card.grading_company.to_upper() if (card.is_graded and not card.grading_company.is_empty()) else "PCA"
+	var co_cfg: Dictionary = _company_cfg(companies, co_code)
+
+	var static_true: float = GradingService.estimate_value_usd(card, definition, co_cfg)
+	var static_market: float = static_true if card.is_graded else base_nm
+	var market_today: float = snappedf(static_market * idx_today, 0.01)
+	var true_today: float = snappedf(static_true * idx_today, 0.01)
+	return {
+		"variant_key": variant_key(card),
+		"grade_tag": grade_tag(card),
+		"name": definition.name,
+		"finish": card.finish,
+		"rarity": definition.rarity,
+		"index": idx_today,
+		"market_usd": market_today,
+		"raw_nm_usd": snappedf(base_nm * idx_today, 0.01),
+		"true_value_usd": true_today,
+	}
+
+
+## Resumen para fila de portafolio (solo calcula hoy, ayer y hace 7 días en vez de 30 días + comps).
+static func quote_portfolio_row(
+	card: CardInstance,
+	definition: CardDefinition,
+	companies: Dictionary,
+	day: int,
+	price_cfg: Dictionary,
+	market_cfg: Dictionary
+) -> Dictionary:
+	if card == null or definition == null:
+		return {}
+	var idx_today: float = market_index(definition, card.finish, day, price_cfg, market_cfg)
+	var idx_prev: float = market_index(definition, card.finish, day - 1, price_cfg, market_cfg)
+	var hist_days: int = maxi(7, int(price_cfg.get("history_days", 30)))
+	var back_7: int = mini(7, hist_days - 1)
+	var idx_7d: float = market_index(definition, card.finish, day - back_7, price_cfg, market_cfg)
+
+	var base_nm: float = definition.get_base_price(card.finish)
+	var co_code: String = card.grading_company.to_upper() if (card.is_graded and not card.grading_company.is_empty()) else "PCA"
+	var co_cfg: Dictionary = _company_cfg(companies, co_code)
+	var static_true: float = GradingService.estimate_value_usd(card, definition, co_cfg)
+	var static_market: float = static_true if card.is_graded else base_nm
+
+	var today_v: float = snappedf(static_market * idx_today, 0.01)
+	var prev_v: float = snappedf(static_market * idx_prev, 0.01)
+	var ref_7: float = snappedf(static_market * idx_7d, 0.01)
+	return {
+		"name": definition.name,
+		"grade_tag": grade_tag(card),
+		"finish": card.finish,
+		"rarity": definition.rarity,
+		"market_usd": today_v,
+		"prev_usd": prev_v,
+		"change_7d_pct": _pct(today_v, ref_7),
+	}
 
 
 # ---------------------------------------------------------------------------
@@ -139,10 +211,20 @@ static func quote(
 			var mult: float = float(mults.get(lgrade, 0.0))
 			if mult <= 0.0:
 				continue
+			var card_co: String = card.grading_company.to_upper() if card.is_graded else ""
+			var card_g: float = card.grade_score if card.grade_score > 0.0 else float(card.psa_grade)
+			var is_match: bool = (
+				card.is_graded
+				and card_co == lco
+				and not card.is_black_label
+				and not card.is_error_certified
+				and not card.is_pristine
+				and format_grade(card_g) == lgrade
+			)
 			graded_lines.append({
 				"label": "%s %s" % [lco, lgrade],
 				"usd": snappedf(base_nm * mult * idx_today, 0.01),
-				"is_this": card.is_graded and grade_tag(card) == "%s %s" % [lco, lgrade],
+				"is_this": is_match,
 			})
 
 	return {

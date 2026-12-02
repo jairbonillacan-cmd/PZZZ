@@ -352,15 +352,52 @@ func _render_portfolio() -> void:
 	if items.is_empty():
 		_body.add_child(_lbl("Aún no escaneas nada. Las cartas que abras en sobres se añaden solas.", 14, MUTED, false, true))
 		return
-	var list: VBoxContainer = _section("Más valiosas")
+	var list: VBoxContainer = _section("Más valiosas (clic para ver gráfico)")
 	for i: int in range(mini(items.size(), 25)):
 		var it: Dictionary = items[i]
+		var uid: String = str(it.get("uid", ""))
 		var ch: float = float(it.get("change_7d_pct", 0.0))
-		list.add_child(_row(
+		list.add_child(_portfolio_row(
 			"%s · %s" % [str(it.get("name", "")), str(it.get("grade_tag", ""))],
 			"$%.2f  %s%.1f%%" % [float(it.get("market_usd", 0.0)), "+" if ch >= 0.0 else "", ch],
-			BRAND_DEEP if ch >= 0.0 else DOWN
+			BRAND_DEEP if ch >= 0.0 else DOWN,
+			uid
 		))
+
+
+func _open_portfolio_card(card_uid: String) -> void:
+	var career: CareerManager = _career()
+	if career == null or card_uid.is_empty():
+		return
+	var card: CardInstance = career.inventory.get_card(card_uid)
+	if card == null:
+		return
+	_target_card = card
+	_target_context = "De tu portafolio"
+	scan_target()
+
+
+func _portfolio_row(left: String, right: String, right_color: Color, card_uid: String) -> Button:
+	var btn: Button = Button.new()
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.custom_minimum_size = Vector2(0.0, 28.0)
+	var st_norm: StyleBoxEmpty = StyleBoxEmpty.new()
+	var st_hov: StyleBoxFlat = StyleBoxFlat.new()
+	st_hov.bg_color = Color("#E7EFEA")
+	st_hov.set_corner_radius_all(8)
+	btn.add_theme_stylebox_override("normal", st_norm)
+	btn.add_theme_stylebox_override("focus", st_norm)
+	btn.add_theme_stylebox_override("hover", st_hov)
+	btn.add_theme_stylebox_override("pressed", st_hov)
+	var row: HBoxContainer = _row(left, right, right_color)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 4.0
+	row.offset_right = -4.0
+	btn.add_child(row)
+	btn.pressed.connect(func() -> void: _open_portfolio_card(card_uid))
+	return btn
 
 
 func _render_trends() -> void:

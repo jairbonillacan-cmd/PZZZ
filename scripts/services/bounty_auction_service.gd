@@ -14,7 +14,8 @@ static func ensure_bounties(
 	for b: Dictionary in existing:
 		var is_done: bool = bool(b.get("fulfilled", false))
 		var exp_day: int = int(b.get("expires_day", day))
-		if not is_done and day <= exp_day:
+		var done_day: int = int(b.get("fulfilled_day", 0))
+		if (not is_done and day <= exp_day) or (is_done and done_day == day):
 			active.append(b)
 
 	if all_cards.is_empty():
@@ -35,10 +36,10 @@ static func ensure_bounties(
 	var slot_idx: int = 0
 	while active.size() < 3:
 		var salt: int = day * 977 + active.size() * 131 + slot_idx * 53
+		var template_idx: int = (active.size() + day + slot_idx) % 3
 		slot_idx += 1
 		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 		rng.seed = absi(salt) ^ 0xB0071E
-		var template_idx: int = (active.size() + day) % 3
 		var candidate: Dictionary = _build_bounty_template(day, template_idx, modern_hits, abyss_cards, rng)
 		var dup: bool = false
 		for ex: Dictionary in active:
@@ -171,6 +172,7 @@ static func fulfill_bounty(
 	if bonus_packs > 0:
 		profile.add_packs_for_set("set_vintage_1999", bonus_packs)
 	target_bounty["fulfilled"] = true
+	target_bounty["fulfilled_day"] = profile.current_day
 
 	var bonus_note: String = " + %d Sobre Orígenes 1999!" % bonus_packs if bonus_packs > 0 else ""
 	return {
@@ -232,8 +234,8 @@ static func generate_daily_auctions(
 		var cg_def: CardDefinition = cg_pool[rng.randi_range(0, cg_pool.size() - 1)]
 		var cg_fin: String = _best_finish_for_def(cg_def)
 		var cg_seed: int = int(rng.randi() & 0x7FFFFFFF)
-		# Frente ultra-limpio (51/49, esquinas/bordes/superficie 0.004) + reverso 68/32 -> VGS da 9.0, ¡PCA daría 10!
-		var cg_cond: CardCondition = CardCondition.create_from_params(cg_seed, 0.51, 0.50, 0.004, 0.004, 0.004, [], "", 0.68, 0.50)
+		# Frente ultra-limpio (51/49, esquinas/bordes/superficie 0.004) + reverso 71/29 -> VGS da 9.0, ¡PCA daría 10!
+		var cg_cond: CardCondition = CardCondition.create_from_params(cg_seed, 0.51, 0.50, 0.004, 0.004, 0.004, [], "", 0.71, 0.50)
 		var cg_inst: CardInstance = CardInstance.create_new("auc_cg_d%d_%s" % [day, cg_def.id], cg_def.id, cg_def.set_id, cg_fin, cg_cond)
 		var raw_vgs: Variant = grading_companies.get("VGS", {})
 		var vgs_cfg: Dictionary = raw_vgs if raw_vgs is Dictionary else {}
@@ -416,7 +418,7 @@ static func _build_bounty_template(
 	if template_idx == 0:
 		var chosen: CardDefinition = modern_hits[rng.randi_range(0, modern_hits.size() - 1)]
 		var co: String = "PCA" if rng.randf() < 0.6 else "CGA"
-		var min_g: float = 9.0 if rng.randf() < 0.65 else 9.5
+		var min_g: float = 9.0 if rng.randf() < 0.65 else (10.0 if co == "PCA" else 9.5)
 		return {
 			"bounty_id": "vip_d%d_t0_%s" % [day, chosen.id],
 			"client_name": client,

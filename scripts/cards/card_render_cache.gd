@@ -14,7 +14,7 @@ static var _back_cache: Dictionary = {}
 static var _back_order: Array[String] = []
 static var _slab_cache: Dictionary = {}
 static var _slab_order: Array[String] = []
-static var _pack_foil_tex: ImageTexture = null
+static var _pack_foil_cache: Dictionary = {}
 
 static var _readback_frame: int = -1
 static var _readbacks_this_frame: int = 0
@@ -133,12 +133,17 @@ static func put_slab_bundle(key: String, bundle: Dictionary) -> void:
 		_slab_cache.erase(oldest)
 
 
-static func get_pack_foil() -> ImageTexture:
-	return _pack_foil_tex
+static func get_pack_foil(set_id: String = "set_01_origins") -> ImageTexture:
+	var key: String = set_id if not set_id.is_empty() else "set_01_origins"
+	var raw: Variant = _pack_foil_cache.get(key, null)
+	return raw if raw is ImageTexture else null
 
 
-static func set_pack_foil(tex: ImageTexture) -> void:
-	_pack_foil_tex = tex
+static func set_pack_foil(tex: ImageTexture, set_id: String = "set_01_origins") -> void:
+	if tex == null:
+		return
+	var key: String = set_id if not set_id.is_empty() else "set_01_origins"
+	_pack_foil_cache[key] = tex
 
 
 static func get_stats() -> Dictionary:
@@ -146,7 +151,8 @@ static func get_stats() -> Dictionary:
 		"fronts": _front_cache.size(),
 		"backs": _back_cache.size(),
 		"slabs": _slab_cache.size(),
-		"has_pack_foil": _pack_foil_tex != null,
+		"has_pack_foil": not _pack_foil_cache.is_empty(),
+		"pack_foils": _pack_foil_cache.size(),
 	}
 
 
@@ -169,7 +175,7 @@ static func clear_all() -> void:
 	_back_order.clear()
 	_slab_cache.clear()
 	_slab_order.clear()
-	_pack_foil_tex = null
+	_pack_foil_cache.clear()
 	_readback_frame = -1
 	_readbacks_this_frame = 0
 

@@ -136,6 +136,7 @@ func _build_ui() -> void:
 	_sens_slider.step = 0.05
 	_sens_slider.custom_minimum_size = Vector2(165.0, 0.0)
 	_sens_slider.value_changed.connect(_on_sens_changed)
+	_sens_slider.drag_ended.connect(_on_slider_drag_ended)
 	s_row.add_child(_sens_slider)
 	_sens_value_label = Label.new()
 	_sens_value_label.custom_minimum_size = Vector2(52.0, 0.0)
@@ -151,6 +152,7 @@ func _build_ui() -> void:
 	_fov_slider.step = 1.0
 	_fov_slider.custom_minimum_size = Vector2(165.0, 0.0)
 	_fov_slider.value_changed.connect(_on_fov_changed)
+	_fov_slider.drag_ended.connect(_on_slider_drag_ended)
 	f_row.add_child(_fov_slider)
 	_fov_value_label = Label.new()
 	_fov_value_label.custom_minimum_size = Vector2(52.0, 0.0)
@@ -166,6 +168,7 @@ func _build_ui() -> void:
 	_vol_slider.step = 5.0
 	_vol_slider.custom_minimum_size = Vector2(165.0, 0.0)
 	_vol_slider.value_changed.connect(_on_vol_changed)
+	_vol_slider.drag_ended.connect(_on_slider_drag_ended)
 	v_row.add_child(_vol_slider)
 	_vol_value_label = Label.new()
 	_vol_value_label.custom_minimum_size = Vector2(52.0, 0.0)
@@ -207,7 +210,7 @@ func _build_ui() -> void:
 	vbox.add_child(sep2)
 
 	var controls_hint: Label = Label.new()
-	controls_hint.text = "Controles: WASD mover | Shift correr | Ctrl/C agacharse | B álbum | M mercado | N envíos | L lámpara | U Luz UV | Y romper Slab | Esc/O ajustes"
+	controls_hint.text = "Controles: WASD mover | Shift correr | Ctrl/C agacharse | B álbum | M mercado | N envíos | Tab cel Coleqtr | L lámpara | U Luz UV | Y romper Slab | Esc/O ajustes"
 	controls_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	controls_hint.add_theme_font_size_override("font_size", 14)
 	controls_hint.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
@@ -267,7 +270,7 @@ func _on_sens_changed(val: float) -> void:
 		return
 	var app_settings: AppSettingsManager = get_node_or_null("/root/AppSettings") as AppSettingsManager
 	if app_settings != null:
-		app_settings.set_mouse_sensitivity(val * 0.0022)
+		app_settings.set_mouse_sensitivity(val * 0.0022, false)
 
 
 func _on_fov_changed(val: float) -> void:
@@ -277,7 +280,7 @@ func _on_fov_changed(val: float) -> void:
 		return
 	var app_settings: AppSettingsManager = get_node_or_null("/root/AppSettings") as AppSettingsManager
 	if app_settings != null:
-		app_settings.set_fps_fov(val)
+		app_settings.set_fps_fov(val, false)
 
 
 func _on_vol_changed(val: float) -> void:
@@ -287,7 +290,15 @@ func _on_vol_changed(val: float) -> void:
 		return
 	var app_settings: AppSettingsManager = get_node_or_null("/root/AppSettings") as AppSettingsManager
 	if app_settings != null:
-		app_settings.set_master_volume_linear(val / 100.0)
+		app_settings.set_master_volume_linear(val / 100.0, false)
+
+
+func _on_slider_drag_ended(value_changed: bool) -> void:
+	if not value_changed or _is_syncing or DisplayServer.get_name() == "headless":
+		return
+	var app_settings: AppSettingsManager = get_node_or_null("/root/AppSettings") as AppSettingsManager
+	if app_settings != null:
+		app_settings.save_settings()
 
 
 func _on_bob_toggled(pressed: bool) -> void:
