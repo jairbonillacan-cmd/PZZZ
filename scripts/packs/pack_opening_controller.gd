@@ -97,7 +97,7 @@ func start_pack_opening(custom_seed: int = -1, instant: bool = false) -> void:
 		_card_showcase = get_node_or_null(card_showcase_path) as DeskCardShowcase
 	_ensure_stack_root()
 
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db == null:
 		return
 
@@ -136,7 +136,7 @@ func start_pack_opening(custom_seed: int = -1, instant: bool = false) -> void:
 	if _card_showcase != null:
 		_card_showcase.stow_all_to_collection()
 
-	var pack_cfg: Dictionary = card_db.call("get_set_pack_config", active_set_id)
+	var pack_cfg: Dictionary = card_db.get_set_pack_config(active_set_id)
 	var used_seed: int = custom_seed
 	if used_seed < 0:
 		_pack_counter += 1
@@ -158,7 +158,7 @@ func start_pack_opening(custom_seed: int = -1, instant: bool = false) -> void:
 	_clear_stack_cards_only()
 	for i: int in range(pack_instances.size()):
 		var inst: CardInstance = pack_instances[i]
-		var card_def: CardDefinition = card_db.call("get_card_def", inst.definition_id) as CardDefinition
+		var card_def: CardDefinition = card_db.get_card_def(inst.definition_id) as CardDefinition
 		if card_def == null:
 			continue
 		var card_node: Card3D = Card3D.new()
@@ -269,9 +269,9 @@ func complete_pack_tear(instant: bool = false) -> void:
 
 	if not instant and DisplayServer.get_name() != "headless":
 		_spawn_spark_burst(INSPECT_POS + Vector3(0.0, 0.05, 0.02), Color("#FEF08A"), 18)
-		var audio: Node = get_node_or_null("/root/DeskAudio")
+		var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 		if audio != null:
-			audio.call("play_pack_pop")
+			audio.play_pack_pop()
 		var events: Node = get_node_or_null("/root/GameEvents")
 		if events != null:
 			events.emit_signal("camera_shake_requested", 0.0045, 0.16)
@@ -318,12 +318,12 @@ func reveal_next_card(instant: bool = false) -> Card3D:
 			# Carta estrella (Ilustración / Hiper Rara): más chispas, arpegio propio y sacudida mayor.
 			var is_chase: bool = card.card_def.rarity == "illustration_rare" or card.card_def.rarity == "hyper_rare_gold"
 			_spawn_spark_burst(INSPECT_POS, Color("#FBBF24"), 60 if is_chase else 26)
-			var audio: Node = get_node_or_null("/root/DeskAudio")
+			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 			if audio != null:
 				if is_chase:
-					audio.call("play_chase_reveal")
+					audio.play_chase_reveal()
 				else:
-					audio.call("play_clip", "gem_mint_chime", 1.1, -3.0)
+					audio.play_clip("gem_mint_chime", 1.1, -3.0)
 			var events: Node = get_node_or_null("/root/GameEvents")
 			if events != null:
 				events.emit_signal("camera_shake_requested", 0.012 if is_chase else 0.005, 0.45 if is_chase else 0.22)
@@ -394,12 +394,12 @@ func _build_card_reveal_info(card: Card3D, slot_idx: int) -> Dictionary:
 	var inst: CardInstance = card.card_inst
 	var cdef: CardDefinition = card.card_def
 	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	var val_usd: float = 0.0
 	var proj_pca10: float = 0.0
 	var copy_cnt: int = 1
 	if inst != null and cdef != null:
-		var pca_cfg: Dictionary = card_db.call("get_grading_config", "PCA") if card_db != null else {}
+		var pca_cfg: Dictionary = card_db.get_grading_config("PCA") if card_db != null else {}
 		val_usd = GradingService.estimate_value_usd(inst, cdef, pca_cfg)
 		proj_pca10 = snappedf(cdef.get_base_price(inst.finish) * 5.0, 0.01)
 		if career != null:
@@ -561,9 +561,9 @@ func _handle_pack_tear_input(event: InputEvent, camera: Camera3D) -> bool:
 
 	if event is InputEventMouseMotion and _is_dragging_tear:
 		var motion: InputEventMouseMotion = event
-		var audio: Node = get_node_or_null("/root/DeskAudio")
+		var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 		if audio != null:
-			audio.call("play_foil_tear_step", absf(motion.relative.x))
+			audio.play_foil_tear_step(absf(motion.relative.x))
 		var dx: float = absf(motion.position.x - _tear_drag_start_x)
 		var next_p: float = _tear_base_progress + (dx / maxf(_tear_drag_span_px, 60.0))
 		set_tear_progress(next_p)
@@ -596,9 +596,9 @@ func _handle_stack_reveal_input(event: InputEvent, camera: Camera3D) -> bool:
 			var dy: float = maxf(0.0, motion.position.y - _pull_drag_start_y)
 			if dy > 8.0:
 				if not _pull_drag_moved:
-					var audio: Node = get_node_or_null("/root/DeskAudio")
+					var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 					if audio != null:
-						audio.call("play_card_slide", 0.85)
+						audio.play_card_slide(0.85)
 				_pull_drag_moved = true
 			set_slow_roll_pull(dy / 160.0)
 			if dy >= 135.0:
@@ -701,11 +701,11 @@ func _is_big_hit(card_def: CardDefinition) -> bool:
 	return card_def.rarity == "double_rare_ex" or card_def.rarity == "illustration_rare" or card_def.rarity == "hyper_rare_gold"
 
 
-func _load_set_cards(card_db: Node, set_id: String) -> Array[CardDefinition]:
+func _load_set_cards(card_db: CardDatabaseManager, set_id: String) -> Array[CardDefinition]:
 	var result: Array[CardDefinition] = []
 	if card_db == null:
 		return result
-	var raw_cards: Variant = card_db.call("get_all_set_cards", set_id)
+	var raw_cards: Variant = card_db.get_all_set_cards(set_id)
 	if raw_cards is Array:
 		var arr: Array = raw_cards
 		for item: Variant in arr:
@@ -726,9 +726,9 @@ func _spawn_spark_burst(world_pos: Vector3, spark_color: Color, base_amount: int
 	if tree == null:
 		return
 	var scale_mult: float = 1.0
-	var app_settings: Node = get_node_or_null("/root/AppSettings")
+	var app_settings: AppSettingsManager = get_node_or_null("/root/AppSettings") as AppSettingsManager
 	if app_settings != null and app_settings.has_method("get_particle_scale"):
-		scale_mult = float(app_settings.call("get_particle_scale"))
+		scale_mult = float(app_settings.get_particle_scale())
 
 	var amount: int = maxi(4, int(round(float(base_amount) * scale_mult)))
 	if _shared_spark_mesh == null:

@@ -1,3 +1,4 @@
+class_name CardDatabaseManager
 extends Node
 ## Autoload encargado de cargar definiciones de expansiones y configuración CGS desde JSON.
 

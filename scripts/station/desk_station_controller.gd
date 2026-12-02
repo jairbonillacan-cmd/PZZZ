@@ -286,9 +286,9 @@ func update_hover(camera: Camera3D, screen_pos: Vector2, exclude_rid: RID) -> vo
 
 	if _hovered_card != card:
 		_hovered_card = card
-		var audio: Node = get_node_or_null("/root/DeskAudio")
+		var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 		if audio != null:
-			audio.call("play_card_hover")
+			audio.play_card_hover()
 		var events: Node = get_node_or_null("/root/GameEvents")
 		if events != null:
 			events.emit_signal("card_summary_changed", card.get_summary_text())
@@ -327,13 +327,13 @@ func _emit_hover_telemetry(card: Card3D, on_shelf: bool) -> void:
 	_hover_telemetry_active = true
 	var inst: CardInstance = card.card_inst
 	var cdef: CardDefinition = card.card_def
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
 	var co_code: String = inst.grading_company.to_upper() if (inst.is_graded and not inst.grading_company.is_empty()) else "PCA"
-	var co_cfg: Dictionary = card_db.call("get_grading_config", co_code) if card_db != null else {}
+	var co_cfg: Dictionary = card_db.get_grading_config(co_code) if card_db != null else {}
 	var mkt_val: float = GradingService.estimate_value_usd(inst, cdef, co_cfg)
 	var proj_10: float = snappedf(cdef.get_base_price(inst.finish) * 5.0, 0.01)
-	var set_code: String = str(card_db.call("get_set_code", inst.set_id)) if (card_db != null and card_db.has_method("get_set_code")) else "GPR"
+	var set_code: String = str(card_db.get_set_code(inst.set_id)) if (card_db != null and card_db.has_method("get_set_code")) else "GPR"
 	var is_hot: bool = false
 	var hot_pct: int = 0
 	var is_fav: bool = false
@@ -355,7 +355,7 @@ func _emit_hover_telemetry(card: Card3D, on_shelf: bool) -> void:
 	if price_known:
 		var q: Dictionary = career.quote_card_spot(inst)
 		mkt_val = float(q.get("market_usd", mkt_val))
-		var pca_cfg: Dictionary = card_db.call("get_grading_config", "PCA") if card_db != null else {}
+		var pca_cfg: Dictionary = card_db.get_grading_config("PCA") if card_db != null else {}
 		var pca_mults_v: Variant = pca_cfg.get("grade_multipliers", {})
 		var pca_mults: Dictionary = pca_mults_v if pca_mults_v is Dictionary else {}
 		var mult_10: float = float(pca_mults.get("10", 5.0))

@@ -500,8 +500,8 @@ func _build_ui() -> void:
 
 func _rebuild_shop(career: CareerManager) -> void:
 	_clear_children(_shop_grid)
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var econ_cfg: Dictionary = card_db.call("get_economy_config") if (card_db != null and card_db.has_method("get_economy_config")) else {}
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var econ_cfg: Dictionary = card_db.get_economy_config() if (card_db != null and card_db.has_method("get_economy_config")) else {}
 	var items: Array[Dictionary] = EconomyService.get_shop_catalog(econ_cfg)
 
 	for item: Dictionary in items:
@@ -624,7 +624,7 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 		_btn_bulk_dupes_25.disabled = c25 <= 0
 		_btn_bulk_dupes_25.text = "Repes <$25 (+$%.2f • %d)" % [pay25, c25] if c25 > 0 else "Sin Repes <$25"
 
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	var entries: Array[InventoryEntry] = career.query_collection({"tab": "all", "sort_by": "value_desc"})
 
 	if entries.is_empty():
@@ -638,7 +638,7 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 				continue
 			var uid: String = entry.get_uid()
 			var card: CardInstance = entry.card
-			var cdef: CardDefinition = card_db.call("get_card_def", card.definition_id) as CardDefinition if card_db != null else null
+			var cdef: CardDefinition = card_db.get_card_def(card.definition_id) as CardDefinition if card_db != null else null
 			# Como un vendedor real: el precio de referencia es el de Coleqtr, y solo si ya la escaneaste.
 			var val_usd: float = career.get_known_app_price(card)
 			var is_listed: bool = career.active_listings.has(uid)
@@ -759,8 +759,8 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 			top_o.add_child(b_lbl)
 
 			var off_usd: float = float(off.get("offered_usd", 0.0))
-			var card_db_o: Node = get_node_or_null("/root/CardDatabase")
-			var econ_cfg: Dictionary = card_db_o.call("get_economy_config") if card_db_o != null else {}
+			var card_db_o: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+			var econ_cfg: Dictionary = card_db_o.get_economy_config() if card_db_o != null else {}
 			var net_usd: float = float(MarketService.marketplace_net(off_usd, econ_cfg).get("net_usd", off_usd))
 			# Solo se compara contra el mercado si la carta ya está escaneada en Coleqtr.
 			var off_entry: InventoryEntry = career.inventory.get_entry(str(off.get("uid", "")))
@@ -803,7 +803,7 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 func _rebuild_raw_hunt(career: CareerManager) -> void:
 	_clear_children(_hunt_grid)
 	var prospects: Array[Dictionary] = career.ensure_daily_prospects()
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 
 	for item: Dictionary in prospects:
 		var pid: String = str(item.get("prospect_id", ""))
@@ -832,7 +832,7 @@ func _rebuild_raw_hunt(career: CareerManager) -> void:
 		var raw_cd: Variant = item.get("card_dict", {})
 		if raw_cd is Dictionary and card_db != null:
 			var inst: CardInstance = CardInstance.from_dict(raw_cd as Dictionary)
-			var cdef: CardDefinition = card_db.call("get_card_def", inst.definition_id) as CardDefinition
+			var cdef: CardDefinition = card_db.get_card_def(inst.definition_id) as CardDefinition
 			if cdef != null:
 				CardFaceRenderer.apply_front_to_texture_rect(self, cdef, inst, thumb)
 		hb.add_child(thumb)
@@ -1149,9 +1149,9 @@ func _rebuild_vip_and_auctions(career: CareerManager) -> void:
 	_clear_children(_bounties_vbox)
 	_clear_children(_auctions_vbox)
 
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var defs_map: Dictionary = card_db.call("get_cards_by_id_map") if card_db != null else {}
-	var companies: Dictionary = card_db.call("get_all_grading_companies") if card_db != null else {}
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var defs_map: Dictionary = card_db.get_cards_by_id_map() if card_db != null else {}
+	var companies: Dictionary = card_db.get_all_grading_companies() if card_db != null else {}
 	var all_entries: Array[InventoryEntry] = career.inventory.get_all_entries()
 
 	for b: Dictionary in career.active_bounties:
@@ -1359,17 +1359,17 @@ func _on_bid_auction_pressed(lot_id: String) -> void:
 func _play_ui_tick() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var audio: Node = get_node_or_null("/root/DeskAudio")
+	var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 	if audio != null and audio.has_method("play_ui_tick"):
-		audio.call("play_ui_tick")
+		audio.play_ui_tick()
 
 
 func _play_error_buzz() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var audio: Node = get_node_or_null("/root/DeskAudio")
+	var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 	if audio != null and audio.has_method("play_error_buzz"):
-		audio.call("play_error_buzz")
+		audio.play_error_buzz()
 
 
 func _set_feedback(msg: String, col: Color) -> void:

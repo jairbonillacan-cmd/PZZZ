@@ -277,9 +277,9 @@ func flip_card(instant: bool = false) -> void:
 	_is_flipping = true
 	_current_tilt = Vector2.ZERO
 	set_process(false)
-	var audio: Node = get_node_or_null("/root/DeskAudio")
+	var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 	if audio != null:
-		audio.call("play_card_flip")
+		audio.play_card_flip()
 	_flip_tween = create_tween()
 	_flip_tween.set_trans(Tween.TRANS_CUBIC)
 	_flip_tween.set_ease(Tween.EASE_IN_OUT)
@@ -312,9 +312,9 @@ func set_protection_state(new_state: String, instant: bool = false) -> void:
 
 	var prev_state: String = card_inst.protection
 	if normalized != prev_state:
-		var career: Node = get_node_or_null("/root/CareerData")
+		var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
 		if career != null and career.has_method("try_change_card_protection"):
-			var prot_res: Dictionary = career.call("try_change_card_protection", card_inst, normalized)
+			var prot_res: Dictionary = career.try_change_card_protection(card_inst, normalized)
 			if not bool(prot_res.get("ok", true)):
 				var ev: Node = get_node_or_null("/root/GameEvents")
 				if ev != null:
@@ -328,9 +328,9 @@ func set_protection_state(new_state: String, instant: bool = false) -> void:
 	_sync_protection_visibility()
 
 	if not instant and DisplayServer.get_name() != "headless" and is_inside_tree():
-		var audio: Node = get_node_or_null("/root/DeskAudio")
+		var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 		if audio != null and normalized != prev_state and normalized != "raw":
-			audio.call("play_sleeve_slide", normalized == "toploader")
+			audio.play_sleeve_slide(normalized == "toploader")
 		if normalized == "sleeved" and prev_state == "raw" and _sleeve_node != null:
 			_sleeve_node.position = Vector3(0.0, 0.055, 0.0)
 			_protection_tween = create_tween()
@@ -381,9 +381,9 @@ func encapsulate_in_slab(grading_cfg: Dictionary, instant: bool = false) -> Dict
 
 	if card_inst.is_graded:
 		var effective_cfg: Dictionary = grading_cfg
-		var card_db_e: Node = get_node_or_null("/root/CardDatabase")
+		var card_db_e: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 		if card_db_e != null and not card_inst.grading_company.is_empty():
-			var raw_c: Variant = card_db_e.call("get_grading_config", card_inst.grading_company)
+			var raw_c: Variant = card_db_e.get_grading_config(card_inst.grading_company)
 			if raw_c is Dictionary:
 				effective_cfg = raw_c
 		var est_existing: float = GradingService.estimate_value_usd(card_inst, card_def, effective_cfg)
@@ -440,9 +440,9 @@ func encapsulate_in_slab(grading_cfg: Dictionary, instant: bool = false) -> Dict
 		_protection_tween.tween_property(_slab_node, "scale", Vector3.ONE, 0.28)
 
 	if was_ungraded:
-		var career_g: Node = get_node_or_null("/root/CareerData")
+		var career_g: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
 		if career_g != null and career_g.has_method("notify_card_mutated"):
-			career_g.call("notify_card_mutated", card_inst, true)
+			career_g.notify_card_mutated(card_inst, true)
 
 	_emit_summary()
 	return report
@@ -455,9 +455,9 @@ func refresh_graded_slab_visuals() -> void:
 	_sync_protection_visibility()
 	CardProtectionBuilder.apply_slab_company_style(_slab_node, card_inst)
 
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	var co_code: String = card_inst.grading_company if not card_inst.grading_company.is_empty() else "PCA"
-	var cfg: Dictionary = card_db.call("get_grading_config", co_code) if card_db != null else {}
+	var cfg: Dictionary = card_db.get_grading_config(co_code) if card_db != null else {}
 	var est_val: float = GradingService.estimate_value_usd(card_inst, card_def, cfg)
 	SlabLabelRenderer.build_and_apply_labels(
 		self,
@@ -609,9 +609,9 @@ func _apply_card_textures() -> void:
 func _play_slide_sound() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var audio: Node = get_node_or_null("/root/DeskAudio")
+	var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 	if audio != null:
-		audio.call("play_card_slide", randf_range(0.95, 1.08))
+		audio.play_card_slide(randf_range(0.95, 1.08))
 
 
 func _animate_flip_step(t: float, start_angle: float, end_angle: float) -> void:

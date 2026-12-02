@@ -86,9 +86,9 @@ func refresh_view() -> void:
 	_clear_children(_cards_hbox)
 
 	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	var set_id: String = str(_last_summary.get("set_id", "set_01_origins"))
-	var set_name: String = str(card_db.call("get_set_display_name", set_id)) if (card_db != null and card_db.has_method("get_set_display_name")) else set_id
+	var set_name: String = str(card_db.get_set_display_name(set_id)) if (card_db != null and card_db.has_method("get_set_display_name")) else set_id
 	var streak: int = maxi(1, int(_last_summary.get("streak", 1)))
 	var total_val: float = float(_last_summary.get("total_value_usd", 0.0))
 	var pack_cost: float = float(_last_summary.get("pack_cost_usd", 4.50))
@@ -120,7 +120,7 @@ func refresh_view() -> void:
 	if career != null and career.profile != null:
 		var active_sid: String = career.get_selected_pack_set_id()
 		var packs_left: int = career.profile.get_packs_for_set(active_sid)
-		var active_code: String = str(card_db.call("get_set_code", active_sid)) if (card_db != null and card_db.has_method("get_set_code")) else "GPR"
+		var active_code: String = str(card_db.get_set_code(active_sid)) if (card_db != null and card_db.has_method("get_set_code")) else "GPR"
 		var is_sb: bool = career.profile.sandbox_free_mode
 
 		if _btn_next_pack != null:
@@ -250,7 +250,7 @@ func _build_ui() -> void:
 	actions_hb.add_child(_btn_close)
 
 
-func _build_card_tile(info: Dictionary, career: CareerManager, card_db: Node) -> PanelContainer:
+func _build_card_tile(info: Dictionary, career: CareerManager, card_db: CardDatabaseManager) -> PanelContainer:
 	var uid: String = str(info.get("uid", ""))
 	var rarity: String = str(info.get("rarity", "common"))
 	var finish: String = str(info.get("finish", "standard"))
@@ -322,7 +322,7 @@ func _build_card_tile(info: Dictionary, career: CareerManager, card_db: Node) ->
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	var def_id: String = entry.card.definition_id if still_owned else str(info.get("definition_id", ""))
 	if card_db != null and not def_id.is_empty():
-		var cdef: CardDefinition = card_db.call("get_card_def", def_id) as CardDefinition
+		var cdef: CardDefinition = card_db.get_card_def(def_id) as CardDefinition
 		if cdef != null:
 			var render_inst: CardInstance = null
 			if still_owned:

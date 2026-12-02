@@ -196,9 +196,9 @@ func scan_target() -> Dictionary:
 	if career == null or _target_card == null:
 		return {}
 	_last_quote = career.scan_card_price(_target_card)
-	var audio: Node = get_node_or_null("/root/DeskAudio")
+	var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 	if audio != null and audio.has_method("play_phone_scan"):
-		audio.call("play_phone_scan")
+		audio.play_phone_scan()
 	_quote_variant_key = PriceGuideService.variant_key(_target_card)
 	_quote_day = career.profile.current_day if career.profile != null else 1
 	_tab = TAB_SCAN
@@ -272,8 +272,8 @@ func _render_scanner() -> void:
 	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tex.custom_minimum_size = Vector2(0.0, 268.0)
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var cdef: CardDefinition = card_db.call("get_card_def", _target_card.definition_id) as CardDefinition if card_db != null else null
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var cdef: CardDefinition = card_db.get_card_def(_target_card.definition_id) as CardDefinition if card_db != null else null
 	if cdef != null:
 		CardFaceRenderer.apply_front_to_texture_rect(self, cdef, _target_card, tex)
 	vf.add_child(tex)
@@ -290,8 +290,8 @@ func _render_scanner() -> void:
 
 
 func _render_quote(q: Dictionary) -> void:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var set_code: String = str(card_db.call("get_set_code", str(q.get("set_id", "")))) if card_db != null else ""
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var set_code: String = str(card_db.get_set_code(str(q.get("set_id", "")))) if card_db != null else ""
 	var change7: float = float(q.get("change_7d_pct", 0.0))
 	var up: bool = change7 >= 0.0
 	var is_graded: bool = bool(q.get("is_graded", false))

@@ -30,7 +30,7 @@ func _exit_tree() -> void:
 func spawn_initial_showcase() -> void:
 	_clear_spawned_cards()
 
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db == null:
 		return
 	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
@@ -62,7 +62,7 @@ func spawn_initial_showcase() -> void:
 	for i: int in range(specs.size()):
 		var spec: Dictionary = specs[i]
 		var def_id: String = str(spec.get("id", "gpr_001"))
-		var card_def: CardDefinition = card_db.call("get_card_def", def_id) as CardDefinition
+		var card_def: CardDefinition = card_db.get_card_def(def_id) as CardDefinition
 		if card_def == null:
 			continue
 
@@ -103,7 +103,7 @@ func spawn_initial_showcase() -> void:
 func restore_from_career() -> void:
 	_clear_spawned_cards()
 
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
 	if card_db == null or career == null or career.inventory == null:
 		return
@@ -113,7 +113,7 @@ func restore_from_career() -> void:
 	for entry: InventoryEntry in mat_entries:
 		if entry == null or entry.card == null:
 			continue
-		var card_def: CardDefinition = card_db.call("get_card_def", entry.card.definition_id) as CardDefinition
+		var card_def: CardDefinition = card_db.get_card_def(entry.card.definition_id) as CardDefinition
 		if card_def == null:
 			continue
 
@@ -151,9 +151,9 @@ func deal_random_pack_sample(custom_seed: int = -1) -> void:
 		if not bool(pack_res.get("ok", true)):
 			_emit_summary(str(pack_res.get("reason", "Sin sobres sellados en stock.")))
 			if DisplayServer.get_name() != "headless":
-				var audio_e: Node = get_node_or_null("/root/DeskAudio")
+				var audio_e: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 				if audio_e != null and audio_e.has_method("play_error_buzz"):
-					audio_e.call("play_error_buzz")
+					audio_e.play_error_buzz()
 			return
 		var res_set: String = str(pack_res.get("set_id", "set_01_origins"))
 		if not res_set.is_empty():
@@ -161,11 +161,11 @@ func deal_random_pack_sample(custom_seed: int = -1) -> void:
 
 	var stowed: int = stow_all_to_collection()
 
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db == null:
 		return
 
-	var raw_cards: Variant = card_db.call("get_all_set_cards", active_set_id)
+	var raw_cards: Variant = card_db.get_all_set_cards(active_set_id)
 	var set_cards: Array[CardDefinition] = []
 	if raw_cards is Array:
 		var arr: Array = raw_cards
@@ -173,7 +173,7 @@ func deal_random_pack_sample(custom_seed: int = -1) -> void:
 			if item is CardDefinition:
 				set_cards.append(item)
 
-	var pack_cfg: Dictionary = card_db.call("get_set_pack_config", active_set_id)
+	var pack_cfg: Dictionary = card_db.get_set_pack_config(active_set_id)
 	var used_seed: int = custom_seed
 	if used_seed < 0:
 		_sample_counter += 1
@@ -187,7 +187,7 @@ func deal_random_pack_sample(custom_seed: int = -1) -> void:
 	var use_cascade: bool = DisplayServer.get_name() != "headless"
 	for i: int in range(mini(pack.size(), SLOT_X.size())):
 		var inst: CardInstance = pack[i]
-		var card_def: CardDefinition = card_db.call("get_card_def", inst.definition_id) as CardDefinition
+		var card_def: CardDefinition = card_db.get_card_def(inst.definition_id) as CardDefinition
 		if card_def == null:
 			continue
 		_spawn_card_at_slot(card_def, inst, i)
@@ -273,10 +273,10 @@ func spawn_inventory_card_to_mat(inst: CardInstance, preferred_slot: int = -1, i
 	if existing != null:
 		return existing
 
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db == null:
 		return null
-	var card_def: CardDefinition = card_db.call("get_card_def", inst.definition_id) as CardDefinition
+	var card_def: CardDefinition = card_db.get_card_def(inst.definition_id) as CardDefinition
 	if card_def == null:
 		return null
 

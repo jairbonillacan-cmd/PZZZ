@@ -110,10 +110,10 @@ func set_selected_pack_set_id(set_id: String) -> void:
 func cycle_selected_pack_set() -> String:
 	if profile == null:
 		return PlayerProfile.DEFAULT_SET_ID
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	var set_ids: Array[String] = []
 	if card_db != null and card_db.has_method("get_set_ids"):
-		var raw_ids: Variant = card_db.call("get_set_ids")
+		var raw_ids: Variant = card_db.get_set_ids()
 		if raw_ids is Array:
 			for sid_v: Variant in (raw_ids as Array):
 				set_ids.append(str(sid_v))
@@ -130,18 +130,18 @@ func cycle_selected_pack_set() -> String:
 
 func get_pack_stock_summary() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	var set_ids: Array[String] = ["set_01_origins", "set_02_abyss", "set_vintage_1999"]
 	if card_db != null and card_db.has_method("get_set_ids"):
-		var raw_ids: Variant = card_db.call("get_set_ids")
+		var raw_ids: Variant = card_db.get_set_ids()
 		if raw_ids is Array and not (raw_ids as Array).is_empty():
 			set_ids.clear()
 			for sid_v: Variant in (raw_ids as Array):
 				set_ids.append(str(sid_v))
 	for sid: String in set_ids:
 		var cnt: int = profile.get_packs_for_set(sid) if profile != null else 0
-		var code: String = str(card_db.call("get_set_code", sid)) if (card_db != null and card_db.has_method("get_set_code")) else sid
-		var dname: String = str(card_db.call("get_set_display_name", sid)) if (card_db != null and card_db.has_method("get_set_display_name")) else sid
+		var code: String = str(card_db.get_set_code(sid)) if (card_db != null and card_db.has_method("get_set_code")) else sid
+		var dname: String = str(card_db.get_set_display_name(sid)) if (card_db != null and card_db.has_method("get_set_display_name")) else sid
 		result.append({
 			"set_id": sid,
 			"code": code,
@@ -177,9 +177,9 @@ func purchase_upgrade(upgrade_id: String) -> Dictionary:
 	var res: Dictionary = UpgradeService.purchase_upgrade(profile, upgrade_id, _get_upgrades_config())
 	if bool(res.get("ok", false)):
 		if DisplayServer.get_name() != "headless":
-			var audio: Node = get_node_or_null("/root/DeskAudio")
+			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 			if audio != null and audio.has_method("play_milestone_fanfare"):
-				audio.call("play_milestone_fanfare")
+				audio.play_milestone_fanfare()
 		_emit_career_changed()
 		_auto_save_if_enabled()
 	return res
@@ -231,8 +231,8 @@ func try_change_card_protection(card: CardInstance, target_protection: String) -
 func try_charge_express_grade(company_code: String) -> Dictionary:
 	if not should_enforce_costs():
 		return {"ok": true, "fee_usd": 0.0, "reason": ""}
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var comp_cfg: Dictionary = card_db.call("get_grading_config", company_code) if card_db != null else {}
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var comp_cfg: Dictionary = card_db.get_grading_config(company_code) if card_db != null else {}
 	var econ_cfg: Dictionary = _get_economy_config()
 	var base_fee: float = float(comp_cfg.get("submission_fee_usd", 15.0))
 	var mult: float = float(econ_cfg.get("express_grading_fee_mult", 2.0))
@@ -251,8 +251,8 @@ func try_charge_express_grade(company_code: String) -> Dictionary:
 
 
 func get_express_grade_fee(company_code: String) -> float:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var comp_cfg: Dictionary = card_db.call("get_grading_config", company_code) if card_db != null else {}
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var comp_cfg: Dictionary = card_db.get_grading_config(company_code) if card_db != null else {}
 	var econ_cfg: Dictionary = _get_economy_config()
 	var base_fee: float = float(comp_cfg.get("submission_fee_usd", 15.0))
 	return snappedf(base_fee * float(econ_cfg.get("express_grading_fee_mult", 2.0)), 0.01)
@@ -262,9 +262,9 @@ func purchase_shop_item(item_id: String) -> Dictionary:
 	var res: Dictionary = EconomyService.purchase_shop_item(profile, item_id, _get_economy_config())
 	if bool(res.get("ok", false)):
 		if DisplayServer.get_name() != "headless":
-			var audio: Node = get_node_or_null("/root/DeskAudio")
+			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 			if audio != null and audio.has_method("play_cash_register"):
-				audio.call("play_cash_register")
+				audio.play_cash_register()
 		_emit_career_changed()
 		_auto_save_if_enabled()
 	return res
@@ -291,9 +291,9 @@ func register_opened_pack(cards: Array[CardInstance]) -> Array[bool]:
 
 
 func get_pack_unit_cost_usd(set_id: String) -> float:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db != null and card_db.has_method("get_set_pack_config"):
-		var raw_pcfg: Variant = card_db.call("get_set_pack_config", set_id)
+		var raw_pcfg: Variant = card_db.get_set_pack_config(set_id)
 		if raw_pcfg is Dictionary:
 			var msrp: float = float((raw_pcfg as Dictionary).get("pack_msrp_usd", 0.0))
 			if msrp > 0.0:
@@ -382,8 +382,8 @@ func toggle_card_favorite(uid: String) -> bool:
 # =============================================================================
 
 func submit_grading_batch(card_uids: Array[String], company_code: String) -> Dictionary:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var comp_cfg: Dictionary = card_db.call("get_grading_config", company_code) if card_db != null else {}
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var comp_cfg: Dictionary = card_db.get_grading_config(company_code) if card_db != null else {}
 	var res: Dictionary = GradingSubmissionService.submit_batch(
 		profile,
 		inventory,
@@ -400,9 +400,9 @@ func submit_grading_batch(card_uids: Array[String], company_code: String) -> Dic
 			for uid: String in order.card_uids:
 				_emit_card_removed_from_world(uid)
 		if DisplayServer.get_name() != "headless":
-			var audio: Node = get_node_or_null("/root/DeskAudio")
+			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 			if audio != null and audio.has_method("play_parcel_tape"):
-				audio.call("play_parcel_tape")
+				audio.play_parcel_tape()
 		_emit_career_changed()
 		_auto_save_if_enabled()
 	return res
@@ -437,9 +437,9 @@ func unbox_grading_order(order_id: String) -> Array[Dictionary]:
 	if target == null or target.status != GradingOrder.STATUS_READY:
 		return []
 
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var comp_cfg: Dictionary = card_db.call("get_grading_config", target.company_code) if card_db != null else {}
-	var defs_map: Dictionary = card_db.call("get_cards_by_id_map") if card_db != null else {}
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var comp_cfg: Dictionary = card_db.get_grading_config(target.company_code) if card_db != null else {}
+	var defs_map: Dictionary = card_db.get_cards_by_id_map() if card_db != null else {}
 	var reports: Array[Dictionary] = GradingSubmissionService.unbox_order(
 		target,
 		profile,
@@ -449,7 +449,7 @@ func unbox_grading_order(order_id: String) -> Array[Dictionary]:
 	)
 	if not reports.is_empty():
 		if DisplayServer.get_name() != "headless":
-			var audio: Node = get_node_or_null("/root/DeskAudio")
+			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 			if audio != null:
 				var best_grade: int = 0
 				var any_accepted: bool = false
@@ -463,9 +463,9 @@ func unbox_grading_order(order_id: String) -> Array[Dictionary]:
 					else:
 						best_grade = maxi(best_grade, g)
 				if not any_accepted and audio.has_method("play_error_buzz"):
-					audio.call("play_error_buzz")
+					audio.play_error_buzz()
 				elif audio.has_method("play_grade_fanfare"):
-					audio.call("play_grade_fanfare", best_grade)
+					audio.play_grade_fanfare(best_grade)
 		_emit_career_changed()
 		_auto_save_if_enabled()
 	return reports
@@ -477,9 +477,9 @@ func advance_day() -> Dictionary:
 	profile.current_day += 1
 	var arrived: Array[GradingOrder] = GradingSubmissionService.process_arrivals_for_day(profile.current_day, grading_orders)
 
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var defs_map: Dictionary = card_db.call("get_cards_by_id_map") if card_db != null else {}
-	var companies: Dictionary = card_db.call("get_all_grading_companies") if card_db != null else {}
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var defs_map: Dictionary = card_db.get_cards_by_id_map() if card_db != null else {}
+	var companies: Dictionary = card_db.get_all_grading_companies() if card_db != null else {}
 	var new_offers: Array[Dictionary] = MarketService.generate_offers_for_listings(
 		profile.current_day,
 		inventory,
@@ -500,9 +500,9 @@ func advance_day() -> Dictionary:
 	if events != null and events.has_signal("day_advanced"):
 		events.emit_signal("day_advanced", profile.current_day, profile.get_weekday_name(), arrived.size(), new_offers.size())
 	if DisplayServer.get_name() != "headless":
-		var audio_d: Node = get_node_or_null("/root/DeskAudio")
+		var audio_d: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 		if audio_d != null and audio_d.has_method("play_day_chime"):
-			audio_d.call("play_day_chime")
+			audio_d.play_day_chime()
 	_emit_career_changed()
 	_auto_save_if_enabled()
 	return {
@@ -529,10 +529,10 @@ func list_card_for_sale(uid: String, asking_price_usd: float) -> bool:
 	profile.cards_listed_total += 1
 	_emit_card_removed_from_world(uid)
 
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db != null:
-		var defs_map: Dictionary = card_db.call("get_cards_by_id_map")
-		var companies: Dictionary = card_db.call("get_all_grading_companies")
+		var defs_map: Dictionary = card_db.get_cards_by_id_map()
+		var companies: Dictionary = card_db.get_all_grading_companies()
 		MarketService.generate_offers_for_listings(
 			profile.current_day,
 			inventory,
@@ -572,12 +572,12 @@ func accept_buyer_offer(offer_id: String) -> Dictionary:
 		if not uid.is_empty():
 			_emit_card_removed_from_world(uid)
 		if DisplayServer.get_name() != "headless":
-			var audio: Node = get_node_or_null("/root/DeskAudio")
+			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 			if audio != null:
 				if bool(res.get("counterfeit_dispute", false)) and audio.has_method("play_error_buzz"):
-					audio.call("play_error_buzz")
+					audio.play_error_buzz()
 				elif audio.has_method("play_cash_register"):
-					audio.call("play_cash_register")
+					audio.play_cash_register()
 		_emit_career_changed()
 		_auto_save_if_enabled()
 	return res
@@ -618,9 +618,9 @@ func purchase_raw_prospect(prospect_id: String) -> Dictionary:
 	var res: Dictionary = MarketService.purchase_raw_prospect(prospect_id, daily_prospects, profile, inventory)
 	if bool(res.get("ok", false)):
 		if DisplayServer.get_name() != "headless":
-			var audio: Node = get_node_or_null("/root/DeskAudio")
+			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 			if audio != null and audio.has_method("play_cash_register"):
-				audio.call("play_cash_register")
+				audio.play_cash_register()
 		_emit_career_changed()
 		_auto_save_if_enabled()
 	return res
@@ -632,8 +632,8 @@ func purchase_raw_prospect(prospect_id: String) -> Dictionary:
 
 func ensure_bounties_and_auctions(force_refresh_auctions: bool = false) -> void:
 	var cur_day: int = profile.current_day if profile != null else 1
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var companies: Dictionary = card_db.call("get_all_grading_companies") if card_db != null else {}
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var companies: Dictionary = card_db.get_all_grading_companies() if card_db != null else {}
 	var all_cards: Array[CardDefinition] = _get_all_catalog_cards()
 	var vintage_cards: Array[CardDefinition] = _get_set_cards("set_vintage_1999")
 	active_bounties = BountyAuctionService.ensure_bounties(cur_day, active_bounties, all_cards, companies)
@@ -644,9 +644,9 @@ func ensure_bounties_and_auctions(force_refresh_auctions: bool = false) -> void:
 
 func fulfill_vip_bounty(bounty_id: String, card_uid: String) -> Dictionary:
 	ensure_bounties_and_auctions()
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var defs_map: Dictionary = card_db.call("get_cards_by_id_map") if card_db != null else {}
-	var companies: Dictionary = card_db.call("get_all_grading_companies") if card_db != null else {}
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var defs_map: Dictionary = card_db.get_cards_by_id_map() if card_db != null else {}
+	var companies: Dictionary = card_db.get_all_grading_companies() if card_db != null else {}
 	var res: Dictionary = BountyAuctionService.fulfill_bounty(
 		bounty_id,
 		card_uid,
@@ -659,9 +659,9 @@ func fulfill_vip_bounty(bounty_id: String, card_uid: String) -> Dictionary:
 	if bool(res.get("ok", false)):
 		_emit_card_removed_from_world(card_uid)
 		if DisplayServer.get_name() != "headless":
-			var audio: Node = get_node_or_null("/root/DeskAudio")
+			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 			if audio != null and audio.has_method("play_milestone_fanfare"):
-				audio.call("play_milestone_fanfare")
+				audio.play_milestone_fanfare()
 		_emit_career_changed()
 		_auto_save_if_enabled()
 	return res
@@ -673,14 +673,14 @@ func bid_on_auction(lot_id: String) -> Dictionary:
 	if bool(res.get("ok", false)):
 		var st: String = str(res.get("status", ""))
 		if DisplayServer.get_name() != "headless":
-			var audio: Node = get_node_or_null("/root/DeskAudio")
+			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 			if audio != null:
 				if st == "won" and audio.has_method("play_cash_register"):
-					audio.call("play_cash_register")
+					audio.play_cash_register()
 				elif st == "lost" and audio.has_method("play_error_buzz"):
-					audio.call("play_error_buzz")
+					audio.play_error_buzz()
 				elif audio.has_method("play_ui_tick"):
-					audio.call("play_ui_tick")
+					audio.play_ui_tick()
 		_emit_career_changed()
 		_auto_save_if_enabled()
 	return res
@@ -693,9 +693,9 @@ func bid_on_auction(lot_id: String) -> Dictionary:
 func start_convention(tier_id: String, showcase_uids: Array[String], allow_weekday_pass: bool = true) -> Dictionary:
 	if bool(active_convention.get("active", false)):
 		return {"ok": false, "session": active_convention, "reason": "Ya hay una convención en curso."}
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var defs_map: Dictionary = card_db.call("get_cards_by_id_map") if card_db != null else {}
-	var companies: Dictionary = card_db.call("get_all_grading_companies") if card_db != null else {}
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var defs_map: Dictionary = card_db.get_cards_by_id_map() if card_db != null else {}
+	var companies: Dictionary = card_db.get_all_grading_companies() if card_db != null else {}
 	var res: Dictionary = ConventionService.start_session(
 		profile,
 		inventory,
@@ -739,12 +739,12 @@ func buy_from_neighbor_booth(booth_idx: int, item_id: String, haggle_discount: b
 	)
 	if bool(res.get("ok", false)):
 		if DisplayServer.get_name() != "headless":
-			var audio: Node = get_node_or_null("/root/DeskAudio")
+			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 			if audio != null:
 				if bool(res.get("bought", false)) and audio.has_method("play_cash_register"):
-					audio.call("play_cash_register")
+					audio.play_cash_register()
 				elif audio.has_method("play_ui_tick"):
-					audio.call("play_ui_tick")
+					audio.play_ui_tick()
 		_emit_career_changed()
 		_auto_save_if_enabled()
 	return res
@@ -753,9 +753,9 @@ func buy_from_neighbor_booth(booth_idx: int, item_id: String, haggle_discount: b
 func next_convention_encounter() -> Dictionary:
 	if active_convention.is_empty():
 		return {}
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var defs_map: Dictionary = card_db.call("get_cards_by_id_map") if card_db != null else {}
-	var companies: Dictionary = card_db.call("get_all_grading_companies") if card_db != null else {}
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var defs_map: Dictionary = card_db.get_cards_by_id_map() if card_db != null else {}
+	var companies: Dictionary = card_db.get_all_grading_companies() if card_db != null else {}
 	var set_cards: Array[CardDefinition] = _get_modern_cards()
 	return ConventionService.generate_next_encounter(
 		active_convention,
@@ -783,9 +783,9 @@ func resolve_convention_haggle(action: String) -> Dictionary:
 		if not rem_uid.is_empty():
 			_emit_card_removed_from_world(rem_uid)
 		if DisplayServer.get_name() != "headless":
-			var audio: Node = get_node_or_null("/root/DeskAudio")
+			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 			if audio != null and audio.has_method("play_cash_register"):
-				audio.call("play_cash_register")
+				audio.play_cash_register()
 	_emit_career_changed()
 	_auto_save_if_enabled()
 	return res
@@ -794,9 +794,9 @@ func resolve_convention_haggle(action: String) -> Dictionary:
 func resolve_convention_walkup(action: String) -> Dictionary:
 	var res: Dictionary = ConventionService.resolve_walkup_buy(active_convention, action, profile, inventory)
 	if bool(res.get("bought", false)) and DisplayServer.get_name() != "headless":
-		var audio: Node = get_node_or_null("/root/DeskAudio")
+		var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 		if audio != null and audio.has_method("play_cash_register"):
-			audio.call("play_cash_register")
+			audio.play_cash_register()
 	_emit_career_changed()
 	_auto_save_if_enabled()
 	return res
@@ -809,9 +809,9 @@ func resolve_convention_trade(accept: bool) -> Dictionary:
 		if not rem_uid.is_empty():
 			_emit_card_removed_from_world(rem_uid)
 		if DisplayServer.get_name() != "headless":
-			var audio: Node = get_node_or_null("/root/DeskAudio")
+			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 			if audio != null and audio.has_method("play_cash_register"):
-				audio.call("play_cash_register")
+				audio.play_cash_register()
 	_emit_career_changed()
 	_auto_save_if_enabled()
 	return res
@@ -983,7 +983,7 @@ func reset_career(delete_disk_save: bool = false) -> void:
 
 
 func get_portfolio_stats() -> Dictionary:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db == null:
 		return {
 			"total_cards": inventory.get_total_count(),
@@ -997,8 +997,8 @@ func get_portfolio_stats() -> Dictionary:
 			"slabs_value_usd": 0.0,
 			"raw_value_usd": 0.0,
 		}
-	var defs_map: Dictionary = card_db.call("get_cards_by_id_map")
-	var companies: Dictionary = card_db.call("get_all_grading_companies")
+	var defs_map: Dictionary = card_db.get_cards_by_id_map()
+	var companies: Dictionary = card_db.get_all_grading_companies()
 	return inventory.compute_portfolio_stats(defs_map, companies, "PCA")
 
 
@@ -1015,20 +1015,20 @@ func get_set_dex_progress(set_id: String = "set_01_origins") -> Dictionary:
 
 
 func query_collection(filter_opts: Dictionary) -> Array[InventoryEntry]:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db == null:
 		return inventory.get_all_entries()
-	var defs_map: Dictionary = card_db.call("get_cards_by_id_map")
-	var companies: Dictionary = card_db.call("get_all_grading_companies")
+	var defs_map: Dictionary = card_db.get_cards_by_id_map()
+	var companies: Dictionary = card_db.get_all_grading_companies()
 	return inventory.query_collection(filter_opts, defs_map, companies, "PCA")
 
 
 func estimate_entry_value(entry: InventoryEntry) -> float:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db == null:
 		return 0.0
-	var defs_map: Dictionary = card_db.call("get_cards_by_id_map")
-	var companies: Dictionary = card_db.call("get_all_grading_companies")
+	var defs_map: Dictionary = card_db.get_cards_by_id_map()
+	var companies: Dictionary = card_db.get_all_grading_companies()
 	return inventory.estimate_entry_value(entry, defs_map, companies, "PCA")
 
 
@@ -1083,11 +1083,11 @@ func count_variant_copies(definition_id: String, finish: String) -> int:
 
 
 func preview_duplicate_bulk(max_unit_value_usd: float = 8.0, only_uids: Array[String] = []) -> Dictionary:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db == null or inventory == null or profile == null:
 		return {"count": 0, "sellable_uids": [], "raw_total_usd": 0.0, "payout_usd": 0.0, "payout_rate": 0.82}
-	var defs_map: Dictionary = card_db.call("get_cards_by_id_map")
-	var companies: Dictionary = card_db.call("get_all_grading_companies")
+	var defs_map: Dictionary = card_db.get_cards_by_id_map()
+	var companies: Dictionary = card_db.get_all_grading_companies()
 	var rate: float = 0.87 if profile.has_upgrade("wall_display_case") else 0.82
 	return inventory.preview_duplicate_bulk_sale(defs_map, companies, max_unit_value_usd, rate, only_uids, "PCA")
 
@@ -1116,9 +1116,9 @@ func sell_duplicate_bulk(max_unit_value_usd: float = 8.0, only_uids: Array[Strin
 	profile.add_cash(payout, "bulk_dupes_sale", "Liquidación Bulk (%d repes)" % uids.size())
 	profile.cards_sold_total += uids.size()
 	if DisplayServer.get_name() != "headless":
-		var audio: Node = get_node_or_null("/root/DeskAudio")
+		var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 		if audio != null and audio.has_method("play_cash_register"):
-			audio.call("play_cash_register")
+			audio.play_cash_register()
 	_emit_career_changed()
 	_auto_save_if_enabled()
 	return {
@@ -1149,8 +1149,8 @@ func quick_sell_card_direct(uid: String) -> Dictionary:
 
 	var rate: float = 0.87 if profile.has_upgrade("wall_display_case") else 0.82
 	var payout: float = snappedf(maxf(0.05, val_usd * rate), 0.01)
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var cdef: CardDefinition = card_db.call("get_card_def", entry.card.definition_id) as CardDefinition if card_db != null else null
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var cdef: CardDefinition = card_db.get_card_def(entry.card.definition_id) as CardDefinition if card_db != null else null
 	var cname: String = cdef.name if cdef != null else entry.card.definition_id
 
 	inventory.remove_card(uid)
@@ -1158,9 +1158,9 @@ func quick_sell_card_direct(uid: String) -> Dictionary:
 	profile.add_cash(payout, "quick_bulk_sale", "Venta Directa: %s" % cname)
 	profile.cards_sold_total += 1
 	if DisplayServer.get_name() != "headless":
-		var audio: Node = get_node_or_null("/root/DeskAudio")
+		var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 		if audio != null and audio.has_method("play_cash_register"):
-			audio.call("play_cash_register")
+			audio.play_cash_register()
 	_emit_career_changed()
 	_auto_save_if_enabled()
 	return {
@@ -1199,9 +1199,9 @@ func auto_sleeve_hits(min_value_usd: float = 4.0, only_playmat: bool = false) ->
 			break
 	if not sleeved_uids.is_empty():
 		if DisplayServer.get_name() != "headless":
-			var audio: Node = get_node_or_null("/root/DeskAudio")
+			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 			if audio != null and audio.has_method("play_sleeve_slide"):
-				audio.call("play_sleeve_slide", false)
+				audio.play_sleeve_slide(false)
 		_emit_career_changed()
 		_auto_save_if_enabled()
 		var msg: String = "¡%d hit(s) enfundado(s) automáticamente!" % sleeved_uids.size()
@@ -1222,9 +1222,9 @@ func claim_milestone(milestone_id: String) -> Dictionary:
 	)
 	if bool(res.get("ok", false)):
 		if DisplayServer.get_name() != "headless":
-			var audio: Node = get_node_or_null("/root/DeskAudio")
+			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 			if audio != null and audio.has_method("play_milestone_fanfare"):
-				audio.call("play_milestone_fanfare")
+				audio.play_milestone_fanfare()
 		_emit_career_changed()
 		_auto_save_if_enabled()
 	return res
@@ -1244,9 +1244,9 @@ func get_net_worth_breakdown() -> Dictionary:
 
 
 func _get_milestones_config() -> Dictionary:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db != null and card_db.has_method("get_milestones_config"):
-		var raw_cfg: Variant = card_db.call("get_milestones_config")
+		var raw_cfg: Variant = card_db.get_milestones_config()
 		if raw_cfg is Dictionary:
 			return raw_cfg
 	return {}
@@ -1266,10 +1266,10 @@ func _get_modern_cards() -> Array[CardDefinition]:
 
 func _get_all_catalog_cards() -> Array[CardDefinition]:
 	var result: Array[CardDefinition] = []
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db == null:
 		return result
-	var defs_map: Dictionary = card_db.call("get_cards_by_id_map")
+	var defs_map: Dictionary = card_db.get_cards_by_id_map()
 	for key_var: Variant in defs_map.keys():
 		var val: Variant = defs_map[key_var]
 		if val is CardDefinition:
@@ -1278,20 +1278,20 @@ func _get_all_catalog_cards() -> Array[CardDefinition]:
 
 
 func _get_upgrades_config() -> Dictionary:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db != null and card_db.has_method("get_upgrades_config"):
-		var raw_cfg: Variant = card_db.call("get_upgrades_config")
+		var raw_cfg: Variant = card_db.get_upgrades_config()
 		if raw_cfg is Dictionary:
 			return raw_cfg
 	return {}
 
 
 func _get_set_cards(set_id: String) -> Array[CardDefinition]:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	var result: Array[CardDefinition] = []
 	if card_db == null:
 		return result
-	var raw_cards: Variant = card_db.call("get_all_set_cards", set_id)
+	var raw_cards: Variant = card_db.get_all_set_cards(set_id)
 	if raw_cards is Array:
 		var arr: Array = raw_cards
 		for item: Variant in arr:
@@ -1315,36 +1315,36 @@ func _clear_dynamic_career_tables() -> void:
 
 
 func _get_career_config() -> Dictionary:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db != null and card_db.has_method("get_career_config"):
-		var raw_cfg: Variant = card_db.call("get_career_config")
+		var raw_cfg: Variant = card_db.get_career_config()
 		if raw_cfg is Dictionary:
 			return raw_cfg
 	return {}
 
 
 func _get_economy_config() -> Dictionary:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db != null and card_db.has_method("get_economy_config"):
-		var raw_cfg: Variant = card_db.call("get_economy_config")
+		var raw_cfg: Variant = card_db.get_economy_config()
 		if raw_cfg is Dictionary:
 			return raw_cfg
 	return {}
 
 
 func _get_market_config() -> Dictionary:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db != null and card_db.has_method("get_market_config"):
-		var raw_cfg: Variant = card_db.call("get_market_config")
+		var raw_cfg: Variant = card_db.get_market_config()
 		if raw_cfg is Dictionary:
 			return raw_cfg
 	return {}
 
 
 func _get_convention_config() -> Dictionary:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db != null and card_db.has_method("get_convention_config"):
-		var raw_cfg: Variant = card_db.call("get_convention_config")
+		var raw_cfg: Variant = card_db.get_convention_config()
 		if raw_cfg is Dictionary:
 			return raw_cfg
 	return {}
@@ -1355,9 +1355,9 @@ func _get_convention_config() -> Dictionary:
 # ---------------------------------------------------------------------------
 
 func get_price_guide_config() -> Dictionary:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db != null and card_db.has_method("get_price_guide_config"):
-		var raw_cfg: Variant = card_db.call("get_price_guide_config")
+		var raw_cfg: Variant = card_db.get_price_guide_config()
 		if raw_cfg is Dictionary:
 			return raw_cfg
 	return {}
@@ -1371,11 +1371,11 @@ func get_price_app_name() -> String:
 func quote_card(card: CardInstance) -> Dictionary:
 	if card == null:
 		return {}
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db == null:
 		return {}
-	var cdef: CardDefinition = card_db.call("get_card_def", card.definition_id) as CardDefinition
-	var companies: Dictionary = card_db.call("get_all_grading_companies")
+	var cdef: CardDefinition = card_db.get_card_def(card.definition_id) as CardDefinition
+	var companies: Dictionary = card_db.get_all_grading_companies()
 	var day: int = profile.current_day if profile != null else 1
 	return PriceGuideService.quote(card, cdef, companies, day, get_price_guide_config(), _get_market_config())
 
@@ -1384,11 +1384,11 @@ func quote_card(card: CardInstance) -> Dictionary:
 func quote_card_spot(card: CardInstance) -> Dictionary:
 	if card == null:
 		return {}
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db == null:
 		return {}
-	var cdef: CardDefinition = card_db.call("get_card_def", card.definition_id) as CardDefinition
-	var companies: Dictionary = card_db.call("get_all_grading_companies")
+	var cdef: CardDefinition = card_db.get_card_def(card.definition_id) as CardDefinition
+	var companies: Dictionary = card_db.get_all_grading_companies()
 	var day: int = profile.current_day if profile != null else 1
 	return PriceGuideService.quote_spot(card, cdef, companies, day, get_price_guide_config(), _get_market_config())
 
@@ -1419,13 +1419,13 @@ func is_card_price_known(card: CardInstance) -> bool:
 func get_known_app_price(card: CardInstance) -> float:
 	if not is_card_price_known(card):
 		return -1.0
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db == null:
 		return -1.0
-	var cdef: CardDefinition = card_db.call("get_card_def", card.definition_id) as CardDefinition
+	var cdef: CardDefinition = card_db.get_card_def(card.definition_id) as CardDefinition
 	if cdef == null:
 		return -1.0
-	var companies: Dictionary = card_db.call("get_all_grading_companies")
+	var companies: Dictionary = card_db.get_all_grading_companies()
 	var day: int = profile.current_day if profile != null else 1
 	var q: Dictionary = PriceGuideService.quote_spot(card, cdef, companies, day, get_price_guide_config(), _get_market_config())
 	return float(q.get("market_usd", -1.0))
@@ -1438,15 +1438,15 @@ func get_price_portfolio() -> Dictionary:
 	var scanned: int = 0
 	var items: Array[Dictionary] = []
 	var all_entries: Array[InventoryEntry] = inventory.get_all_entries() if inventory != null else []
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var companies: Dictionary = card_db.call("get_all_grading_companies") if card_db != null else {}
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var companies: Dictionary = card_db.get_all_grading_companies() if card_db != null else {}
 	var price_cfg: Dictionary = get_price_guide_config()
 	var mkt_cfg: Dictionary = _get_market_config()
 	var day: int = profile.current_day if profile != null else 1
 	for e: InventoryEntry in all_entries:
 		if e == null or e.card == null or not is_card_price_known(e.card):
 			continue
-		var cdef: CardDefinition = card_db.call("get_card_def", e.card.definition_id) as CardDefinition if card_db != null else null
+		var cdef: CardDefinition = card_db.get_card_def(e.card.definition_id) as CardDefinition if card_db != null else null
 		if cdef == null:
 			continue
 		var q: Dictionary = PriceGuideService.quote_portfolio_row(e.card, cdef, companies, day, price_cfg, mkt_cfg)
@@ -1477,15 +1477,15 @@ func get_price_portfolio() -> Dictionary:
 
 ## Mayores movimientos de 7 días entre todas las cartas Raw de los sets (pestaña Tendencias).
 func get_price_movers(limit: int = 5) -> Dictionary:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db == null:
 		return {"up": [], "down": []}
 	var price_cfg: Dictionary = get_price_guide_config()
 	var mkt_cfg: Dictionary = _get_market_config()
 	var day: int = profile.current_day if profile != null else 1
 	var rows: Array[Dictionary] = []
-	for sid: String in card_db.call("get_set_ids"):
-		for cdef: CardDefinition in card_db.call("get_all_set_cards", sid):
+	for sid: String in card_db.get_set_ids():
+		for cdef: CardDefinition in card_db.get_all_set_cards(sid):
 			for fin: String in cdef.supported_finishes:
 				var base: float = cdef.get_base_price(fin)
 				if base <= 0.0:

@@ -29,7 +29,7 @@ func _exit_tree() -> void:
 
 func restore_from_career() -> void:
 	_clear_all_shelf_nodes()
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
 	if card_db == null or career == null or career.inventory == null:
 		return
@@ -46,7 +46,7 @@ func restore_from_career() -> void:
 				if not used_slots.has(cand):
 					slot_idx = cand
 					break
-		var card_def: CardDefinition = card_db.call("get_card_def", entry.card.definition_id) as CardDefinition
+		var card_def: CardDefinition = card_db.get_card_def(entry.card.definition_id) as CardDefinition
 		if slot_idx < 0 or card_def == null:
 			career.stow_card_instance(entry.card)
 			continue
@@ -161,9 +161,9 @@ func place_card_in_shelf(
 			career.place_card_on_shelf(card.card_inst, chosen_slot)
 
 	if not instant and DisplayServer.get_name() != "headless":
-		var audio: Node = get_node_or_null("/root/DeskAudio")
+		var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 		if audio != null:
-			audio.call("play_shelf_place")
+			audio.play_shelf_place()
 
 	return displaced
 
@@ -187,10 +187,10 @@ func spawn_inventory_card_to_shelf(
 			showcase.remove_card_from_showcase(card_node)
 
 	if card_node == null:
-		var card_db: Node = get_node_or_null("/root/CardDatabase")
+		var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 		if card_db == null:
 			return null
-		var card_def: CardDefinition = card_db.call("get_card_def", inst.definition_id) as CardDefinition
+		var card_def: CardDefinition = card_db.get_card_def(inst.definition_id) as CardDefinition
 		if card_def == null:
 			return null
 		card_node = Card3D.new()

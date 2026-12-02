@@ -76,9 +76,9 @@ func open_modal() -> void:
 	visible = true
 	refresh_view()
 	if DisplayServer.get_name() != "headless":
-		var audio: Node = get_node_or_null("/root/DeskAudio")
+		var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 		if audio != null and audio.has_method("play_binder_page"):
-			audio.call("play_binder_page")
+			audio.play_binder_page()
 
 
 func close_modal() -> void:
@@ -92,8 +92,8 @@ func refresh_view() -> void:
 
 	var stats: Dictionary = career.get_portfolio_stats()
 	var dex: Dictionary = career.get_set_dex_progress(_dex_set_id)
-	var card_db_h: Node = get_node_or_null("/root/CardDatabase")
-	var set_title: String = str(card_db_h.call("get_set_display_name", _dex_set_id)) if (card_db_h != null and card_db_h.has_method("get_set_display_name")) else _dex_set_id
+	var card_db_h: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var set_title: String = str(card_db_h.get_set_display_name(_dex_set_id)) if (card_db_h != null and card_db_h.has_method("get_set_display_name")) else _dex_set_id
 
 	if _header_stats_label != null:
 		var pf: Dictionary = career.get_price_portfolio()
@@ -625,7 +625,7 @@ func _create_pocket_widget(slot_idx: int) -> Dictionary:
 
 
 func _render_binder_page(career: CareerManager, total_pages: int) -> void:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	var start_idx: int = _current_page * PAGE_SIZE
 	var has_any: bool = not _queried_entries.is_empty()
 
@@ -653,7 +653,7 @@ func _render_binder_page(career: CareerManager, total_pages: int) -> void:
 
 		var entry: InventoryEntry = _queried_entries[entry_idx]
 		var card: CardInstance = entry.card
-		var card_def: CardDefinition = card_db.call("get_card_def", card.definition_id) as CardDefinition if card_db != null else null
+		var card_def: CardDefinition = card_db.get_card_def(card.definition_id) as CardDefinition if card_db != null else null
 		var v_copies: int = maxi(1, int(copy_counts.get("%s|%s" % [card.definition_id, card.finish], 1)))
 
 		panel.visible = true
@@ -724,8 +724,8 @@ func _render_inspector(career: CareerManager) -> void:
 		return
 
 	var card: CardInstance = entry.card
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var card_def: CardDefinition = card_db.call("get_card_def", card.definition_id) as CardDefinition if card_db != null else null
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var card_def: CardDefinition = card_db.get_card_def(card.definition_id) as CardDefinition if card_db != null else null
 	var est_val: float = career.estimate_entry_value(entry)
 
 	if card_def != null:
@@ -826,10 +826,10 @@ func _rebuild_set_dex_grid(career: CareerManager) -> void:
 		else:
 			child.queue_free()
 
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db == null:
 		return
-	var raw_cards: Variant = card_db.call("get_all_set_cards", _dex_set_id)
+	var raw_cards: Variant = card_db.get_all_set_cards(_dex_set_id)
 	if not (raw_cards is Array):
 		return
 	var cards_arr: Array = raw_cards
@@ -941,18 +941,18 @@ func _on_prev_page() -> void:
 	if _current_page > 0:
 		_current_page -= 1
 		if DisplayServer.get_name() != "headless":
-			var audio: Node = get_node_or_null("/root/DeskAudio")
+			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 			if audio != null and audio.has_method("play_binder_page"):
-				audio.call("play_binder_page")
+				audio.play_binder_page()
 		refresh_view()
 
 
 func _on_next_page() -> void:
 	_current_page += 1
 	if DisplayServer.get_name() != "headless":
-		var audio: Node = get_node_or_null("/root/DeskAudio")
+		var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 		if audio != null and audio.has_method("play_binder_page"):
-			audio.call("play_binder_page")
+			audio.play_binder_page()
 	refresh_view()
 
 
@@ -990,9 +990,9 @@ func _on_crack_slab_pressed() -> void:
 	var res: Dictionary = career.crack_card_slab(_selected_uid)
 	if bool(res.get("ok", false)):
 		if DisplayServer.get_name() != "headless":
-			var audio: Node = get_node_or_null("/root/DeskAudio")
+			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 			if audio != null and audio.has_method("play_slab_crack"):
-				audio.call("play_slab_crack")
+				audio.play_slab_crack()
 		slab_cracked.emit(_selected_uid, str(res.get("reason", "Slab abierto.")))
 	refresh_view()
 

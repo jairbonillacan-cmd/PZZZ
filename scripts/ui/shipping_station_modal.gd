@@ -243,12 +243,12 @@ func _build_ui() -> void:
 		{"code": "CGA", "label": "CGA — $10 • 3 días"},
 		{"code": "LGA", "label": "LGA — $20 • 4 días"},
 	]
-	var card_db_init: Node = get_node_or_null("/root/CardDatabase")
+	var card_db_init: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	for sp: Dictionary in company_specs:
 		var code: String = str(sp["code"])
 		var btn: Button = Button.new()
 		if card_db_init != null and card_db_init.has_method("get_grading_config"):
-			var c_cfg: Dictionary = card_db_init.call("get_grading_config", code)
+			var c_cfg: Dictionary = card_db_init.get_grading_config(code)
 			btn.text = "%s — $%d • %d días" % [
 				code,
 				roundi(float(c_cfg.get("submission_fee_usd", 15.0))),
@@ -411,9 +411,9 @@ func _rebuild_submit_tab(career: CareerManager) -> void:
 		if btn_v is Button:
 			(btn_v as Button).set_pressed_no_signal(c_str == _selected_company)
 
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var comp_cfg: Dictionary = card_db.call("get_grading_config", _selected_company) if card_db != null else {}
-	var econ_cfg: Dictionary = card_db.call("get_economy_config") if (card_db != null and card_db.has_method("get_economy_config")) else {}
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var comp_cfg: Dictionary = card_db.get_grading_config(_selected_company) if card_db != null else {}
+	var econ_cfg: Dictionary = card_db.get_economy_config() if (card_db != null and card_db.has_method("get_economy_config")) else {}
 
 	if _company_info_label != null:
 		_company_info_label.text = str(comp_cfg.get("tagline", "Certificación oficial"))
@@ -451,7 +451,7 @@ func _rebuild_submit_tab(career: CareerManager) -> void:
 		for e: InventoryEntry in eligible:
 			var uid: String = e.get_uid()
 			var card: CardInstance = e.card
-			var cdef: CardDefinition = card_db.call("get_card_def", card.definition_id) as CardDefinition if card_db != null else null
+			var cdef: CardDefinition = card_db.get_card_def(card.definition_id) as CardDefinition if card_db != null else null
 			# Escanear para saber: solo se muestra el precio de Coleqtr si la variante ya está en tu portafolio.
 			var app_px: float = career.get_known_app_price(card)
 
@@ -640,11 +640,11 @@ func _rebuild_unbox_results(career: CareerManager) -> void:
 		inc_box.add_theme_color_override("font_color", UiPalette.BRICK)
 		_unbox_results_vbox.add_child(inc_box)
 
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	for rep: Dictionary in _last_unbox_reports:
 		var uid: String = str(rep.get("uid", ""))
 		var inst: CardInstance = career.inventory.get_card(uid)
-		var cdef: CardDefinition = card_db.call("get_card_def", inst.definition_id) as CardDefinition if (card_db != null and inst != null) else null
+		var cdef: CardDefinition = card_db.get_card_def(inst.definition_id) as CardDefinition if (card_db != null and inst != null) else null
 
 		var item_panel: PanelContainer = PanelContainer.new()
 		var ist: StyleBoxFlat = StyleBoxFlat.new()
@@ -763,7 +763,7 @@ func _on_submit_batch_pressed() -> void:
 func _bulk_select_by_mode(mode: String) -> int:
 	_selected_uids.clear()
 	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if career == null:
 		return 0
 	var raw_entries: Array[InventoryEntry] = career.query_collection({"tab": "raw", "sort_by": "value_desc"})
@@ -780,7 +780,7 @@ func _bulk_select_by_mode(mode: String) -> int:
 				_selected_uids[e.get_uid()] = true
 				count += 1
 		else:
-			var cdef: CardDefinition = card_db.call("get_card_def", e.card.definition_id) as CardDefinition if card_db != null else null
+			var cdef: CardDefinition = card_db.get_card_def(e.card.definition_id) as CardDefinition if card_db != null else null
 			var is_hit: bool = (cdef != null and cdef.rarity != "common" and cdef.rarity != "uncommon") or e.card.finish != "standard"
 			if is_hit:
 				_selected_uids[e.get_uid()] = true
@@ -793,17 +793,17 @@ func _bulk_select_by_mode(mode: String) -> int:
 func _play_ui_tick() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var audio: Node = get_node_or_null("/root/DeskAudio")
+	var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 	if audio != null and audio.has_method("play_ui_tick"):
-		audio.call("play_ui_tick")
+		audio.play_ui_tick()
 
 
 func _play_error_buzz() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var audio: Node = get_node_or_null("/root/DeskAudio")
+	var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 	if audio != null and audio.has_method("play_error_buzz"):
-		audio.call("play_error_buzz")
+		audio.play_error_buzz()
 
 
 func _on_unbox_order_pressed(order_id: String) -> void:
