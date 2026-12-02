@@ -61,6 +61,9 @@ func open_modal() -> void:
 		current_phase = Phase.LIVE_SHOW
 	else:
 		current_phase = Phase.SETUP
+		if career != null:
+			var all_e: Array[InventoryEntry] = career.query_collection({"tab": "all", "sort_by": "value_desc"})
+			_prune_selected_uids(all_e)
 		if _selected_uids.is_empty():
 			_auto_select_best_showcase()
 	visible = true
@@ -68,6 +71,16 @@ func open_modal() -> void:
 
 
 func close_modal() -> void:
+	visible = false
+
+
+func reset_state() -> void:
+	current_phase = Phase.SETUP
+	_selected_tier_id = "local_meetup"
+	_selected_uids.clear()
+	_last_summary.clear()
+	_last_action_msg = ""
+	_exploring_neighbor_idx = -1
 	visible = false
 
 
@@ -436,10 +449,11 @@ func _rebuild_setup(career: CareerManager) -> void:
 
 	_clear_children(_showcase_list_vbox)
 	var entries: Array[InventoryEntry] = career.query_collection({"tab": "all", "sort_by": "value_desc"})
+	_prune_selected_uids(entries)
 	var selected_entries: Array[InventoryEntry] = []
 
 	for e: InventoryEntry in entries:
-		if e == null or e.card == null or e.location == InventoryEntry.LOC_IN_GRADING or e.location == InventoryEntry.LOC_LISTED_FOR_SALE:
+		if not _is_entry_eligible_for_booth(e):
 			continue
 		var uid: String = e.get_uid()
 		var card: CardInstance = e.card
@@ -503,6 +517,9 @@ func _rebuild_setup(career: CareerManager) -> void:
 	if not bool(enter_chk.get("ok", false)):
 		_setup_feedback_label.text = str(enter_chk.get("reason", ""))
 		_setup_feedback_label.add_theme_color_override("font_color", UiPalette.BRICK)
+	else:
+		_setup_feedback_label.text = "Elige el nivel de convención y hasta 8 Slabs/Cartas para tu vitrina acrílica 3D."
+		_setup_feedback_label.add_theme_color_override("font_color", UiPalette.SKY)
 	_btn_open_booth.disabled = (not bool(enter_chk.get("ok", false))) or selected_entries.is_empty()
 
 
@@ -643,12 +660,18 @@ func _rebuild_live_show(career: CareerManager) -> void:
 
 ## Saca el cel con la carta del encuentro: la propia (comprador) o la del visitante (venta/trueque).
 func check_price_on_phone() -> void:
+	if _exploring_neighbor_idx >= 0:
+		return
 	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
 	if career == null:
 		return
+	var turn_cur: int = int(career.active_convention.get("current_turn", 0))
+	var turn_tot: int = int(career.active_convention.get("total_encounters", 6))
+	if turn_cur >= turn_tot:
+		return
 	var raw_enc: Variant = career.active_convention.get("current_encounter", {})
 	var enc: Dictionary = raw_enc if raw_enc is Dictionary else {}
-	if enc.is_empty():
+	if enc.is_empty() or bool(enc.get("resolved", false)):
 		return
 	var card: CardInstance = null
 	var ctx: String = ""
@@ -692,6 +715,32 @@ func _add_live_btn(text_lbl: String, cb: Callable) -> void:
 	_live_actions_hbox.add_child(b)
 
 
+func _is_entry_eligible_for_booth(e: InventoryEntry) -> bool:
+	return (
+		e != null
+		and e.card != null
+		and e.location != InventoryEntry.LOC_IN_GRADING
+		and e.location != InventoryEntry.LOC_LISTED_FOR_SALE
+		and (e.card.condition == null or e.card.condition.is_authentic())
+	)
+
+
+func _prune_selected_uids(entries: Array[InventoryEntry]) -> void:
+	if _selected_uids.is_empty():
+		return
+	var valid_uids: Dictionary = {}
+	for e: InventoryEntry in entries:
+		if _is_entry_eligible_for_booth(e):
+			valid_uids[e.get_uid()] = true
+	var to_erase: Array[String] = []
+	for k: Variant in _selected_uids.keys():
+		var uid_s: String = str(k)
+		if not valid_uids.has(uid_s):
+			to_erase.append(uid_s)
+	for uid_del: String in to_erase:
+		_selected_uids.erase(uid_del)
+
+
 func _auto_select_best_showcase() -> void:
 	_selected_uids.clear()
 	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
@@ -701,13 +750,7 @@ func _auto_select_best_showcase() -> void:
 	for e: InventoryEntry in entries:
 		if _selected_uids.size() >= 8:
 			break
-		if (
-			e != null
-			and e.card != null
-			and e.location != InventoryEntry.LOC_IN_GRADING
-			and e.location != InventoryEntry.LOC_LISTED_FOR_SALE
-			and (e.card.condition == null or e.card.condition.is_authentic())
-		):
+		if _is_entry_eligible_for_booth(e):
 			_selected_uids[e.get_uid()] = true
 
 

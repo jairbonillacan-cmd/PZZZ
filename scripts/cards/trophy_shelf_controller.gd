@@ -35,17 +35,27 @@ func restore_from_career() -> void:
 		return
 
 	var shelf_entries: Array[InventoryEntry] = career.inventory.get_entries_in_location(InventoryEntry.LOC_TROPHY_SHELF)
+	var used_slots: Dictionary = {}
 	for entry: InventoryEntry in shelf_entries:
 		if entry == null or entry.card == null:
 			continue
+		var slot_idx: int = entry.slot_index
+		if slot_idx < 0 or slot_idx >= _slots.size() or used_slots.has(slot_idx):
+			slot_idx = -1
+			for cand: int in range(_slots.size()):
+				if not used_slots.has(cand):
+					slot_idx = cand
+					break
 		var card_def: CardDefinition = card_db.call("get_card_def", entry.card.definition_id) as CardDefinition
-		if card_def == null:
+		if slot_idx < 0 or card_def == null:
+			career.stow_card_instance(entry.card)
 			continue
+		used_slots[slot_idx] = true
+		entry.slot_index = slot_idx
 		var card_node: Card3D = Card3D.new()
 		card_node.name = "ShelfCard_%s" % entry.card.instance_uid
 		card_node.setup(card_def, entry.card)
-		var pref_slot: int = entry.slot_index if (entry.slot_index >= 0 and entry.slot_index < _slots.size()) else -1
-		place_card_in_shelf(card_node, pref_slot, true, false)
+		place_card_in_shelf(card_node, slot_idx, true, false)
 
 
 func has_card(card: Card3D) -> bool:
@@ -66,8 +76,8 @@ func remove_and_free_card_by_uid(uid: String) -> bool:
 	if found == null:
 		return false
 	remove_card_from_shelf(found)
-	if found.get_parent() == self:
-		remove_child(found)
+	if found.get_parent() != null:
+		found.get_parent().remove_child(found)
 	if DisplayServer.get_name() == "headless":
 		found.free()
 	else:
@@ -192,8 +202,8 @@ func spawn_inventory_card_to_shelf(
 		var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
 		if career != null and displaced.card_inst != null:
 			career.stow_card_instance(displaced.card_inst)
-		if displaced.get_parent() == self:
-			remove_child(displaced)
+		if displaced.get_parent() != null:
+			displaced.get_parent().remove_child(displaced)
 		if DisplayServer.get_name() == "headless":
 			displaced.free()
 		else:
@@ -215,8 +225,8 @@ func _clear_all_shelf_nodes() -> void:
 		var c: Card3D = _slots[i]
 		_slots[i] = null
 		if c != null and is_instance_valid(c):
-			if c.get_parent() == self:
-				remove_child(c)
+			if c.get_parent() != null:
+				c.get_parent().remove_child(c)
 			if is_headless:
 				c.free()
 			else:

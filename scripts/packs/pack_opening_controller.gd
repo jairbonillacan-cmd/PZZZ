@@ -62,6 +62,10 @@ func _ready() -> void:
 	set_process(false)
 
 
+func _exit_tree() -> void:
+	_kill_all_tweens()
+
+
 func _process(delta: float) -> void:
 	if current_state != State.REVEALING_STACK:
 		set_process(false)
@@ -93,34 +97,44 @@ func start_pack_opening(custom_seed: int = -1, instant: bool = false) -> void:
 		_card_showcase = get_node_or_null(card_showcase_path) as DeskCardShowcase
 	_ensure_stack_root()
 
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if card_db == null:
+		return
+
+	var career_chk: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	var preview_set_id: String = "set_01_origins"
+	if career_chk != null:
+		if career_chk.profile == null:
+			_emit_summary("Perfil no inicializado.")
+			return
+		preview_set_id = career_chk.get_selected_pack_set_id()
+		if career_chk.should_enforce_costs() and career_chk.profile.get_packs_for_set(preview_set_id) <= 0:
+			_emit_summary("Sin sobres sellados en la caja. Compra más en el Portátil / Tienda [M].")
+			return
+
+	var set_cards: Array[CardDefinition] = _load_set_cards(card_db, preview_set_id)
+	if set_cards.is_empty():
+		return
+
 	if is_active():
 		finish_remaining_to_mat_instant()
 
-	var active_set_id: String = "set_01_origins"
-	var career_chk: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	var active_set_id: String = preview_set_id
 	if career_chk != null:
 		var pack_res: Dictionary = career_chk.try_consume_pack_for_opening()
 		if not bool(pack_res.get("ok", true)):
 			_emit_summary(str(pack_res.get("reason", "Sin sobres sellados en stock.")))
 			return
-		var res_set: String = str(pack_res.get("set_id", "set_01_origins"))
+		var res_set: String = str(pack_res.get("set_id", preview_set_id))
 		if not res_set.is_empty():
 			active_set_id = res_set
+		if active_set_id != preview_set_id:
+			set_cards = _load_set_cards(card_db, active_set_id)
+			if set_cards.is_empty():
+				return
 
 	if _card_showcase != null:
 		_card_showcase.stow_all_to_collection()
-
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	if card_db == null:
-		return
-
-	var raw_cards: Variant = card_db.call("get_all_set_cards", active_set_id)
-	var set_cards: Array[CardDefinition] = []
-	if raw_cards is Array:
-		var arr: Array = raw_cards
-		for item: Variant in arr:
-			if item is CardDefinition:
-				set_cards.append(item)
 
 	var pack_cfg: Dictionary = card_db.call("get_set_pack_config", active_set_id)
 	var used_seed: int = custom_seed
@@ -217,6 +231,16 @@ func complete_pack_tear(instant: bool = false) -> void:
 			old_pack.free()
 		else:
 			old_pack.play_discard_animation(false)
+
+	if _stack_cards.is_empty():
+		current_reveal_index = 0
+		_current_pull_ratio = 0.0
+		_target_front_rot = Vector3.ZERO
+		current_state = State.IDLE
+		set_process(false)
+		_emit_pack_state_changed(false)
+		_emit_summary("Sobre vacío.")
+		return
 
 	_stack_root.rotation = INSPECT_EULER
 	for i: int in range(_stack_cards.size()):
@@ -375,10 +399,8 @@ func _build_card_reveal_info(card: Card3D, slot_idx: int) -> Dictionary:
 		proj_pca10 = snappedf(cdef.get_base_price(inst.finish) * 5.0, 0.01)
 		if career != null:
 			copy_cnt = maxi(1, career.count_variant_copies(inst.definition_id, inst.finish))
-			if auto_sleeve_hits_enabled and val_usd >= 4.0 and inst.protection == "raw":
-				var slv_res: Dictionary = career.try_change_card_protection(inst, "sleeved")
-				if bool(slv_res.get("ok", false)):
-					card.set_protection_state("sleeved", DisplayServer.get_name() == "headless")
+		if auto_sleeve_hits_enabled and val_usd >= 4.0 and inst.protection == "raw":
+			card.set_protection_state("sleeved", DisplayServer.get_name() == "headless")
 
 	var is_new: bool = (slot_idx >= 0 and slot_idx < _pack_new_dex_flags.size() and _pack_new_dex_flags[slot_idx])
 	var is_gem: bool = false
@@ -462,18 +484,44 @@ func finish_remaining_to_mat_instant() -> void:
 		else:
 			old_pack.queue_free()
 
+	var is_hl: bool = DisplayServer.get_name() == "headless"
 	if current_state != State.IDLE:
 		for i: int in range(current_reveal_index, _stack_cards.size()):
 			var card: Card3D = _stack_cards[i]
-			if is_instance_valid(card) and _card_showcase != null:
+			if not is_instance_valid(card):
+				continue
+			if _card_showcase != null:
 				card.rotation = Vector3.ZERO
 				_card_showcase.accept_revealed_card(card, i, true)
+			else:
+				if card.get_parent() != null:
+					card.get_parent().remove_child(card)
+				if is_hl:
+					card.free()
+				else:
+					card.queue_free()
+
+	for leftover: Card3D in _stack_cards:
+		if is_instance_valid(leftover) and _stack_root != null and leftover.get_parent() == _stack_root:
+			_stack_root.remove_child(leftover)
+			if is_hl:
+				leftover.free()
+			else:
+				leftover.queue_free()
 
 	_stack_cards.clear()
 	current_reveal_index = 0
 	_current_pull_ratio = 0.0
 	current_state = State.IDLE
 	_emit_pack_state_changed(false)
+
+
+func cancel_active_drags() -> void:
+	_is_dragging_tear = false
+	if _is_dragging_pull:
+		_is_dragging_pull = false
+		if current_state == State.REVEALING_STACK and _current_pull_ratio > 0.0:
+			_tween_slow_roll_return()
 
 
 func handle_station_input(event: InputEvent, camera: Camera3D) -> bool:
@@ -648,14 +696,30 @@ func _is_big_hit(card_def: CardDefinition) -> bool:
 	return card_def.rarity == "double_rare_ex" or card_def.rarity == "illustration_rare" or card_def.rarity == "hyper_rare_gold"
 
 
+func _load_set_cards(card_db: Node, set_id: String) -> Array[CardDefinition]:
+	var result: Array[CardDefinition] = []
+	if card_db == null:
+		return result
+	var raw_cards: Variant = card_db.call("get_all_set_cards", set_id)
+	if raw_cards is Array:
+		var arr: Array = raw_cards
+		for item: Variant in arr:
+			if item is CardDefinition:
+				result.append(item)
+	return result
+
+
 func _describe_hit_summary(card: Card3D) -> String:
-	if card == null or card.card_def == null:
+	if card == null or card.card_def == null or card.card_inst == null:
 		return "5 cartas reveladas"
 	var tag: String = "HIT" if _is_big_hit(card.card_def) else "Rara"
 	return "%s: %s (%s)" % [tag, card.card_def.name, card.card_inst.finish.to_upper().replace("_", " ")]
 
 
 func _spawn_spark_burst(world_pos: Vector3, spark_color: Color, base_amount: int) -> void:
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return
 	var scale_mult: float = 1.0
 	var app_settings: Node = get_node_or_null("/root/AppSettings")
 	if app_settings != null and app_settings.has_method("get_particle_scale"):
@@ -693,8 +757,11 @@ func _spawn_spark_burst(world_pos: Vector3, spark_color: Color, base_amount: int
 	add_child(particles)
 	particles.global_position = world_pos
 
-	var timer: SceneTreeTimer = get_tree().create_timer(0.85)
-	timer.timeout.connect(particles.queue_free)
+	var timer: SceneTreeTimer = tree.create_timer(0.85)
+	timer.timeout.connect(func() -> void:
+		if is_instance_valid(particles):
+			particles.queue_free()
+	)
 
 
 func _emit_summary(text: String) -> void:

@@ -8,6 +8,7 @@ const EDGE_MARGIN: float = 16.0
 const BOTTOM_RESERVED: float = 110.0
 
 var hover_active: bool = false
+var hud_allowed: bool = false
 var hover_world_pos: Vector3 = Vector3.ZERO
 
 var _style: StyleBoxFlat = null
@@ -53,6 +54,16 @@ func _init() -> void:
 	vb.add_child(_hint)
 
 
+func is_tracking() -> bool:
+	return hover_active and hud_allowed
+
+
+func set_hud_allowed(allowed: bool) -> void:
+	hud_allowed = allowed
+	if not hud_allowed or not hover_active:
+		visible = false
+
+
 ## Aplica la telemetría de hover. Devuelve false (y desactiva el hover) si indica fin de hover.
 func apply_hover(is_hovering: bool, payload: Dictionary) -> bool:
 	if not is_hovering or payload.is_empty():
@@ -86,7 +97,11 @@ func apply_hover(is_hovering: bool, payload: Dictionary) -> bool:
 			_p10.text = "%s · tendencia +%d%%" % [app_name, int(payload.get("hot_bonus_pct", 0))] if is_hot else app_name
 		else:
 			var hot_txt: String = "  ·  +%d%% hoy" % int(payload.get("hot_bonus_pct", 0)) if is_hot else ""
-			_p10.text = "NM · 10 → $%.2f%s" % [float(payload.get("projected_pca10_usd", 0.0)), hot_txt]
+			var proj10: float = float(payload.get("projected_pca10_usd", -1.0))
+			if proj10 >= 0.0:
+				_p10.text = "NM · 10 → $%.2f%s" % [proj10, hot_txt]
+			else:
+				_p10.text = "Tendencia +%d%% hoy" % int(payload.get("hot_bonus_pct", 0)) if is_hot else ""
 	else:
 		_price.text = "Sin precio"
 		_price.add_theme_color_override("font_color", Color(UiPalette.INK, 0.45))
@@ -108,7 +123,8 @@ func apply_hover(is_hovering: bool, payload: Dictionary) -> bool:
 
 ## Reposiciona la etiqueta sobre la carta proyectando su posición 3D a pantalla.
 func update_screen_position() -> void:
-	if not hover_active:
+	if not hover_active or not hud_allowed:
+		visible = false
 		return
 	var vp: Viewport = get_viewport()
 	if vp == null:
@@ -120,6 +136,7 @@ func update_screen_position() -> void:
 	if cam.is_position_behind(anchor_world):
 		visible = false
 		return
+	visible = true
 	var canvas_xform: Transform2D = get_viewport_transform().affine_inverse()
 	var screen_pt: Vector2 = canvas_xform * cam.unproject_position(anchor_world)
 	var vp_size: Vector2 = get_viewport_rect().size

@@ -393,5 +393,7 @@ func _get_glass_mat() -> StandardMaterial3D:
 	m.albedo_color = Color(0.92, 0.97, 1.0, 0.05)
 	m.roughness = 0.05
 	m.metallic = 0.04
+	m.render_priority = 6
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	_mats[key] = m
 	return m

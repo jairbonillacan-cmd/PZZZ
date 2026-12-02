@@ -74,6 +74,17 @@ static func _build_cpu_pack_texture(set_id: String = "set_01_origins") -> ImageT
 
 
 static func _bake_via_subviewport(owner_node: Node, body_mat: StandardMaterial3D, set_id: String) -> void:
+	var tree: SceneTree = owner_node.get_tree() if owner_node != null else null
+	if tree == null or tree.root == null:
+		var fallback: ImageTexture = _build_cpu_pack_texture(set_id)
+		CardRenderCache.set_pack_foil(fallback, set_id)
+		body_mat.albedo_texture = fallback
+		return
+
+	# Placeholder seguro en material compartido para nunca dejar un ViewportTexture liberado si el sobre se descarta rápido.
+	if body_mat.albedo_texture == null:
+		body_mat.albedo_texture = _build_cpu_pack_texture(set_id)
+
 	var vp: SubViewport = SubViewport.new()
 	vp.size = Vector2i(TEX_W, TEX_H)
 	vp.disable_3d = true
@@ -86,18 +97,13 @@ static func _bake_via_subviewport(owner_node: Node, body_mat: StandardMaterial3D
 	canvas.custom_minimum_size = Vector2(TEX_W, TEX_H)
 	canvas.size = Vector2(TEX_W, TEX_H)
 	vp.add_child(canvas)
-	owner_node.add_child(vp)
+	tree.root.add_child(vp)
 
-	body_mat.albedo_texture = vp.get_texture()
-
-	var tree: SceneTree = owner_node.get_tree()
-	if tree == null:
-		return
 	await tree.process_frame
 	await tree.process_frame
 	await CardRenderCache.wait_for_readback_slot(tree)
 
-	if is_instance_valid(vp) and is_instance_valid(owner_node):
+	if is_instance_valid(vp):
 		var vp_tex: ViewportTexture = vp.get_texture()
 		if vp_tex != null:
 			var img: Image = vp_tex.get_image()

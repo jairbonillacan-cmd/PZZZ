@@ -11,7 +11,7 @@ static func interpolate_transform(from_tf: Transform3D, to_tf: Transform3D, weig
 	var q_to: Quaternion = to_tf.basis.orthonormalized().get_rotation_quaternion()
 	var q_interp: Quaternion = q_from.slerp(q_to, t)
 	var scale_interp: Vector3 = from_scale.lerp(to_scale, t)
-	var basis_interp: Basis = Basis(q_interp).scaled(scale_interp)
+	var basis_interp: Basis = Basis(q_interp).scaled_local(scale_interp)
 	var origin_interp: Vector3 = from_tf.origin.lerp(to_tf.origin, t)
 	return Transform3D(basis_interp, origin_interp)
 

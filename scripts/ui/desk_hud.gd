@@ -100,13 +100,13 @@ func _ready() -> void:
 func open_main_menu() -> void:
 	if _main_menu != null:
 		_main_menu.open_menu()
-		_refresh_reticle_visibility()
+		_refresh_contextual_bars()
 
 
 func close_main_menu() -> void:
 	if _main_menu != null:
 		_main_menu.close_menu()
-		_refresh_reticle_visibility()
+		_refresh_contextual_bars()
 
 
 func get_main_menu() -> MainMenuOverlay:
@@ -386,6 +386,7 @@ func _build_modals() -> void:
 	_shipping_modal.pull_to_mat_requested.connect(_on_binder_pull_to_mat)
 	_shipping_modal.pull_to_shelf_requested.connect(_on_binder_pull_to_shelf)
 	_shipping_modal.advance_day_requested.connect(_on_modal_advance_day_requested)
+	_shipping_modal.playmat_cards_mutated.connect(_refresh_playmat_card_protections)
 	add_child(_shipping_modal)
 
 	_convention_modal = ConventionHUDModal.new()
@@ -406,7 +407,7 @@ func _build_modals() -> void:
 	add_child(_convention_modal)
 
 	_pack_summary = PackSummaryOverlay.new()
-	_pack_summary.close_requested.connect(_refresh_reticle_visibility)
+	_pack_summary.close_requested.connect(_refresh_contextual_bars)
 	_pack_summary.open_next_pack_requested.connect(_on_btn_open_pack_pressed)
 	_pack_summary.cycle_set_requested.connect(_on_btn_pack_set_pressed)
 	_pack_summary.inspect_pulled_card_requested.connect(_on_pack_summary_inspect_card)
@@ -416,12 +417,13 @@ func _build_modals() -> void:
 
 	_main_menu = MainMenuOverlay.new()
 	_main_menu.slot_selected.connect(_on_main_menu_slot_selected)
+	_main_menu.slot_deleted.connect(_on_main_menu_slot_deleted)
 	_main_menu.settings_requested.connect(func() -> void:
 		close_main_menu()
 		if _player != null:
 			_player.set_settings_open(true)
 	)
-	_main_menu.menu_closed.connect(_refresh_reticle_visibility)
+	_main_menu.menu_closed.connect(_refresh_contextual_bars)
 	add_child(_main_menu)
 
 
@@ -484,7 +486,7 @@ func _sync_fps_visibility() -> void:
 
 
 func _is_hover_tag_tracking() -> bool:
-	return _hover_tag != null and _hover_tag.visible and _hover_tag.hover_active
+	return _hover_tag != null and _hover_tag.is_tracking()
 
 
 func _sync_process_state() -> void:
@@ -528,7 +530,8 @@ func _refresh_reticle_visibility() -> void:
 	if _ledger != null:
 		_ledger.visible = not any_modal_open and not menu_open
 	if _hover_tag != null:
-		_hover_tag.visible = _hover_tag.hover_active and _is_in_station and (not _is_inspecting) and (not _is_pack_ripping) and (not any_modal_open)
+		var allow_hover_tag: bool = _hover_tag.hover_active and _is_in_station and (not _is_inspecting) and (not _is_pack_ripping) and (not any_modal_open)
+		_hover_tag.set_hud_allowed(allow_hover_tag)
 	if _context != null:
 		_context.visible = _is_in_station and not any_modal_open
 	if _legend != null:
@@ -546,11 +549,12 @@ func _refresh_reticle_visibility() -> void:
 
 
 func _refresh_contextual_bars() -> void:
-	_station_bar.visible = _is_in_station and not _is_inspecting and not _is_pack_ripping
-	_inspect_bar.visible = _is_in_station and _is_inspecting and not _is_prospect_preview
-	_pack_rip_bar.visible = _is_in_station and _is_pack_ripping
-	_prospect_bar.visible = _is_in_station and _is_inspecting and _is_prospect_preview
-	_grader_bar.visible = _is_in_station and _is_inspecting and not _is_card_slabbed and not _is_prospect_preview
+	var modal_open: bool = _is_any_modal_visible()
+	_station_bar.visible = _is_in_station and not _is_inspecting and not _is_pack_ripping and not modal_open
+	_inspect_bar.visible = _is_in_station and _is_inspecting and not _is_prospect_preview and not modal_open
+	_pack_rip_bar.visible = _is_in_station and _is_pack_ripping and not modal_open
+	_prospect_bar.visible = _is_in_station and _is_inspecting and _is_prospect_preview and not modal_open
+	_grader_bar.visible = _is_in_station and _is_inspecting and not _is_card_slabbed and not _is_prospect_preview and not modal_open
 
 	var clearance: float = CONTEXT_CLEARANCE_DEFAULT
 	if _grader_bar.visible:
@@ -581,7 +585,7 @@ func _on_settings_modal_toggled(is_open: bool) -> void:
 		_settings_modal.open_modal()
 	else:
 		_settings_modal.close_modal()
-	_refresh_reticle_visibility()
+	_refresh_contextual_bars()
 
 
 func _on_binder_modal_toggled(is_open: bool) -> void:
@@ -591,7 +595,7 @@ func _on_binder_modal_toggled(is_open: bool) -> void:
 		_binder_modal.open_modal()
 	else:
 		_binder_modal.close_modal()
-	_refresh_reticle_visibility()
+	_refresh_contextual_bars()
 
 
 func _on_market_modal_toggled(is_open: bool) -> void:
@@ -601,7 +605,7 @@ func _on_market_modal_toggled(is_open: bool) -> void:
 		_merchant_modal.open_modal()
 	else:
 		_merchant_modal.close_modal()
-	_refresh_reticle_visibility()
+	_refresh_contextual_bars()
 
 
 func _on_shipping_modal_toggled(is_open: bool) -> void:
@@ -611,7 +615,7 @@ func _on_shipping_modal_toggled(is_open: bool) -> void:
 		_shipping_modal.open_modal()
 	else:
 		_shipping_modal.close_modal()
-	_refresh_reticle_visibility()
+	_refresh_contextual_bars()
 
 
 func _on_convention_modal_toggled(is_open: bool) -> void:
@@ -619,7 +623,6 @@ func _on_convention_modal_toggled(is_open: bool) -> void:
 		return
 	if is_open:
 		_convention_modal.open_modal()
-		_station_bar.visible = false
 		if _convention_modal.is_live_show_active():
 			var booth: ConventionBoothBuilder = _get_convention_booth()
 			if booth != null and not booth.visible:
@@ -639,14 +642,13 @@ func _on_convention_modal_toggled(is_open: bool) -> void:
 					_player.enter_convention_camera(booth.get_camera_anchor())
 	else:
 		_convention_modal.close_modal()
-		_station_bar.visible = _is_in_station and not _is_inspecting and not _is_pack_ripping
 		if _player != null:
 			_player.exit_convention_camera()
 		var booth_c: ConventionBoothBuilder = _get_convention_booth()
 		if booth_c != null and not _convention_modal.is_live_show_active():
 			booth_c.clear_showcase()
 			booth_c.visible = false
-	_refresh_reticle_visibility()
+	_refresh_contextual_bars()
 
 
 func _on_pause_main_menu_requested() -> void:
@@ -655,17 +657,51 @@ func _on_pause_main_menu_requested() -> void:
 	open_main_menu()
 
 
-func _on_main_menu_slot_selected(slot_index: int, start_fresh: bool, sandbox_mode: bool) -> void:
-	var career: CareerManager = _get_career()
+func _reset_transient_session_ui() -> void:
 	if _card_inspection != null and _card_inspection.is_active():
 		_card_inspection.end_inspection(true)
 	if _pack_opening != null and _pack_opening.is_active():
 		_pack_opening.finish_remaining_to_mat_instant()
 	if _pack_summary != null and _pack_summary.visible:
 		_pack_summary.close_summary()
+	_phone_target_override = null
+	_phone_target_context = ""
 	if _player != null and _player.is_phone_open():
 		_player.set_phone_open(false)
+	if _phone != null:
+		if _phone.is_open:
+			_phone.close_phone()
+		if _phone.app != null:
+			_phone.app.reset_state()
+	if _player != null:
+		if _player.is_binder_open():
+			_player.set_binder_open(false)
+		if _player.is_market_open():
+			_player.set_market_open(false)
+		if _player.is_shipping_open():
+			_player.set_shipping_open(false)
+		if _player.is_convention_open():
+			_player.set_convention_open(false)
+		_player.exit_convention_camera()
+	if _shipping_modal != null:
+		_shipping_modal.reset_state()
+	if _convention_modal != null:
+		_convention_modal.reset_state()
+	var booth: ConventionBoothBuilder = _get_convention_booth()
+	if booth != null:
+		booth.clear_showcase()
+		booth.visible = false
+	if _ledger != null:
+		_ledger.reset_cash_tracking()
 	_last_hover_payload.clear()
+	if _hover_tag != null:
+		_hover_tag.apply_hover(false, {})
+	_on_grading_report_closed()
+
+
+func _on_main_menu_slot_selected(slot_index: int, start_fresh: bool, sandbox_mode: bool) -> void:
+	var career: CareerManager = _get_career()
+	_reset_transient_session_ui()
 	if career != null:
 		career.switch_save_slot(slot_index, start_fresh)
 		if start_fresh:
@@ -680,32 +716,30 @@ func _on_main_menu_slot_selected(slot_index: int, start_fresh: bool, sandbox_mod
 	push_toast("Ranura %d cargada · Día %d" % [slot_index, day], HudStyle.COLOR_GOLD)
 
 
+func _on_main_menu_slot_deleted(slot_index: int) -> void:
+	var career: CareerManager = _get_career()
+	if career != null and career.active_slot == slot_index:
+		_reset_transient_session_ui()
+		if _trophy_shelf != null:
+			_trophy_shelf.restore_from_career()
+		if _card_showcase != null:
+			_card_showcase.reload_from_active_career()
+		_sync_career_status()
+
+
 func _on_career_reset_requested() -> void:
 	var career: CareerManager = _get_career()
-	if _card_inspection != null and _card_inspection.is_active():
-		_card_inspection.end_inspection(true)
-	if _pack_opening != null and _pack_opening.is_active():
-		_pack_opening.finish_remaining_to_mat_instant()
-	if _pack_summary != null and _pack_summary.visible:
-		_pack_summary.close_summary()
-	if _player != null and _player.is_phone_open():
-		_player.set_phone_open(false)
-	_last_hover_payload.clear()
+	_reset_transient_session_ui()
 	if _trophy_shelf != null:
 		var displayed: Array[Card3D] = _trophy_shelf.get_displayed_cards()
 		for c: Card3D in displayed:
 			if c != null and c.card_inst != null:
 				_trophy_shelf.remove_and_free_card_by_uid(c.card_inst.instance_uid)
-	var booth: ConventionBoothBuilder = _get_convention_booth()
-	if booth != null:
-		booth.clear_showcase()
-		booth.visible = false
 	if career != null:
 		career.reset_career(true)
 	if _card_showcase != null:
 		_card_showcase.spawn_initial_showcase()
 	if _player != null:
-		_player.exit_convention_camera()
 		_player.set_settings_open(false)
 	_sync_career_status()
 
@@ -768,6 +802,8 @@ func _sync_career_status() -> void:
 		_shipping_modal.refresh_view()
 	if _convention_modal != null and _convention_modal.visible:
 		_convention_modal.refresh_view()
+	if _grader_bar != null:
+		_grader_bar.sync_fees(career)
 	if not _is_card_slabbed:
 		_sync_grade_button()
 
@@ -797,12 +833,14 @@ func _on_binder_pull_to_mat(card_uid: String) -> void:
 	var career: CareerManager = _get_career()
 	if career == null or _card_showcase == null:
 		return
-	var inst: CardInstance = career.inventory.get_card(card_uid)
-	if inst == null:
+	var entry: InventoryEntry = career.inventory.get_entry(card_uid)
+	if entry == null or entry.card == null:
+		return
+	if entry.location == InventoryEntry.LOC_IN_GRADING or entry.location == InventoryEntry.LOC_LISTED_FOR_SALE:
 		return
 	if _trophy_shelf != null:
 		_trophy_shelf.remove_and_free_card_by_uid(card_uid)
-	_card_showcase.spawn_inventory_card_to_mat(inst)
+	_card_showcase.spawn_inventory_card_to_mat(entry.card)
 	_refresh_binder_if_open()
 
 
@@ -810,10 +848,12 @@ func _on_binder_pull_to_shelf(card_uid: String) -> void:
 	var career: CareerManager = _get_career()
 	if career == null or _trophy_shelf == null:
 		return
-	var inst: CardInstance = career.inventory.get_card(card_uid)
-	if inst == null:
+	var entry: InventoryEntry = career.inventory.get_entry(card_uid)
+	if entry == null or entry.card == null:
 		return
-	_trophy_shelf.spawn_inventory_card_to_shelf(inst, -1, false, _card_showcase)
+	if entry.location == InventoryEntry.LOC_IN_GRADING or entry.location == InventoryEntry.LOC_LISTED_FOR_SALE:
+		return
+	_trophy_shelf.spawn_inventory_card_to_shelf(entry.card, -1, false, _card_showcase)
 	_refresh_binder_if_open()
 
 
@@ -821,14 +861,16 @@ func _on_binder_stow_card(card_uid: String) -> void:
 	var career: CareerManager = _get_career()
 	if career == null:
 		return
-	var inst: CardInstance = career.inventory.get_card(card_uid)
-	if inst == null:
+	var entry: InventoryEntry = career.inventory.get_entry(card_uid)
+	if entry == null or entry.card == null:
+		return
+	if entry.location == InventoryEntry.LOC_IN_GRADING or entry.location == InventoryEntry.LOC_LISTED_FOR_SALE:
 		return
 	if _card_showcase != null:
 		_card_showcase.remove_and_free_card_by_uid(card_uid)
 	if _trophy_shelf != null:
 		_trophy_shelf.remove_and_free_card_by_uid(card_uid)
-	career.stow_card_instance(inst)
+	career.stow_card_instance(entry.card)
 	_refresh_binder_if_open()
 
 
@@ -896,6 +938,10 @@ func _on_lamp_mode_changed(mode_name: String, _energy: float) -> void:
 		_station_bar.get_action("lamp").set_badge(mode_name)
 	if _tool_rail != null:
 		_tool_rail.get_tool("lamp").set_badge(mode_name)
+	if _prospect_bar != null:
+		var p_lamp: HudKeyButton = _prospect_bar.get_action("lamp")
+		if p_lamp != null:
+			p_lamp.set_badge(mode_name)
 
 
 func _on_card_summary_changed(summary_text: String) -> void:
@@ -930,7 +976,8 @@ func _on_inspection_state_changed(
 	_is_inspecting = is_inspecting
 	if is_inspecting and _hover_tag != null:
 		_hover_tag.hover_active = false
-	_centering_guide.visible = is_inspecting and guide_enabled
+	if _centering_guide != null:
+		_centering_guide.visible = is_inspecting and guide_enabled
 
 	var is_slabbed: bool = (protection == "slabbed")
 	_is_card_slabbed = is_slabbed
@@ -942,6 +989,12 @@ func _on_inspection_state_changed(
 	_tool_rail.get_tool("guide").set_label("Ocultar guía" if guide_enabled else "Guía de centrado")
 	_tool_rail.get_tool("shelf").set_label("Al tapete" if is_from_shelf else "A la repisa")
 	_tool_rail.get_tool("crack").visible = is_slabbed and not _is_prospect_preview
+	if _prospect_bar != null:
+		var p_guide: HudKeyButton = _prospect_bar.get_action("guide")
+		if p_guide != null:
+			p_guide.set_pressed_no_signal(guide_enabled)
+			p_guide.set_label("Ocultar guía" if guide_enabled else "Guía")
+			p_guide.queue_redraw()
 	if is_slabbed:
 		_tool_rail.get_tool("clean").visible = false
 
@@ -1015,6 +1068,8 @@ func _sync_grade_button() -> void:
 	else:
 		btn.set_label("Gradear %s" % _selected_company_code)
 		btn.set_badge("$%d" % roundi(_selected_company_fee))
+	if _grader_bar != null:
+		_grader_bar.sync_fees(career)
 
 
 func _on_grading_report_ready(report: Dictionary) -> void:
@@ -1036,6 +1091,12 @@ func _on_uv_mode_changed(is_active: bool) -> void:
 		uv.set_pressed_no_signal(is_active)
 		uv.set_badge("ON" if is_active else "", UiPalette.UV)
 		uv.queue_redraw()
+	if _prospect_bar != null:
+		var p_uv: HudKeyButton = _prospect_bar.get_action("uv")
+		if p_uv != null:
+			p_uv.set_pressed_no_signal(is_active)
+			p_uv.set_badge("ON" if is_active else "", UiPalette.UV)
+			p_uv.queue_redraw()
 
 
 func _on_btn_open_pack_pressed() -> void:
@@ -1364,7 +1425,7 @@ func _on_card_hover_telemetry_changed(is_hovering: bool, payload: Dictionary) ->
 		_sync_process_state()
 		return
 	_refresh_reticle_visibility()
-	if _hover_tag.visible:
+	if _hover_tag.is_tracking():
 		_hover_tag.update_screen_position()
 
 # ---------------------------------------------------------------------------
@@ -1402,9 +1463,9 @@ func open_phone_for_card(card: CardInstance, context_label: String, auto_scan: b
 		_player.set_phone_open(true)
 	elif _phone != null and not _phone.is_open:
 		_on_phone_toggled(true)
-	else:
+	elif _phone != null and _phone.app != null:
 		_phone.app.set_target(card, context_label)
-	if auto_scan and _phone != null:
+	if auto_scan and _phone != null and _phone.app != null:
 		return _phone.app.scan_target()
 	return {}
 
@@ -1418,7 +1479,8 @@ func _on_phone_toggled(is_open: bool) -> void:
 		return
 	if is_open:
 		var target: Dictionary = _resolve_phone_target()
-		_phone.app.set_target(target.get("card", null) as CardInstance, str(target.get("context", "")))
+		if _phone.app != null:
+			_phone.app.set_target(target.get("card", null) as CardInstance, str(target.get("context", "")))
 		var career: CareerManager = _get_career()
 		_phone.open_phone(career.profile.current_day if (career != null and career.profile != null) else 1)
 	else:

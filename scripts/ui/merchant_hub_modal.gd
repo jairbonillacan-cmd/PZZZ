@@ -1181,6 +1181,8 @@ func _rebuild_vip_and_auctions(career: CareerManager) -> void:
 		if not done:
 			var matched_entry: InventoryEntry = null
 			var matched_def: CardDefinition = null
+			var best_val_usd: float = INF
+			var fav_only_match: bool = false
 			for e: InventoryEntry in all_entries:
 				if e == null or e.card == null:
 					continue
@@ -1189,9 +1191,14 @@ func _rebuild_vip_and_auctions(career: CareerManager) -> void:
 				var raw_d: Variant = defs_map.get(e.card.definition_id, null)
 				var cdef: CardDefinition = raw_d if raw_d is CardDefinition else null
 				if BountyAuctionService.card_matches_bounty(e.card, cdef, b):
-					matched_entry = e
-					matched_def = cdef
-					break
+					if e.is_favorite:
+						fav_only_match = true
+						continue
+					var cand_val: float = career.estimate_entry_value(e)
+					if matched_entry == null or cand_val < best_val_usd:
+						best_val_usd = cand_val
+						matched_entry = e
+						matched_def = cdef
 
 			if matched_entry != null and matched_def != null:
 				var pay_est: float = BountyAuctionService.estimate_bounty_payout(
@@ -1213,7 +1220,10 @@ func _rebuild_vip_and_auctions(career: CareerManager) -> void:
 				vb.add_child(btn_ful)
 			else:
 				var none_l: Label = Label.new()
-				none_l.text = "Ningún Slab disponible cumple todavía • Grado mínimo %.1f+" % float(b.get("min_grade_score", 9.0))
+				if fav_only_match:
+					none_l.text = "Tienes un Slab ★ Favorito compatible (quítale ★ en el Álbum [B] si deseas entregarlo)."
+				else:
+					none_l.text = "Ningún Slab disponible cumple todavía • Grado mínimo %.1f+" % float(b.get("min_grade_score", 9.0))
 				none_l.add_theme_font_size_override("font_size", 14)
 				none_l.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 				vb.add_child(none_l)

@@ -48,7 +48,7 @@ func push(message: String, accent: Color = HudStyle.COLOR_INFO) -> void:
 
 	if not is_hl and is_inside_tree():
 		pill.modulate.a = 0.0
-		var tw: Tween = create_tween()
+		var tw: Tween = pill.create_tween()
 		tw.tween_property(pill, "modulate:a", 1.0, 0.15)
 		tw.tween_interval(HOLD_SECONDS)
 		tw.tween_property(pill, "modulate:a", 0.0, FADE_SECONDS)

@@ -14,6 +14,7 @@ var _hbox: HBoxContainer = null
 var _keycap: PanelContainer = null
 var _label: Label = null
 var _badge: Label = null
+var _badge_custom_color: Color = Color(0.0, 0.0, 0.0, 0.0)
 var _min_width: float = 0.0
 
 
@@ -119,15 +120,12 @@ func set_label(value: String) -> void:
 ## Insignia a la derecha del texto (contador, precio, porcentaje). Vacío = oculta.
 func set_badge(value: String, color: Color = Color(0.0, 0.0, 0.0, 0.0)) -> void:
 	badge_text = value
+	_badge_custom_color = color
 	if _badge == null:
 		return
 	_badge.text = value
 	_badge.visible = not value.is_empty()
-	if color.a > 0.0:
-		_badge.add_theme_color_override("font_color", color)
-	else:
-		_badge.remove_theme_color_override("font_color")
-		_refresh_colors()
+	_refresh_colors()
 	_sync_min_size()
 
 
@@ -137,15 +135,19 @@ func _refresh_colors() -> void:
 	var is_primary: bool = variant == "primary"
 	var fg: Color = UiPalette.INK if is_primary else UiPalette.PAPER
 	if disabled:
-		fg = UiPalette.PAPER_MUTED if not is_primary else Color(UiPalette.INK, 0.55)
+		fg = UiPalette.PAPER_MUTED
 	elif variant == "quiet" and not is_hovered():
 		fg = UiPalette.PAPER_DIM
 	elif toggle_mode and button_pressed and not is_primary:
 		fg = UiPalette.LAMP
 	if not _label.has_theme_color_override("font_color") or _label.get_theme_color("font_color") != fg:
 		_label.add_theme_color_override("font_color", fg)
-	if _badge != null and not _badge.has_theme_color_override("font_color"):
-		_badge.add_theme_color_override("font_color", Color(UiPalette.INK, 0.7) if is_primary else UiPalette.PAPER_MUTED)
+	if _badge != null:
+		var badge_fg: Color = UiPalette.PAPER_MUTED if disabled else (
+			_badge_custom_color if _badge_custom_color.a > 0.0 else (Color(UiPalette.INK, 0.7) if is_primary else UiPalette.PAPER_MUTED)
+		)
+		if not _badge.has_theme_color_override("font_color") or _badge.get_theme_color("font_color") != badge_fg:
+			_badge.add_theme_color_override("font_color", badge_fg)
 	if _keycap != null:
 		var target_a: float = 0.45 if disabled else 1.0
 		if not is_equal_approx(_keycap.modulate.a, target_a):

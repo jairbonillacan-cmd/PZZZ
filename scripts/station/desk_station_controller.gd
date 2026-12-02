@@ -88,7 +88,22 @@ func get_view_display_name(view_idx: int) -> String:
 func get_hovered_card() -> Card3D:
 	if _hovered_card != null and is_instance_valid(_hovered_card):
 		return _hovered_card
+	if _hovered_shelf_card != null and is_instance_valid(_hovered_shelf_card):
+		return _hovered_shelf_card
 	return null
+
+
+func is_card_on_shelf(card: Card3D) -> bool:
+	resolve_nodes()
+	return card != null and _trophy_shelf != null and _trophy_shelf.has_card(card)
+
+
+func cancel_active_drags() -> void:
+	resolve_nodes()
+	if _card_inspection != null:
+		_card_inspection.cancel_active_drags()
+	if _pack_opening != null:
+		_pack_opening.cancel_active_drags()
 
 
 func is_inspecting() -> bool:

@@ -30,3 +30,5 @@ signal pack_completed_summary(summary: Dictionary)
 signal card_hover_telemetry_changed(is_hovering: bool, payload: Dictionary)
 signal phone_toggled(is_open: bool)
 signal price_scanned(variant_key: String, quote: Dictionary)
+
+var uv_blacklight_active: bool = false

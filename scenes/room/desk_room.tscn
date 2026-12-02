@@ -257,6 +257,7 @@ omni_attenuation = 1.1
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.05, 0.72)
 
 [node name="Mesh" type="MeshInstance3D" parent="RoomGeometry/Floor"]
+cast_shadow = 0
 mesh = SubResource("Mesh_floor")
 
 [node name="Collision" type="CollisionShape3D" parent="RoomGeometry/Floor"]
@@ -266,6 +267,7 @@ shape = SubResource("Shape_floor")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.45, -1.68)
 
 [node name="Mesh" type="MeshInstance3D" parent="RoomGeometry/WallNorth"]
+cast_shadow = 0
 mesh = SubResource("Mesh_wall_ns")
 
 [node name="Collision" type="CollisionShape3D" parent="RoomGeometry/WallNorth"]
@@ -275,6 +277,7 @@ shape = SubResource("Shape_wall_ns")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.45, 3.12)
 
 [node name="Mesh" type="MeshInstance3D" parent="RoomGeometry/WallSouth"]
+cast_shadow = 0
 mesh = SubResource("Mesh_wall_ns")
 
 [node name="Collision" type="CollisionShape3D" parent="RoomGeometry/WallSouth"]
@@ -284,6 +287,7 @@ shape = SubResource("Shape_wall_ns")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.9, 1.45, 0.72)
 
 [node name="Mesh" type="MeshInstance3D" parent="RoomGeometry/WallWest"]
+cast_shadow = 0
 mesh = SubResource("Mesh_wall_ew")
 
 [node name="Collision" type="CollisionShape3D" parent="RoomGeometry/WallWest"]
@@ -293,6 +297,7 @@ shape = SubResource("Shape_wall_ew")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.9, 1.45, 0.72)
 
 [node name="Mesh" type="MeshInstance3D" parent="RoomGeometry/WallEast"]
+cast_shadow = 0
 mesh = SubResource("Mesh_wall_ew")
 
 [node name="Collision" type="CollisionShape3D" parent="RoomGeometry/WallEast"]
@@ -300,10 +305,12 @@ shape = SubResource("Shape_wall_ew")
 
 [node name="Ceiling" type="MeshInstance3D" parent="RoomGeometry"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.9, 0.72)
+cast_shadow = 0
 mesh = SubResource("Mesh_ceiling")
 
 [node name="Rug" type="MeshInstance3D" parent="RoomGeometry"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.005, -0.35)
+cast_shadow = 0
 mesh = SubResource("Mesh_rug")
 
 [node name="WallPoster" type="Node3D" parent="RoomGeometry"]
@@ -335,10 +342,6 @@ prompt_text = "[E / Clic] Sentarse en el escritorio"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.74, 0)
 mesh = SubResource("Mesh_desk_top")
 
-[node name="TabletopCollision" type="CollisionShape3D" parent="DeskStation/DeskBody"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.74, 0)
-shape = SubResource("Shape_desk_top")
-
 [node name="BodyBlocker" type="CollisionShape3D" parent="DeskStation/DeskBody"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.385, 0)
 shape = SubResource("Shape_desk_body")
@@ -368,9 +371,11 @@ prompt_text = "[E / Clic] Sentarse en el escritorio"
 
 [node name="MatBorder" type="MeshInstance3D" parent="DeskStation/MatZone"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.002, 0)
+cast_shadow = 0
 mesh = SubResource("Mesh_playmat_border")
 
 [node name="MatMesh" type="MeshInstance3D" parent="DeskStation/MatZone"]
+cast_shadow = 0
 mesh = SubResource("Mesh_playmat")
 
 [node name="MatCollision" type="CollisionShape3D" parent="DeskStation/MatZone"]

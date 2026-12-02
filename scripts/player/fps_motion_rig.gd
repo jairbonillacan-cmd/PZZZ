@@ -185,6 +185,7 @@ func step_motion(
 			head_offset = head_offset.lerp(Vector3.ZERO, 1.0 - exp(-12.0 * dt))
 			head_rot_offset = head_rot_offset.lerp(Vector3.ZERO, 1.0 - exp(-12.0 * dt))
 	else:
+		bob_phase = 0.0
 		_prev_bob_sin = 0.0
 		if bob_scale > 0.001:
 			var idle_y: float = sin(idle_phase) * 0.0016 * bob_scale

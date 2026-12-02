@@ -29,6 +29,8 @@ static var _font_b: Font = null
 var _target_card: CardInstance = null
 var _target_context: String = ""
 var _last_quote: Dictionary = {}
+var _quote_variant_key: String = ""
+var _quote_day: int = -1
 var _tab: String = TAB_SCAN
 
 var _scroll: ScrollContainer = null
@@ -144,12 +146,34 @@ func _build() -> void:
 # ---------------------------------------------------------------------------
 
 func set_target(card: CardInstance, context_label: String) -> void:
-	var changed: bool = (card == null) != (_target_card == null) or (card != null and _target_card != null and card.instance_uid != _target_card.instance_uid)
+	var career: CareerManager = _career()
+	var cur_day: int = career.profile.current_day if (career != null and career.profile != null) else 1
+	var new_vkey: String = PriceGuideService.variant_key(card) if card != null else ""
+	var old_uid: String = _target_card.instance_uid if _target_card != null else ""
+	var new_uid: String = card.instance_uid if card != null else ""
+	var changed: bool = (
+		(card == null) != (_target_card == null)
+		or new_uid != old_uid
+		or new_vkey != _quote_variant_key
+		or cur_day != _quote_day
+	)
 	_target_card = card
 	_target_context = context_label
 	if changed:
 		_last_quote = {}
-	if _tab == TAB_SCAN:
+		_quote_variant_key = ""
+		_quote_day = -1
+	_render()
+
+
+func reset_state() -> void:
+	_target_card = null
+	_target_context = ""
+	_last_quote = {}
+	_quote_variant_key = ""
+	_quote_day = -1
+	_tab = TAB_SCAN
+	if _body != null:
 		_render()
 
 
@@ -172,6 +196,8 @@ func scan_target() -> Dictionary:
 	if career == null or _target_card == null:
 		return {}
 	_last_quote = career.scan_card_price(_target_card)
+	_quote_variant_key = PriceGuideService.variant_key(_target_card)
+	_quote_day = career.profile.current_day if career.profile != null else 1
 	_tab = TAB_SCAN
 	_render()
 	scanned.emit(_last_quote)
@@ -201,6 +227,14 @@ func _render() -> void:
 		TAB_TRENDS:
 			_render_trends()
 		_:
+			if not _last_quote.is_empty():
+				var c_chk: CareerManager = _career()
+				var d_chk: int = c_chk.profile.current_day if (c_chk != null and c_chk.profile != null) else _quote_day
+				var vk_chk: String = PriceGuideService.variant_key(_target_card) if _target_card != null else ""
+				if d_chk != _quote_day or (not _quote_variant_key.is_empty() and vk_chk != _quote_variant_key):
+					_last_quote = {}
+					_quote_variant_key = ""
+					_quote_day = -1
 			if not _last_quote.is_empty():
 				_render_quote(_last_quote)
 			else:

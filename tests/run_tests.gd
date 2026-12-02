@@ -39,6 +39,7 @@ func _initialize() -> void:
 	await _test_tcg_shop_and_rip_it_gameplay_ux()
 	await _test_coleqtr_price_app_and_dealer_conventions()
 	await _test_audit_fixes_and_regressions()
+	await _test_3d_lifecycle_and_ui_state_regressions()
 
 	CardMeshBuilder.clear_cached_mesh()
 	SlabMeshBuilder.clear_caches()
@@ -3449,6 +3450,183 @@ func _test_audit_fixes_and_regressions() -> void:
 		]
 	)
 
+	career.enforce_costs_in_headless = false
+	career.reset_career(false)
+	await process_frame
+
+
+func _test_3d_lifecycle_and_ui_state_regressions() -> void:
+	var card_db: Node = root.get_node_or_null("CardDatabase")
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if card_db == null or career == null:
+		return
+
+	career.reset_career(false)
+	career.enforce_costs_in_headless = false
+
+	var packed: PackedScene = load("res://scenes/room/desk_room.tscn") as PackedScene
+	var room: Node3D = packed.instantiate() as Node3D
+	root.add_child(room)
+	await process_frame
+	await physics_frame
+
+	var hud: DeskHUD = room.get_node_or_null("DeskHUD") as DeskHUD
+	var showcase: DeskCardShowcase = room.get_node_or_null("DeskStation/CardShowcase") as DeskCardShowcase
+	var shelf: TrophyShelfController = room.get_node_or_null("DeskStation/TrophyShelfRig") as TrophyShelfController
+	var inspect: CardInspectionController = room.get_node_or_null("DeskStation/CardInspectionRig") as CardInspectionController
+	var lamp: DeskLamp = room.get_node_or_null("DeskStation/DeskLamp") as DeskLamp
+
+	# 1. Card3D UV tras reparent() (inspección y retorno al tapete) + sincronización al entrar con UV encendido
+	var mat_cards: Array[Card3D] = showcase.get_spawned_cards()
+	var test_card: Card3D = mat_cards[0] if not mat_cards.is_empty() else null
+	var uv_reparent_ok: bool = false
+	if test_card != null and inspect != null and lamp != null:
+		inspect.begin_inspection(test_card, true)
+		inspect.end_inspection(true)
+		lamp.set_uv_blacklight(true)
+		var f_on: float = float(test_card.get_front_material().get_shader_parameter("uv_blacklight"))
+		var b_on: float = float(test_card.get_back_material().get_shader_parameter("uv_blacklight"))
+		var fresh_def: CardDefinition = card_db.call("get_card_def", "gpr_001") as CardDefinition
+		var fresh_inst: CardInstance = CardInstance.create_new("reg_uv_fresh", "gpr_001", "set_01_origins", "standard", CardCondition.create_from_params(6101, 0.50, 0.50, 0.0, 0.0, 0.0))
+		var fresh_card: Card3D = Card3D.new()
+		fresh_card.setup(fresh_def, fresh_inst)
+		showcase.add_child(fresh_card)
+		var fresh_on: float = float(fresh_card.get_front_material().get_shader_parameter("uv_blacklight"))
+		showcase.remove_child(fresh_card)
+		fresh_card.free()
+		lamp.set_uv_blacklight(false)
+		var f_off: float = float(test_card.get_front_material().get_shader_parameter("uv_blacklight"))
+		var b_off: float = float(test_card.get_back_material().get_shader_parameter("uv_blacklight"))
+		uv_reparent_ok = (
+			is_equal_approx(f_on, 1.0)
+			and is_equal_approx(b_on, 1.0)
+			and is_equal_approx(fresh_on, 1.0)
+			and is_zero_approx(f_off)
+			and is_zero_approx(b_off)
+		)
+	_assert_true(
+		uv_reparent_ok,
+		"Regresión 3D: Card3D conserva respuesta a Luz UV tras reparent() y sincroniza UV al entrar al árbol"
+	)
+
+	# 2. Bloqueo de cartas LOC_IN_GRADING y LOC_LISTED_FOR_SALE en CollectionBinderModal y DeskHUD
+	career.enforce_costs_in_headless = true
+	career.profile.cash_usd = 500.0
+	var grad_inst: CardInstance = CardInstance.create_new("reg_lock_grade", "gpr_005", "set_01_origins", "reverse_holo", CardCondition.create_from_params(6201, 0.50, 0.50, 0.0, 0.0, 0.0))
+	var list_inst: CardInstance = CardInstance.create_new("reg_lock_list", "gpr_008", "set_01_origins", "holo_foil", CardCondition.create_from_params(6202, 0.50, 0.50, 0.0, 0.0, 0.0))
+	career.inventory.register_new_card(grad_inst, InventoryEntry.LOC_BINDER, -1, 1)
+	career.inventory.register_new_card(list_inst, InventoryEntry.LOC_BINDER, -1, 1)
+	var sub_lock: Dictionary = career.submit_grading_batch(["reg_lock_grade"], "CGA")
+	var list_ok: bool = career.list_card_for_sale("reg_lock_list", 12.0)
+
+	var binder_m: CollectionBinderModal = hud.get_node_or_null("CollectionBinderModal") as CollectionBinderModal
+	var binder_locks_ok: bool = false
+	if binder_m != null and bool(sub_lock.get("ok", false)) and list_ok:
+		binder_m.open_modal()
+		binder_m._selected_uid = "reg_lock_grade"
+		binder_m.refresh_view()
+		var grade_btns_locked: bool = binder_m._btn_to_mat.disabled and binder_m._btn_to_shelf.disabled and binder_m._btn_stow_one.disabled
+		binder_m._selected_uid = "reg_lock_list"
+		binder_m.refresh_view()
+		var list_btns_locked: bool = binder_m._btn_to_mat.disabled and binder_m._btn_to_shelf.disabled and binder_m._btn_stow_one.disabled
+		binder_m.close_modal()
+
+		hud.call("_on_binder_pull_to_mat", "reg_lock_grade")
+		hud.call("_on_binder_pull_to_shelf", "reg_lock_grade")
+		hud.call("_on_binder_stow_card", "reg_lock_grade")
+		hud.call("_on_binder_pull_to_mat", "reg_lock_list")
+		hud.call("_on_binder_pull_to_shelf", "reg_lock_list")
+		hud.call("_on_binder_stow_card", "reg_lock_list")
+
+		var e_g: InventoryEntry = career.inventory.get_entry("reg_lock_grade")
+		var e_l: InventoryEntry = career.inventory.get_entry("reg_lock_list")
+		var locs_intact: bool = (
+			e_g != null and e_g.location == InventoryEntry.LOC_IN_GRADING
+			and e_l != null and e_l.location == InventoryEntry.LOC_LISTED_FOR_SALE
+			and showcase.find_card_by_uid("reg_lock_grade") == null
+			and showcase.find_card_by_uid("reg_lock_list") == null
+			and shelf.find_card_by_uid("reg_lock_grade") == null
+			and shelf.find_card_by_uid("reg_lock_list") == null
+		)
+		binder_locks_ok = grade_btns_locked and list_btns_locked and locs_intact
+	_assert_true(
+		binder_locks_ok,
+		"Regresión UI: Álbum y DeskHUD bloquean mover cartas en LOC_IN_GRADING o LOC_LISTED_FOR_SALE"
+	)
+
+	# 3. Poda de _selected_uids obsoletos/no elegibles en ConventionHUDModal
+	var conv_m: ConventionHUDModal = hud.get_node_or_null("ConventionHUDModal") as ConventionHUDModal
+	var conv_prune_ok: bool = false
+	if conv_m != null:
+		conv_m._selected_uids.clear()
+		for gi: int in range(6):
+			conv_m._selected_uids["ghost_uid_%d" % gi] = true
+		conv_m._selected_uids["reg_lock_grade"] = true
+		conv_m._selected_uids["reg_lock_list"] = true
+		conv_m.open_modal()
+		var has_stale: bool = conv_m._selected_uids.has("ghost_uid_0") or conv_m._selected_uids.has("reg_lock_grade") or conv_m._selected_uids.has("reg_lock_list")
+		var has_valid_auto: bool = (not conv_m._selected_uids.is_empty()) and (not conv_m._btn_open_booth.disabled)
+		conv_m.reset_state()
+		conv_prune_ok = (not has_stale) and has_valid_auto and conv_m._selected_uids.is_empty()
+	_assert_true(
+		conv_prune_ok,
+		"Regresión UI: ConventionHUDModal poda UIDs obsoletos/bloqueados y auto-selecciona vitrina válida"
+	)
+
+	# 4. Re-gradeo [K] en slab ya gradeado no cobra Express ni sobreescribe empresa/nota
+	var vgs_cfg: Dictionary = card_db.call("get_grading_config", "VGS")
+	var vgs_inst: CardInstance = CardInstance.create_new("reg_vgs_slab", "gpr_010", "set_01_origins", "gold_etched", CardCondition.create_from_params(6301, 0.50, 0.50, 0.0, 0.0, 0.0))
+	GradingService.apply_grade_to_card(vgs_inst, vgs_cfg)
+	var orig_cert: String = vgs_inst.cert_number
+	career.inventory.register_new_card(vgs_inst, InventoryEntry.LOC_BINDER, -1, 1)
+	var vgs_node: Card3D = showcase.spawn_inventory_card_to_mat(vgs_inst, 0, true)
+	var cash_before_k: float = career.profile.cash_usd
+	var graded_before_k: int = career.profile.cards_graded_total
+	inspect.begin_inspection(vgs_node, true)
+	inspect.set_selected_company("PCA")
+	var regrade_rep: Dictionary = inspect.grade_inspected_card(true)
+	inspect.end_inspection(true)
+	_assert_true(
+		is_equal_approx(career.profile.cash_usd, cash_before_k)
+		and career.profile.cards_graded_total == graded_before_k
+		and vgs_inst.grading_company == "VGS"
+		and vgs_inst.cert_number == orig_cert
+		and str(regrade_rep.get("company_code", "")) == "VGS",
+		"Regresión Inspección [K]: slab ya gradeado no cobra Express ni sobrescribe empresa/certificado",
+		"cash=%.2f/%.2f co=%s rep_co=%s" % [career.profile.cash_usd, cash_before_k, vgs_inst.grading_company, str(regrade_rep.get("company_code", ""))]
+	)
+
+	# 5. Tope de 3 cartas en TrophyShelfController.restore_from_career() (excedentes archivados, 0 huérfanas)
+	for si: int in range(5):
+		var sc: CardInstance = CardInstance.create_new("reg_shelf_cap_%d" % si, "gpr_001", "set_01_origins", "standard", CardCondition.create_from_params(6400 + si, 0.50, 0.50, 0.0, 0.0, 0.0))
+		career.inventory.register_new_card(sc, InventoryEntry.LOC_TROPHY_SHELF, si % 3, 1)
+	shelf.restore_from_career()
+	var shelf_entries_after: Array[InventoryEntry] = career.inventory.get_entries_in_location(InventoryEntry.LOC_TROPHY_SHELF)
+	_assert_true(
+		shelf.get_displayed_cards().size() == 3
+		and shelf.get_child_count() == 3
+		and shelf_entries_after.size() == 3,
+		"Regresión Repisa 3D: restore_from_career() topa a 3 cartas y archiva excedentes sin nodos huérfanos",
+		"disp=%d children=%d entries=%d" % [shelf.get_displayed_cards().size(), shelf.get_child_count(), shelf_entries_after.size()]
+	)
+
+	# 6. ColeqtrApp invalida cotización obsoleta al avanzar día
+	var phone: HudPhone = hud.get_phone()
+	var phone_stale_ok: bool = false
+	if phone != null and phone.app != null:
+		phone.app.set_target(vgs_inst, "Prueba")
+		var q1: Dictionary = phone.app.scan_target()
+		career.profile.current_day += 1
+		phone.app.set_target(vgs_inst, "Prueba")
+		phone_stale_ok = (not q1.is_empty()) and phone.app.get_last_quote().is_empty()
+		phone.app.reset_state()
+	_assert_true(
+		phone_stale_ok,
+		"Regresión ColeqtrApp: invalida cotización obsoleta al cambiar de día"
+	)
+
+	root.remove_child(room)
+	room.free()
 	career.enforce_costs_in_headless = false
 	career.reset_career(false)
 	await process_frame

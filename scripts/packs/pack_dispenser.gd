@@ -10,6 +10,12 @@ func _ready() -> void:
 	sync_stock_visuals()
 
 
+func _exit_tree() -> void:
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and events.is_connected("career_state_changed", sync_stock_visuals):
+		events.disconnect("career_state_changed", sync_stock_visuals)
+
+
 func sync_stock_visuals() -> void:
 	var packs_count: int = _get_sealed_packs_count()
 	var peek1: Node3D = get_node_or_null("PackPeek1") as Node3D

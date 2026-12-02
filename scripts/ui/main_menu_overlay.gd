@@ -3,6 +3,7 @@ extends Control
 ## Menú principal nocturno sobre el estudio 3D en vivo con gestión de 3 ranuras de guardado.
 
 signal slot_selected(slot_index: int, start_fresh: bool, sandbox_mode: bool)
+signal slot_deleted(slot_index: int)
 signal settings_requested()
 signal menu_closed()
 
@@ -259,6 +260,7 @@ func _on_delete_slot_pressed(slot_idx: int) -> void:
 		career.delete_save_slot(slot_idx)
 	else:
 		SaveService.delete_save(SaveService.get_slot_path(slot_idx))
+	slot_deleted.emit(slot_idx)
 	if _status_label != null:
 		_status_label.text = "Ranura %d borrada correctamente." % slot_idx
 	refresh_slots()

@@ -119,6 +119,20 @@ func create_delta_popup_root() -> Control:
 	return _delta_root
 
 
+func reset_cash_tracking() -> void:
+	_last_seen_cash_usd = -1.0
+	_pinned_milestone_id = ""
+	if _delta_root != null:
+		var is_hl: bool = HudStyle.is_headless()
+		for i: int in range(_delta_root.get_child_count() - 1, -1, -1):
+			var ch: Node = _delta_root.get_child(i)
+			_delta_root.remove_child(ch)
+			if is_hl:
+				ch.free()
+			else:
+				ch.queue_free()
+
+
 func sync_from_career(career: CareerManager) -> void:
 	if career == null or career.profile == null:
 		return
@@ -206,7 +220,7 @@ func _spawn_cash_delta_popup(delta_usd: float) -> void:
 	lbl.position = Vector2(_cash_label.get_combined_minimum_size().x + 16.0, 14.0)
 	_delta_root.add_child(lbl)
 
-	var tw: Tween = create_tween()
+	var tw: Tween = lbl.create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(lbl, "position:y", -10.0, 1.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(lbl, "modulate:a", 0.0, 0.9).set_delay(0.45)

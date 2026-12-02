@@ -6,6 +6,7 @@ signal close_requested()
 signal pull_to_mat_requested(card_uid: String)
 signal pull_to_shelf_requested(card_uid: String)
 signal advance_day_requested()
+signal playmat_cards_mutated()
 
 var _active_tab: String = "submit"
 var _selected_company: String = "PCA"
@@ -55,6 +56,15 @@ func open_modal(preferred_tab: String = "") -> void:
 
 
 func close_modal() -> void:
+	visible = false
+
+
+func reset_state() -> void:
+	_selected_uids.clear()
+	_last_unbox_reports.clear()
+	_last_unbox_incidents.clear()
+	_last_unbox_order_id = ""
+	_active_tab = "submit"
 	visible = false
 
 
@@ -722,6 +732,7 @@ func _on_protect_selected_pressed() -> void:
 				break
 	if ok_cnt > 0:
 		_set_feedback("✓ %d carta(s) protegidas con Sleeve + Toploader." % ok_cnt, UiPalette.MINT)
+		playmat_cards_mutated.emit()
 	elif not last_err.is_empty():
 		_set_feedback(last_err, UiPalette.BRICK)
 		_play_error_buzz()

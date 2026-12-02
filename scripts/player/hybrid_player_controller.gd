@@ -48,6 +48,8 @@ var _active_tween: Tween = null
 var _fov_tween: Tween = null
 var _current_target: Object = null
 var _pending_open_pack: bool = false
+var _pending_open_pack_seed: int = -1
+var _transition_target_mode: Mode = Mode.FREE_ROAM
 var _settings_open: bool = false
 var _phone_open: bool = false
 var _binder_open: bool = false
@@ -58,6 +60,15 @@ var _main_menu_open: bool = false
 var _in_convention_camera: bool = false
 var _pre_convention_cam_tf: Transform3D = Transform3D.IDENTITY
 var _pre_convention_fov: float = 70.0
+
+var _cached_is_headless: bool = false
+var _cached_mouse_sens: float = 0.0022
+var _cached_fps_fov: float = 70.0
+var _cached_head_bob: bool = true
+var _cached_cam_smooth: bool = true
+var _cached_invert_y: bool = false
+var _ray_query: PhysicsRayQueryParameters3D = null
+var _parallax_settled: bool = true
 
 var _prev_physics_pos: Vector3 = Vector3.ZERO
 var _curr_physics_pos: Vector3 = Vector3.ZERO
@@ -90,6 +101,11 @@ var _last_prompt_visible: bool = false
 
 
 func _ready() -> void:
+	_cached_is_headless = (DisplayServer.get_name() == "headless")
+	_refresh_cached_settings()
+	_ray_query = PhysicsRayQueryParameters3D.new()
+	_ray_query.exclude = [get_rid()]
+
 	_head_pivot = get_node_or_null(head_pivot_path) as Node3D
 	_camera = get_node_or_null(camera_path) as Camera3D
 	_desk_station = get_node_or_null(desk_station_path) as DeskStationController
@@ -132,6 +148,37 @@ func _ready() -> void:
 
 	_apply_mouse_mode_for_state(Mode.FREE_ROAM)
 	_emit_station_state()
+
+
+func _exit_tree() -> void:
+	_kill_active_tween()
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null:
+		var pairs: Array[Array] = [
+			["camera_shake_requested", _on_camera_shake_requested],
+			["shelf_placement_changed", _on_shelf_placement_changed],
+			["settings_changed", _on_settings_changed],
+			["settings_modal_toggled", _on_settings_modal_toggled],
+			["binder_modal_toggled", _on_binder_modal_toggled],
+			["market_modal_toggled", _on_market_modal_toggled],
+			["shipping_modal_toggled", _on_shipping_modal_toggled],
+			["convention_modal_toggled", _on_convention_modal_toggled],
+			["main_menu_toggled", _on_main_menu_modal_toggled],
+			["phone_toggled", _on_phone_toggled],
+		]
+		for pair: Array in pairs:
+			var sig: String = str(pair[0])
+			var cb: Callable = pair[1] as Callable
+			if events.has_signal(sig) and events.is_connected(sig, cb):
+				events.disconnect(sig, cb)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_is_focus_zooming = false
+		_resolve_station()
+		if _desk_station != null:
+			_desk_station.cancel_active_drags()
 
 
 func _process(delta: float) -> void:
@@ -277,6 +324,10 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		_motion_rig.horizontal_velocity = Vector2.ZERO
 		_motion_rig.fov_offset = 0.0
+		var decay_w: float = 1.0 - exp(-12.0 * delta)
+		_motion_rig.strafe_roll = lerpf(_motion_rig.strafe_roll, 0.0, decay_w)
+		_motion_rig.head_offset = _motion_rig.head_offset.lerp(Vector3.ZERO, decay_w)
+		_motion_rig.head_rot_offset = _motion_rig.head_rot_offset.lerp(Vector3.ZERO, decay_w)
 		_prev_physics_pos = global_position
 		_curr_physics_pos = global_position
 		_current_target = null
@@ -297,11 +348,22 @@ func set_phone_open(open: bool) -> void:
 		return
 	_phone_open = open
 	if _phone_open:
-		_is_focus_zooming = false
+		_on_overlay_opened()
 	var events: Node = get_node_or_null("/root/GameEvents")
 	if events != null and events.has_signal("phone_toggled"):
 		events.emit_signal("phone_toggled", _phone_open)
 	_sync_modal_mouse_mode()
+
+
+func _on_overlay_opened() -> void:
+	_is_focus_zooming = false
+	_pending_open_pack = false
+	_pending_open_pack_seed = -1
+	_resolve_station()
+	if _desk_station != null:
+		_desk_station.cancel_active_drags()
+		if current_mode == Mode.DESK_STATION and is_any_modal_open():
+			_desk_station.clear_hovered_card()
 
 
 func is_settings_open() -> bool:
@@ -399,6 +461,9 @@ func set_convention_open(open: bool) -> void:
 func enter_convention_camera(anchor: Marker3D) -> void:
 	if _camera == null or anchor == null:
 		return
+	if current_mode == Mode.TRANSITIONING:
+		current_mode = _transition_target_mode
+		_emit_station_state()
 	if not _in_convention_camera:
 		_pre_convention_cam_tf = _camera.global_transform
 		_pre_convention_fov = _camera.fov
@@ -406,6 +471,7 @@ func enter_convention_camera(anchor: Marker3D) -> void:
 	_in_convention_camera = true
 	_camera.global_transform = anchor.global_transform
 	_camera.fov = 58.0
+	_sync_modal_mouse_mode()
 
 
 func focus_convention_anchor(anchor: Marker3D, smooth: bool = true) -> void:
@@ -434,6 +500,7 @@ func focus_convention_anchor(anchor: Marker3D, smooth: bool = true) -> void:
 func exit_convention_camera() -> void:
 	if not _in_convention_camera:
 		return
+	_kill_active_tween()
 	_in_convention_camera = false
 	if _camera != null:
 		if current_mode == Mode.FREE_ROAM:
@@ -442,6 +509,7 @@ func exit_convention_camera() -> void:
 		else:
 			_camera.global_transform = _pre_convention_cam_tf
 			_camera.fov = _pre_convention_fov
+	_sync_modal_mouse_mode()
 
 
 func _close_other_modals(except_name: String) -> void:
@@ -534,12 +602,14 @@ func enter_desk_station(instant: bool = false, initial_view: StationView = Stati
 	if current_mode == Mode.DESK_STATION or current_mode == Mode.TRANSITIONING:
 		return
 	_resolve_station()
+	_kill_active_tween()
 
 	_is_focus_zooming = false
 	_focus_weight = 0.0
 	_station_cursor_norm = Vector2.ZERO
 	_station_parallax_pos = Vector3.ZERO
 	_station_parallax_rot = Vector3.ZERO
+	_parallax_settled = false
 
 	var use_instant: bool = instant or _is_headless()
 	current_view = initial_view
@@ -555,8 +625,8 @@ func enter_desk_station(instant: bool = false, initial_view: StationView = Stati
 		_emit_station_state()
 		return
 
+	_transition_target_mode = Mode.DESK_STATION
 	current_mode = Mode.TRANSITIONING
-	_kill_active_tween()
 	_active_tween = TransformAnimator.tween_global_transform(
 		self,
 		_camera,
@@ -574,8 +644,10 @@ func exit_desk_station(instant: bool = false) -> void:
 	if current_mode == Mode.FREE_ROAM:
 		return
 	_resolve_station()
+	_kill_active_tween()
 
 	_pending_open_pack = false
+	_pending_open_pack_seed = -1
 	_is_focus_zooming = false
 	_focus_weight = 0.0
 	_crouch_toggled = false
@@ -587,6 +659,7 @@ func exit_desk_station(instant: bool = false) -> void:
 	_station_cursor_norm = Vector2.ZERO
 	_station_parallax_pos = Vector3.ZERO
 	_station_parallax_rot = Vector3.ZERO
+	_parallax_settled = true
 
 	if _desk_station != null:
 		_desk_station.end_active_subflows_instant()
@@ -617,8 +690,8 @@ func exit_desk_station(instant: bool = false) -> void:
 
 	_head_pivot.global_position = global_position + Vector3(0.0, _motion_rig.eye_height, 0.0)
 	_head_pivot.rotation = Vector3(_pitch, 0.0, 0.0)
+	_transition_target_mode = Mode.FREE_ROAM
 	current_mode = Mode.TRANSITIONING
-	_kill_active_tween()
 	_active_tween = TransformAnimator.tween_global_transform(
 		self,
 		_camera,
@@ -695,10 +768,12 @@ func start_booster_pack(custom_seed: int = -1, instant: bool = false) -> void:
 			_desk_station.start_pack_opening(custom_seed, true)
 		else:
 			_pending_open_pack = true
+			_pending_open_pack_seed = custom_seed
 			enter_desk_station(false, StationView.MAT_CLOSEUP)
 		return
 	if current_mode == Mode.DESK_STATION:
-		set_station_view(StationView.MAT_CLOSEUP, instant)
+		if current_view != StationView.MAT_CLOSEUP:
+			set_station_view(StationView.MAT_CLOSEUP, instant)
 		_desk_station.start_pack_opening(custom_seed, instant)
 
 
@@ -736,8 +811,10 @@ func _handle_free_roam_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
-			if _is_headless() or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-				set_focus_zoom(mb.pressed)
+			if not mb.pressed:
+				set_focus_zoom(false)
+			elif _is_headless() or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+				set_focus_zoom(true)
 			return
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
 			if not _is_headless() and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -822,7 +899,7 @@ func _handle_desk_station_input(event: InputEvent) -> void:
 					set_station_view(StationView.MAT_CLOSEUP)
 				return
 			if mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-				if current_view == StationView.MAT_CLOSEUP:
+				if current_view == StationView.MAT_CLOSEUP or current_view == StationView.TROPHY_SHELF:
 					set_station_view(StationView.OVERVIEW)
 				return
 			if mb.button_index == MOUSE_BUTTON_RIGHT:
@@ -920,10 +997,13 @@ func _can_stand_up() -> bool:
 		return true
 	var from_p: Vector3 = global_position + Vector3(0.0, 1.05, 0.0)
 	var to_p: Vector3 = global_position + Vector3(0.0, 1.78, 0.0)
-	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from_p, to_p)
-	query.collision_mask = WORLD_COLLISION_MASK
-	query.exclude = [get_rid()]
-	var hit: Dictionary = space_state.intersect_ray(query)
+	if _ray_query == null:
+		_ray_query = PhysicsRayQueryParameters3D.new()
+		_ray_query.exclude = [get_rid()]
+	_ray_query.from = from_p
+	_ray_query.to = to_p
+	_ray_query.collision_mask = WORLD_COLLISION_MASK
+	var hit: Dictionary = space_state.intersect_ray(_ray_query)
 	return hit.is_empty()
 
 
@@ -965,8 +1045,13 @@ func _update_center_raycast() -> void:
 		_current_target = door
 		_set_prompt(door.get_prompt_text(), true)
 	elif collider is Card3D:
-		_current_target = collider
-		_set_prompt("[E / Clic] Examinar tapete", true)
+		var c3d: Card3D = collider
+		_current_target = c3d
+		_resolve_station()
+		if _desk_station != null and _desk_station.is_card_on_shelf(c3d):
+			_set_prompt("[E / Clic] Ver repisa de trofeos", true)
+		else:
+			_set_prompt("[E / Clic] Examinar tapete", true)
 	elif collider is StationZone:
 		var zone: StationZone = collider
 		_current_target = zone
@@ -985,10 +1070,13 @@ func _cast_interact_ray(from_pos: Vector3, to_pos: Vector3) -> Dictionary:
 	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	if space_state == null:
 		return {}
-	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from_pos, to_pos)
-	query.collision_mask = INTERACT_COLLISION_MASK
-	query.exclude = [get_rid()]
-	return space_state.intersect_ray(query)
+	if _ray_query == null:
+		_ray_query = PhysicsRayQueryParameters3D.new()
+		_ray_query.exclude = [get_rid()]
+	_ray_query.from = from_pos
+	_ray_query.to = to_pos
+	_ray_query.collision_mask = INTERACT_COLLISION_MASK
+	return space_state.intersect_ray(_ray_query)
 
 
 func _interact_with_target(target: Object) -> void:
@@ -1008,7 +1096,11 @@ func _interact_with_target(target: Object) -> void:
 	elif target is StudioDoor:
 		set_convention_open(true)
 	elif target is Card3D:
-		enter_desk_station(false, StationView.MAT_CLOSEUP)
+		_resolve_station()
+		if _desk_station != null and _desk_station.is_card_on_shelf(target as Card3D):
+			enter_desk_station(false, StationView.TROPHY_SHELF)
+		else:
+			enter_desk_station(false, StationView.MAT_CLOSEUP)
 	elif target is StationZone:
 		var zone: StationZone = target
 		var target_v: StationView = StationView.OVERVIEW
@@ -1039,6 +1131,7 @@ func _update_station_parallax(delta: float) -> void:
 		and not _desk_station.is_pack_active()
 	)
 	if allow_parallax:
+		_parallax_settled = false
 		var target_pos: Vector3 = Vector3(
 			_station_cursor_norm.x * 0.0075,
 			-_station_cursor_norm.y * 0.0055 + sin(_station_idle_phase) * 0.0012,
@@ -1053,13 +1146,15 @@ func _update_station_parallax(delta: float) -> void:
 		_station_parallax_pos = _station_parallax_pos.lerp(target_pos, blend_p)
 		_station_parallax_rot = _station_parallax_rot.lerp(target_rot, blend_p)
 	else:
+		if _parallax_settled and is_zero_approx(_shake_roll):
+			return
 		var settle_p: float = 1.0 - exp(-20.0 * delta)
 		_station_parallax_pos = _station_parallax_pos.lerp(Vector3.ZERO, settle_p)
 		_station_parallax_rot = _station_parallax_rot.lerp(Vector3.ZERO, settle_p)
-		if _station_parallax_pos.length_squared() < 0.00000001:
+		if _station_parallax_pos.length_squared() < 0.00000001 and _station_parallax_rot.length_squared() < 0.00000001:
 			_station_parallax_pos = Vector3.ZERO
-		if _station_parallax_rot.length_squared() < 0.00000001:
 			_station_parallax_rot = Vector3.ZERO
+			_parallax_settled = is_zero_approx(_shake_roll)
 
 	var offset_basis: Basis = Basis.from_euler(Vector3(_station_parallax_rot.x, _station_parallax_rot.y, _shake_roll))
 	var offset_tf: Transform3D = Transform3D(offset_basis, _station_parallax_pos)
@@ -1073,13 +1168,15 @@ func _update_camera_shake(delta: float) -> void:
 	if _shake_time_left > 0.0:
 		_shake_time_left = maxf(0.0, _shake_time_left - delta)
 		_shake_phase += delta * 34.0
-		var decay: float = _shake_time_left / maxf(_shake_duration, 0.001)
+		var decay: float = clampf(_shake_time_left / maxf(_shake_duration, 0.001), 0.0, 1.0)
 		var trauma: float = decay * decay
 		var amp: float = _shake_intensity * trauma
 		_camera.h_offset = (sin(_shake_phase) * 0.65 + sin(_shake_phase * 2.13 + 1.1) * 0.35) * amp * 0.48
 		_camera.v_offset = (cos(_shake_phase * 1.17 + 0.4) * 0.65 + sin(_shake_phase * 2.47) * 0.35) * amp * 0.48
 		_shake_roll = sin(_shake_phase * 0.87 + 0.7) * amp * 0.35
 	else:
+		_shake_intensity = 0.0
+		_shake_duration = 0.0
 		_shake_roll = 0.0
 		if _camera.h_offset != 0.0 or _camera.v_offset != 0.0:
 			_camera.h_offset = 0.0
@@ -1096,8 +1193,11 @@ func _on_enter_station_finished() -> void:
 	current_mode = Mode.DESK_STATION
 	_emit_station_state()
 	if _pending_open_pack:
+		var seed_to_use: int = _pending_open_pack_seed
 		_pending_open_pack = false
-		start_booster_pack()
+		_pending_open_pack_seed = -1
+		if not is_any_modal_open() and not _phone_open:
+			start_booster_pack(seed_to_use)
 
 
 func _on_exit_station_finished() -> void:
@@ -1115,6 +1215,7 @@ func _on_exit_station_finished() -> void:
 
 
 func _on_settings_changed() -> void:
+	_refresh_cached_settings()
 	if _camera != null and current_mode == Mode.FREE_ROAM:
 		_camera.fov = maxf(MIN_FOCUS_FOV, _get_free_roam_fov() + _motion_rig.fov_offset)
 
@@ -1122,49 +1223,51 @@ func _on_settings_changed() -> void:
 func _on_settings_modal_toggled(is_open: bool) -> void:
 	_settings_open = is_open
 	if _settings_open:
-		_is_focus_zooming = false
+		_on_overlay_opened()
 	_sync_modal_mouse_mode()
 
 
 func _on_binder_modal_toggled(is_open: bool) -> void:
 	_binder_open = is_open
 	if _binder_open:
-		_is_focus_zooming = false
+		_on_overlay_opened()
 	_sync_modal_mouse_mode()
 
 
 func _on_market_modal_toggled(is_open: bool) -> void:
 	_market_open = is_open
 	if _market_open:
-		_is_focus_zooming = false
+		_on_overlay_opened()
 	_sync_modal_mouse_mode()
 
 
 func _on_shipping_modal_toggled(is_open: bool) -> void:
 	_shipping_open = is_open
 	if _shipping_open:
-		_is_focus_zooming = false
+		_on_overlay_opened()
 	_sync_modal_mouse_mode()
 
 
 func _on_convention_modal_toggled(is_open: bool) -> void:
 	_convention_open = is_open
 	if _convention_open:
-		_is_focus_zooming = false
+		_on_overlay_opened()
 	_sync_modal_mouse_mode()
 
 
 func _on_main_menu_modal_toggled(is_open: bool) -> void:
 	_main_menu_open = is_open
 	if _main_menu_open:
-		_is_focus_zooming = false
+		if _phone_open:
+			set_phone_open(false)
+		_on_overlay_opened()
 	_sync_modal_mouse_mode()
 
 
 func _on_phone_toggled(is_open: bool) -> void:
 	_phone_open = is_open
 	if _phone_open:
-		_is_focus_zooming = false
+		_on_overlay_opened()
 	_sync_modal_mouse_mode()
 
 
@@ -1199,53 +1302,49 @@ func _apply_mouse_mode_for_state(target_mode: Mode) -> void:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 
-func _get_mouse_sensitivity() -> float:
+func _refresh_cached_settings() -> void:
 	var app_settings: Node = get_node_or_null("/root/AppSettings")
-	if app_settings != null:
-		var val: Variant = app_settings.get("mouse_sensitivity")
-		if val is float or val is int:
-			return float(val)
-	return 0.0022
+	if app_settings == null:
+		return
+	var v_sens: Variant = app_settings.get("mouse_sensitivity")
+	if v_sens is float or v_sens is int:
+		_cached_mouse_sens = float(v_sens)
+	var v_fov: Variant = app_settings.get("fps_fov")
+	if v_fov is float or v_fov is int:
+		_cached_fps_fov = float(v_fov)
+	var v_bob: Variant = app_settings.get("head_bob_enabled")
+	if v_bob is bool:
+		_cached_head_bob = v_bob
+	var v_smooth: Variant = app_settings.get("camera_smoothing_enabled")
+	if v_smooth is bool:
+		_cached_cam_smooth = v_smooth
+	var v_inv: Variant = app_settings.get("invert_y_axis")
+	if v_inv is bool:
+		_cached_invert_y = v_inv
+
+
+func _get_mouse_sensitivity() -> float:
+	return _cached_mouse_sens
 
 
 func _get_free_roam_fov() -> float:
-	var app_settings: Node = get_node_or_null("/root/AppSettings")
-	if app_settings != null:
-		var val: Variant = app_settings.get("fps_fov")
-		if val is float or val is int:
-			return float(val)
-	return 70.0
+	return _cached_fps_fov
 
 
 func _is_head_bob_enabled() -> bool:
-	var app_settings: Node = get_node_or_null("/root/AppSettings")
-	if app_settings != null:
-		var val: Variant = app_settings.get("head_bob_enabled")
-		if val is bool:
-			return val
-	return true
+	return _cached_head_bob
 
 
 func _is_camera_smoothing_enabled() -> bool:
-	var app_settings: Node = get_node_or_null("/root/AppSettings")
-	if app_settings != null:
-		var val: Variant = app_settings.get("camera_smoothing_enabled")
-		if val is bool:
-			return val
-	return true
+	return _cached_cam_smooth
 
 
 func _is_invert_y_enabled() -> bool:
-	var app_settings: Node = get_node_or_null("/root/AppSettings")
-	if app_settings != null:
-		var val: Variant = app_settings.get("invert_y_axis")
-		if val is bool:
-			return val
-	return false
+	return _cached_invert_y
 
 
 func _is_headless() -> bool:
-	return DisplayServer.get_name() == "headless"
+	return _cached_is_headless
 
 
 func _set_prompt(text: String, is_vis: bool) -> void:
@@ -1269,8 +1368,8 @@ func _on_camera_shake_requested(intensity: float, duration: float) -> void:
 	if _is_headless():
 		return
 	_shake_intensity = maxf(_shake_intensity, intensity)
-	_shake_duration = maxf(duration, 0.05)
 	_shake_time_left = maxf(_shake_time_left, duration)
+	_shake_duration = maxf(_shake_duration, maxf(_shake_time_left, 0.05))
 
 
 func _on_shelf_placement_changed(placed_on_shelf: bool) -> void:

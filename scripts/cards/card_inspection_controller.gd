@@ -8,6 +8,7 @@ const DIST_MACRO: float = 0.108
 const MAX_PITCH_RAD: float = 1.36 # ~78 grados
 const MAX_PAN_X: float = 0.038
 const MAX_PAN_Y: float = 0.080
+const CORNER_PAN_Y: float = 0.052
 const ROTATE_SENSITIVITY: float = 0.009
 const PAN_SPEED: float = 0.085
 const CORNER_PRESETS: Array[String] = ["CENTER", "TL", "TR", "BR", "BL"]
@@ -47,6 +48,18 @@ var _flip_tween: Tween = null
 var _is_dragging_rotate: bool = false
 var _is_dragging_pan: bool = false
 var _uv_active: bool = false
+var _inspected_uid: String = ""
+
+
+func _exit_tree() -> void:
+	_kill_card_tween()
+	_kill_flip_tween()
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null:
+		if events.has_signal("card_removed_from_world_requested") and events.is_connected("card_removed_from_world_requested", _on_card_removed_from_world):
+			events.disconnect("card_removed_from_world_requested", _on_card_removed_from_world)
+		if events.has_signal("uv_mode_changed") and events.is_connected("uv_mode_changed", _on_uv_mode_changed):
+			events.disconnect("uv_mode_changed", _on_uv_mode_changed)
 
 
 func _ready() -> void:
@@ -97,6 +110,7 @@ func begin_inspection(card: Card3D, instant: bool = false) -> void:
 		end_inspection(true)
 
 	inspected_card = card
+	_inspected_uid = card.card_inst.instance_uid if card.card_inst != null else ""
 	_came_from_shelf_slot = -1
 	if _trophy_shelf != null and _trophy_shelf.has_card(card):
 		_came_from_shelf_slot = _trophy_shelf.remove_card_from_shelf(card)
@@ -220,6 +234,7 @@ func end_inspection(instant: bool = false) -> void:
 	_is_dragging_pan = false
 
 	inspected_card = null
+	_inspected_uid = ""
 	set_process(false)
 	is_prospect_preview = false
 	prospect_preview_id = ""
@@ -247,7 +262,21 @@ func end_inspection(instant: bool = false) -> void:
 		return
 
 	if from_shelf_slot >= 0 and _trophy_shelf != null:
-		_trophy_shelf.place_card_in_shelf(card, from_shelf_slot, instant)
+		var displaced: Card3D = _trophy_shelf.place_card_in_shelf(card, from_shelf_slot, instant)
+		if displaced != null and is_instance_valid(displaced):
+			if _card_showcase != null:
+				var free_slot: int = _card_showcase.find_free_slot_index()
+				_card_showcase.accept_revealed_card(displaced, free_slot, instant)
+			else:
+				var career_d: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+				if career_d != null and displaced.card_inst != null:
+					career_d.stow_card_instance(displaced.card_inst)
+				if displaced.get_parent() != null:
+					displaced.get_parent().remove_child(displaced)
+				if instant or DisplayServer.get_name() == "headless":
+					displaced.free()
+				else:
+					displaced.queue_free()
 	else:
 		if dest_parent != null:
 			if card.get_parent() == null:
@@ -324,22 +353,22 @@ func focus_corner_preset(preset: String) -> void:
 		"TL":
 			if zoom_ratio < 0.75:
 				zoom_ratio = 0.90
-			pan_offset = Vector2(-MAX_PAN_X, MAX_PAN_Y)
+			pan_offset = Vector2(-MAX_PAN_X, CORNER_PAN_Y)
 			corner_cycle_index = 1
 		"TR":
 			if zoom_ratio < 0.75:
 				zoom_ratio = 0.90
-			pan_offset = Vector2(MAX_PAN_X, MAX_PAN_Y)
+			pan_offset = Vector2(MAX_PAN_X, CORNER_PAN_Y)
 			corner_cycle_index = 2
 		"BR":
 			if zoom_ratio < 0.75:
 				zoom_ratio = 0.90
-			pan_offset = Vector2(MAX_PAN_X, -MAX_PAN_Y)
+			pan_offset = Vector2(MAX_PAN_X, -CORNER_PAN_Y)
 			corner_cycle_index = 3
 		"BL":
 			if zoom_ratio < 0.75:
 				zoom_ratio = 0.90
-			pan_offset = Vector2(-MAX_PAN_X, -MAX_PAN_Y)
+			pan_offset = Vector2(-MAX_PAN_X, -CORNER_PAN_Y)
 			corner_cycle_index = 4
 		_:
 			zoom_ratio = 0.0
@@ -401,14 +430,21 @@ func grade_inspected_card(instant: bool = false, company_override: String = "") 
 	var target_co: String = company_override.strip_edges().to_upper()
 	if target_co.is_empty():
 		target_co = selected_company_code
-	if inspected_card.card_inst != null and not inspected_card.card_inst.is_graded:
+	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	if inspected_card.card_inst != null and inspected_card.card_inst.is_graded:
+		var existing_co: String = inspected_card.card_inst.grading_company if not inspected_card.card_inst.grading_company.is_empty() else "PCA"
+		var existing_cfg: Dictionary = card_db.call("get_grading_config", existing_co) if card_db != null else {}
+		var existing_rep: Dictionary = inspected_card.encapsulate_in_slab(existing_cfg, true)
+		_emit_grading_report(existing_rep)
+		_emit_summary(inspected_card.get_summary_text())
+		return existing_rep
+	if inspected_card.card_inst != null:
 		var career_g: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
 		if career_g != null:
 			var charge_res: Dictionary = career_g.try_charge_express_grade(target_co)
 			if not bool(charge_res.get("ok", true)):
 				_emit_summary(str(charge_res.get("reason", "Fondos insuficientes para Gradeo Express.")))
 				return {}
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
 	var cfg: Dictionary = card_db.call("get_grading_config", target_co) if card_db != null else {}
 	var report: Dictionary = inspected_card.encapsulate_in_slab(cfg, instant)
 	var rejected_auth: bool = bool(report.get("rejected_authenticity", false))
@@ -509,6 +545,8 @@ func toggle_shelf_placement(instant: bool = false) -> void:
 
 	var card: Card3D = inspected_card
 	var was_from_shelf: bool = (_came_from_shelf_slot >= 0)
+	if (not was_from_shelf and _trophy_shelf == null) or (was_from_shelf and _card_showcase == null):
+		return
 
 	_kill_card_tween()
 	_kill_flip_tween()
@@ -516,6 +554,8 @@ func toggle_shelf_placement(instant: bool = false) -> void:
 	_is_dragging_pan = false
 
 	inspected_card = null
+	_inspected_uid = ""
+	set_process(false)
 	_came_from_shelf_slot = -1
 	centering_guide_enabled = false
 	zoom_ratio = 0.0
@@ -557,6 +597,8 @@ func stow_inspected_card_to_collection(instant: bool = false) -> bool:
 	_is_dragging_pan = false
 
 	inspected_card = null
+	_inspected_uid = ""
+	set_process(false)
 	_came_from_shelf_slot = -1
 	centering_guide_enabled = false
 	zoom_ratio = 0.0
@@ -595,6 +637,11 @@ func stow_inspected_card_to_collection(instant: bool = false) -> bool:
 
 func get_hold_pivot() -> Node3D:
 	return _hold_pivot
+
+
+func cancel_active_drags() -> void:
+	_is_dragging_rotate = false
+	_is_dragging_pan = false
 
 
 func handle_inspection_input(event: InputEvent) -> bool:
@@ -845,8 +892,13 @@ func _spawn_gem_mint_sparks() -> void:
 	if _hold_pivot != null:
 		particles.global_position = _hold_pivot.global_position
 
-	var timer: SceneTreeTimer = get_tree().create_timer(0.9)
-	timer.timeout.connect(particles.queue_free)
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		var timer: SceneTreeTimer = tree.create_timer(0.9)
+		timer.timeout.connect(func() -> void:
+			if is_instance_valid(particles):
+				particles.queue_free()
+		)
 
 
 func _emit_help_summary() -> void:
@@ -860,21 +912,33 @@ func _emit_help_summary() -> void:
 
 
 func _on_card_removed_from_world(uid: String) -> void:
-	if not is_active() or is_prospect_preview:
+	if is_prospect_preview or uid.is_empty():
 		return
-	if inspected_card != null and inspected_card.card_inst != null and inspected_card.card_inst.instance_uid == uid:
+	var matches_uid: bool = (
+		(_inspected_uid == uid)
+		or (inspected_card != null and is_instance_valid(inspected_card) and inspected_card.card_inst != null and inspected_card.card_inst.instance_uid == uid)
+	)
+	if matches_uid:
 		var card: Card3D = inspected_card
+		_kill_card_tween()
+		_kill_flip_tween()
+		_is_dragging_rotate = false
+		_is_dragging_pan = false
 		inspected_card = null
+		_inspected_uid = ""
+		set_process(false)
 		_came_from_shelf_slot = -1
 		centering_guide_enabled = false
 		zoom_ratio = 0.0
 		pan_offset = Vector2.ZERO
-		if card.get_parent() != null:
-			card.get_parent().remove_child(card)
-		if DisplayServer.get_name() == "headless":
-			card.free()
-		else:
-			card.queue_free()
+		corner_cycle_index = 0
+		if card != null and is_instance_valid(card):
+			if card.get_parent() != null:
+				card.get_parent().remove_child(card)
+			if DisplayServer.get_name() == "headless":
+				card.free()
+			else:
+				card.queue_free()
 		_emit_grading_closed()
 		_emit_inspection_state()
 

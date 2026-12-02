@@ -6,6 +6,7 @@ extends RefCounted
 const MAX_FRONT_ENTRIES: int = 64
 const MAX_BACK_ENTRIES: int = 32
 const MAX_SLAB_ENTRIES: int = 32
+const MAX_MASK_ENTRIES: int = 64
 const MAX_READBACKS_PER_FRAME: int = 2
 
 static var _front_cache: Dictionary = {}
@@ -14,6 +15,8 @@ static var _back_cache: Dictionary = {}
 static var _back_order: Array[String] = []
 static var _slab_cache: Dictionary = {}
 static var _slab_order: Array[String] = []
+static var _mask_cache: Dictionary = {}
+static var _mask_order: Array[String] = []
 static var _pack_foil_cache: Dictionary = {}
 
 static var _readback_frame: int = -1
@@ -133,6 +136,34 @@ static func put_slab_bundle(key: String, bundle: Dictionary) -> void:
 		_slab_cache.erase(oldest)
 
 
+static func build_mask_key(card_def: CardDefinition, cond: CardCondition) -> String:
+	var layout: String = card_def.art_layout if card_def != null else "standard_frame"
+	var full_flag: String = "F" if (layout == "full_art" or layout == "full_art_gold") else "S"
+	var qx: int = roundi((cond.centering_x if cond != null else 0.50) * 200.0)
+	var qy: int = roundi((cond.centering_y if cond != null else 0.50) * 200.0)
+	return "%s|%d|%d" % [full_flag, qx, qy]
+
+
+static func get_mask(key: String) -> ImageTexture:
+	if not _mask_cache.has(key):
+		return null
+	var raw: Variant = _mask_cache[key]
+	if raw is ImageTexture:
+		_touch_order(_mask_order, key)
+		return raw
+	return null
+
+
+static func put_mask(key: String, tex: ImageTexture) -> void:
+	if tex == null or key.is_empty():
+		return
+	_mask_cache[key] = tex
+	_touch_order(_mask_order, key)
+	while _mask_order.size() > MAX_MASK_ENTRIES:
+		var oldest: String = _mask_order.pop_front()
+		_mask_cache.erase(oldest)
+
+
 static func get_pack_foil(set_id: String = "set_01_origins") -> ImageTexture:
 	var key: String = set_id if not set_id.is_empty() else "set_01_origins"
 	var raw: Variant = _pack_foil_cache.get(key, null)
@@ -175,6 +206,8 @@ static func clear_all() -> void:
 	_back_order.clear()
 	_slab_cache.clear()
 	_slab_order.clear()
+	_mask_cache.clear()
+	_mask_order.clear()
 	_pack_foil_cache.clear()
 	_readback_frame = -1
 	_readbacks_this_frame = 0

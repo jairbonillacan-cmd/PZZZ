@@ -23,6 +23,15 @@ func _ready() -> void:
 			events.connect("career_state_changed", sync_upgrade_props)
 
 
+func _exit_tree() -> void:
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null:
+		if events.is_connected("settings_changed", _apply_current_graphics):
+			events.disconnect("settings_changed", _apply_current_graphics)
+		if events.has_signal("career_state_changed") and events.is_connected("career_state_changed", sync_upgrade_props):
+			events.disconnect("career_state_changed", sync_upgrade_props)
+
+
 func _apply_current_graphics() -> void:
 	var app_settings: Node = get_node_or_null("/root/AppSettings")
 	if app_settings == null or not app_settings.has_method("apply_graphics_to_scene"):

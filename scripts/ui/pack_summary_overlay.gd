@@ -12,6 +12,7 @@ signal sell_pack_dupes_requested(pack_uids: Array[String])
 
 var _last_summary: Dictionary = {}
 var _pack_uids: Array[String] = []
+var _card_snapshots: Dictionary = {}
 
 var _title_label: Label = null
 var _roi_label: Label = null
@@ -36,6 +37,9 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
+	var hud: DeskHUD = get_parent() as DeskHUD
+	if hud != null and hud.get_phone() != null and hud.get_phone().is_open:
+		return
 	if event.is_action_pressed("station_exit"):
 		close_summary()
 		get_viewport().set_input_as_handled()
@@ -52,6 +56,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func open_summary(summary: Dictionary) -> void:
 	_last_summary = summary.duplicate(true)
 	_pack_uids.clear()
+	_card_snapshots.clear()
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
 	var raw_cards: Variant = _last_summary.get("cards", [])
 	if raw_cards is Array:
 		for c_v: Variant in (raw_cards as Array):
@@ -59,6 +65,10 @@ func open_summary(summary: Dictionary) -> void:
 				var uid: String = str((c_v as Dictionary).get("uid", ""))
 				if not uid.is_empty():
 					_pack_uids.append(uid)
+					if career != null and career.inventory != null:
+						var snap_card: CardInstance = career.inventory.get_card(uid)
+						if snap_card != null:
+							_card_snapshots[uid] = snap_card
 	visible = true
 	refresh_view()
 
@@ -128,13 +138,21 @@ func refresh_view() -> void:
 			_btn_sell_dupes.disabled = dupes_cnt <= 0
 
 		var raw_hits_cnt: int = 0
+		var total_hits_cnt: int = 0
 		for u_id: String in _pack_uids:
 			var e: InventoryEntry = career.inventory.get_entry(u_id)
-			if e != null and e.card != null and not e.card.is_graded and e.card.protection == "raw":
+			if e != null and e.card != null and not e.card.is_graded:
 				if career.estimate_entry_value(e) >= 4.0:
-					raw_hits_cnt += 1
+					total_hits_cnt += 1
+					if e.card.protection == "raw":
+						raw_hits_cnt += 1
 		if _btn_sleeve_hits != null:
-			_btn_sleeve_hits.set_label("Enfundar hits $4+" if raw_hits_cnt > 0 else "Hits enfundados")
+			if raw_hits_cnt > 0:
+				_btn_sleeve_hits.set_label("Enfundar hits $4+")
+			elif total_hits_cnt > 0:
+				_btn_sleeve_hits.set_label("Hits enfundados")
+			else:
+				_btn_sleeve_hits.set_label("Sin hits $4+")
 			_btn_sleeve_hits.set_badge("×%d" % raw_hits_cnt if raw_hits_cnt > 0 else "")
 			_btn_sleeve_hits.disabled = raw_hits_cnt <= 0
 
@@ -302,11 +320,27 @@ func _build_card_tile(info: Dictionary, career: CareerManager, card_db: Node) ->
 	thumb.custom_minimum_size = Vector2(196.0, 274.0)
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	if still_owned and card_db != null:
-		var cdef: CardDefinition = card_db.call("get_card_def", entry.card.definition_id) as CardDefinition
+	var def_id: String = entry.card.definition_id if still_owned else str(info.get("definition_id", ""))
+	if card_db != null and not def_id.is_empty():
+		var cdef: CardDefinition = card_db.call("get_card_def", def_id) as CardDefinition
 		if cdef != null:
-			CardFaceRenderer.apply_front_to_texture_rect(self, cdef, entry.card, thumb)
-	elif not still_owned:
+			var render_inst: CardInstance = null
+			if still_owned:
+				render_inst = entry.card
+			else:
+				var snap_v: Variant = _card_snapshots.get(uid, null)
+				if snap_v is CardInstance:
+					render_inst = snap_v as CardInstance
+				else:
+					render_inst = CardInstance.create_new(
+						uid if not uid.is_empty() else ("sold_%s" % def_id),
+						def_id,
+						str(info.get("set_id", cdef.set_id)),
+						finish,
+						CardCondition.create_from_params(1, 0.50, 0.50, 0.0, 0.0, 0.0)
+					)
+			CardFaceRenderer.apply_front_to_texture_rect(self, cdef, render_inst, thumb)
+	if not still_owned:
 		thumb.modulate = Color(0.55, 0.55, 0.55, 0.65)
 	vb.add_child(thumb)
 

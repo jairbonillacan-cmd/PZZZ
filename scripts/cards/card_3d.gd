@@ -50,12 +50,11 @@ static func clear_caches() -> void:
 
 func _ready() -> void:
 	set_process(false)
-	var events: Node = get_node_or_null("/root/GameEvents")
-	if events != null and events.has_signal("uv_mode_changed") and not events.is_connected("uv_mode_changed", _on_uv_mode_changed):
-		events.connect("uv_mode_changed", _on_uv_mode_changed)
 
 
 func _exit_tree() -> void:
+	_kill_motion_tweens()
+	_kill_protection_tween()
 	var events: Node = get_node_or_null("/root/GameEvents")
 	if events != null and events.has_signal("uv_mode_changed") and events.is_connected("uv_mode_changed", _on_uv_mode_changed):
 		events.disconnect("uv_mode_changed", _on_uv_mode_changed)
@@ -81,6 +80,7 @@ func refresh_condition_uniforms() -> void:
 
 
 func unencapsulate_slab() -> void:
+	_kill_protection_tween()
 	_sync_protection_visibility()
 	refresh_condition_uniforms()
 	_emit_summary()
@@ -95,7 +95,16 @@ func setup(p_def: CardDefinition, p_inst: CardInstance) -> void:
 	_ensure_nodes()
 
 	var cond: CardCondition = card_inst.condition if card_inst != null else CardCondition.new()
-	mask_texture = CardMaskGenerator.create_mask_texture(card_def, cond)
+	var finish_mode: int = CardMaterialFactory.finish_to_mode(card_inst.finish if card_inst != null else "standard")
+	if finish_mode > 0:
+		var mkey: String = CardRenderCache.build_mask_key(card_def, cond)
+		var cached_mask: ImageTexture = CardRenderCache.get_mask(mkey)
+		if cached_mask == null:
+			cached_mask = CardMaskGenerator.create_mask_texture(card_def, cond)
+			CardRenderCache.put_mask(mkey, cached_mask)
+		mask_texture = cached_mask
+	else:
+		mask_texture = null
 
 	_front_mat = CardMaterialFactory.create_front_material(card_inst, mask_texture)
 	_back_mat = CardMaterialFactory.create_back_material(card_inst)
@@ -104,6 +113,7 @@ func setup(p_def: CardDefinition, p_inst: CardInstance) -> void:
 	_mesh_instance.set_surface_override_material(0, _front_mat)
 	_mesh_instance.set_surface_override_material(1, _back_mat)
 	_mesh_instance.set_surface_override_material(2, edge_mat)
+	_sync_uv_from_events()
 	_sync_protection_visibility()
 	_textures_baked = false
 
@@ -112,8 +122,22 @@ func setup(p_def: CardDefinition, p_inst: CardInstance) -> void:
 
 
 func _enter_tree() -> void:
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and events.has_signal("uv_mode_changed") and not events.is_connected("uv_mode_changed", _on_uv_mode_changed):
+		events.connect("uv_mode_changed", _on_uv_mode_changed)
+	_sync_uv_from_events()
 	if _is_initialized and card_def != null and not _textures_baked:
 		_apply_card_textures()
+
+
+func _sync_uv_from_events() -> void:
+	if not is_inside_tree():
+		return
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null:
+		var raw_uv: Variant = events.get("uv_blacklight_active")
+		if raw_uv is bool:
+			set_uv_blacklight(1.0 if (raw_uv as bool) else 0.0)
 
 
 func _process(delta: float) -> void:
@@ -300,13 +324,13 @@ func set_protection_state(new_state: String, instant: bool = false) -> void:
 			card_inst.protection = normalized
 	else:
 		card_inst.protection = normalized
+	_kill_protection_tween()
 	_sync_protection_visibility()
 
 	if not instant and DisplayServer.get_name() != "headless" and is_inside_tree():
 		var audio: Node = get_node_or_null("/root/DeskAudio")
 		if audio != null and normalized != prev_state and normalized != "raw":
 			audio.call("play_sleeve_slide", normalized == "toploader")
-		_kill_protection_tween()
 		if normalized == "sleeved" and prev_state == "raw" and _sleeve_node != null:
 			_sleeve_node.position = Vector3(0.0, 0.055, 0.0)
 			_protection_tween = create_tween()
@@ -356,13 +380,19 @@ func encapsulate_in_slab(grading_cfg: Dictionary, instant: bool = false) -> Dict
 	var was_ungraded: bool = not card_inst.is_graded
 
 	if card_inst.is_graded:
-		var est_existing: float = GradingService.estimate_value_usd(card_inst, card_def, grading_cfg)
-		var eval_existing: Dictionary = GradingService.evaluate_condition(card_inst.condition, grading_cfg)
+		var effective_cfg: Dictionary = grading_cfg
+		var card_db_e: Node = get_node_or_null("/root/CardDatabase")
+		if card_db_e != null and not card_inst.grading_company.is_empty():
+			var raw_c: Variant = card_db_e.call("get_grading_config", card_inst.grading_company)
+			if raw_c is Dictionary:
+				effective_cfg = raw_c
+		var est_existing: float = GradingService.estimate_value_usd(card_inst, card_def, effective_cfg)
+		var eval_existing: Dictionary = GradingService.evaluate_condition(card_inst.condition, effective_cfg)
 		report = {
-			"company_code": card_inst.grading_company if not card_inst.grading_company.is_empty() else str(grading_cfg.get("company_code", "PCA")),
-			"company_name": str(grading_cfg.get("company_name", "")),
-			"submission_fee_usd": float(grading_cfg.get("submission_fee_usd", 15.0)),
-			"liquidity_tier": str(grading_cfg.get("liquidity_tier", "")),
+			"company_code": card_inst.grading_company if not card_inst.grading_company.is_empty() else str(effective_cfg.get("company_code", "PCA")),
+			"company_name": str(effective_cfg.get("company_name", "")),
+			"submission_fee_usd": float(effective_cfg.get("submission_fee_usd", 15.0)),
+			"liquidity_tier": str(effective_cfg.get("liquidity_tier", "")),
 			"grade": card_inst.psa_grade,
 			"grade_score": card_inst.grade_score,
 			"score_1000": card_inst.score_1000,
@@ -401,8 +431,8 @@ func encapsulate_in_slab(grading_cfg: Dictionary, instant: bool = false) -> Dict
 		_slab_back_label_mat
 	)
 
+	_kill_protection_tween()
 	if not instant and DisplayServer.get_name() != "headless" and is_inside_tree() and _slab_node != null:
-		_kill_protection_tween()
 		_slab_node.scale = Vector3(1.12, 1.12, 1.12)
 		_protection_tween = create_tween()
 		_protection_tween.set_trans(Tween.TRANS_BACK)
@@ -551,6 +581,7 @@ func _sync_protection_visibility() -> void:
 		_ensure_slab_node()
 	if _slab_node != null:
 		_slab_node.visible = is_slabbed
+		_slab_node.scale = Vector3.ONE
 	_sleeve_node.visible = (not is_slabbed) and (prot == "sleeved" or prot == "toploader")
 	_toploader_node.visible = (not is_slabbed) and (prot == "toploader")
 	_sleeve_node.position = Vector3.ZERO

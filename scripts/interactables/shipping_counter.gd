@@ -10,6 +10,12 @@ func _ready() -> void:
 	sync_parcel_visuals()
 
 
+func _exit_tree() -> void:
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and events.is_connected("career_state_changed", sync_parcel_visuals):
+		events.disconnect("career_state_changed", sync_parcel_visuals)
+
+
 func sync_parcel_visuals() -> void:
 	var parcel_node: Node3D = get_node_or_null("ReturnParcelBox") as Node3D
 	if parcel_node == null:

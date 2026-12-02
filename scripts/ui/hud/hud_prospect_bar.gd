@@ -24,9 +24,11 @@ func _init() -> void:
 	add_action("flip", "V", "Voltear", func() -> void: flip_requested.emit())
 	add_action("zoom", "Z", "Zoom", func() -> void: zoom_requested.emit())
 	add_action("corner", "C", "Esquinas", func() -> void: corner_requested.emit())
-	add_action("guide", "G", "Guía", func() -> void: guide_requested.emit())
+	var guide_btn: HudKeyButton = add_action("guide", "G", "Guía", func() -> void: guide_requested.emit())
+	guide_btn.toggle_mode = true
 	add_action("lamp", "L", "Lámpara", func() -> void: lamp_requested.emit())
-	add_action("uv", "U", "UV", func() -> void: uv_requested.emit())
+	var uv_btn: HudKeyButton = add_action("uv", "U", "UV", func() -> void: uv_requested.emit())
+	uv_btn.toggle_mode = true
 	add_separator()
 	_btn_buy = add_action("buy", "", "Comprar", func() -> void: buy_requested.emit(), "primary")
 	add_action("back", "Esc", "Devolver", func() -> void: back_requested.emit(), "quiet")

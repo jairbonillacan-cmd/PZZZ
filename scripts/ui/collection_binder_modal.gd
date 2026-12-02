@@ -765,9 +765,13 @@ func _render_inspector(career: CareerManager) -> void:
 		_btn_scan_price.disabled = false
 
 	_detail_body.text = lines
-	_btn_to_mat.disabled = (entry.location == InventoryEntry.LOC_PLAYMAT)
-	_btn_to_shelf.disabled = (entry.location == InventoryEntry.LOC_TROPHY_SHELF)
-	_btn_stow_one.disabled = entry.is_in_storage()
+	var is_locked_loc: bool = (
+		entry.location == InventoryEntry.LOC_IN_GRADING
+		or entry.location == InventoryEntry.LOC_LISTED_FOR_SALE
+	)
+	_btn_to_mat.disabled = is_locked_loc or (entry.location == InventoryEntry.LOC_PLAYMAT)
+	_btn_to_shelf.disabled = is_locked_loc or (entry.location == InventoryEntry.LOC_TROPHY_SHELF)
+	_btn_stow_one.disabled = is_locked_loc or entry.is_in_storage()
 	_btn_stow_one.text = "Guardar en Bóveda" if card.is_graded else "Guardar en Álbum"
 	_btn_favorite.disabled = false
 	_btn_favorite.text = "☆ Quitar de Favoritas" if entry.is_favorite else "★ Marcar Favorita"
@@ -789,7 +793,7 @@ func _render_inspector(career: CareerManager) -> void:
 			and est_val > 0.0
 		)
 		var q_rate: float = 0.87 if (career.profile != null and career.profile.has_upgrade("wall_display_case")) else 0.82
-		var q_pay: float = snappedf(maxf(0.25, est_val * q_rate), 0.01)
+		var q_pay: float = snappedf(maxf(0.05, est_val * q_rate), 0.01)
 		_btn_quick_sell.disabled = not can_qs
 		# La tienda no te dice de antemano cuánto paga: sin escanear la carta, vendes a ciegas.
 		if not can_qs:

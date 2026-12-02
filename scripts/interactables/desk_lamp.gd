@@ -80,6 +80,7 @@ func set_lamp_mode(mode: LampMode) -> void:
 
 	var events: Node = get_node_or_null("/root/GameEvents")
 	if events != null:
+		events.set("uv_blacklight_active", false)
 		if was_uv and events.has_signal("uv_mode_changed"):
 			events.emit_signal("uv_mode_changed", false)
 		events.emit_signal("lamp_mode_changed", get_mode_display_name(), energy)
@@ -102,6 +103,7 @@ func set_uv_blacklight(active: bool) -> void:
 		_bulb_material.emission_energy_multiplier = 4.2
 	var events: Node = get_node_or_null("/root/GameEvents")
 	if events != null:
+		events.set("uv_blacklight_active", true)
 		if events.has_signal("uv_mode_changed"):
 			events.emit_signal("uv_mode_changed", true)
 		events.emit_signal("lamp_mode_changed", get_mode_display_name(), uv_energy)

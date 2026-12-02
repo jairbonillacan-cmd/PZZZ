@@ -61,6 +61,36 @@ func _init() -> void:
 	vb.add_child(_tagline_label)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_ENTER_TREE:
+		sync_fees()
+
+
+func sync_fees(career: CareerManager = null, card_db: Node = null) -> void:
+	var eff_career: CareerManager = career
+	var eff_db: Node = card_db
+	if is_inside_tree():
+		if eff_career == null:
+			eff_career = get_node_or_null("/root/CareerData") as CareerManager
+		if eff_db == null:
+			eff_db = get_node_or_null("/root/CardDatabase")
+	var enforce_express: bool = eff_career != null and eff_career.should_enforce_costs()
+	for spec: Dictionary in COMPANY_SPECS:
+		var code: String = str(spec.get("code", "PCA"))
+		var fallback_fee: int = int(spec.get("fee", 15))
+		var btn: HudKeyButton = _buttons.get(code, null) as HudKeyButton
+		if btn == null:
+			continue
+		var fee: int = fallback_fee
+		if enforce_express:
+			fee = roundi(eff_career.get_express_grade_fee(code))
+		elif eff_db != null and eff_db.has_method("get_grading_config"):
+			var raw_cfg: Variant = eff_db.call("get_grading_config", code)
+			if raw_cfg is Dictionary:
+				fee = roundi(float((raw_cfg as Dictionary).get("submission_fee_usd", float(fallback_fee))))
+		btn.set_badge("$%d" % fee)
+
+
 func set_selected(company_code: String, tagline: String = "") -> void:
 	if not tagline.is_empty():
 		_tagline_label.text = tagline

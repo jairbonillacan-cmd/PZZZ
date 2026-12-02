@@ -234,8 +234,8 @@ func stow_single_card_to_collection(card: Card3D) -> bool:
 	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
 	if career != null and card.card_inst != null:
 		career.stow_card_instance(card.card_inst)
-	if card.get_parent() == self:
-		remove_child(card)
+	if card.get_parent() != null:
+		card.get_parent().remove_child(card)
 	if DisplayServer.get_name() == "headless":
 		card.free()
 	else:
@@ -257,8 +257,8 @@ func remove_and_free_card_by_uid(uid: String) -> bool:
 	if found == null:
 		return false
 	_spawned_cards.erase(found)
-	if found.get_parent() == self:
-		remove_child(found)
+	if found.get_parent() != null:
+		found.get_parent().remove_child(found)
 	if DisplayServer.get_name() == "headless":
 		found.free()
 	else:
@@ -368,8 +368,8 @@ func _clear_spawned_cards() -> void:
 	var is_headless: bool = DisplayServer.get_name() == "headless"
 	for card: Card3D in _spawned_cards:
 		if is_instance_valid(card):
-			if card.get_parent() == self:
-				remove_child(card)
+			if card.get_parent() != null:
+				card.get_parent().remove_child(card)
 			if is_headless:
 				card.free()
 			else:
