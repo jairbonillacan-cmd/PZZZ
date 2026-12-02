@@ -211,6 +211,12 @@ static func clear_all() -> void:
 	_pack_foil_cache.clear()
 	_readback_frame = -1
 	_readbacks_this_frame = 0
+	CardFaceRenderer.clear_caches()
+	SlabLabelRenderer.clear_caches()
+
+
+static func clear_caches() -> void:
+	clear_all()
 
 
 static func _touch_order(order_list: Array[String], key: String) -> void:

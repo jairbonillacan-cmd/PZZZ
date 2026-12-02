@@ -139,6 +139,8 @@ static func start_session(
 	var check: Dictionary = can_enter_convention(profile, tier_id, conv_cfg, allow_weekday_pass)
 	if not bool(check.get("ok", false)):
 		return {"ok": false, "session": {}, "reason": str(check.get("reason", "No se pudo abrir mesa."))}
+	if inventory == null:
+		return {"ok": false, "session": {}, "reason": "Inventario no disponible."}
 
 	var max_slots: int = int(conv_cfg.get("max_showcase_cards", 8))
 	var valid_uids: Array[String] = []
@@ -147,13 +149,7 @@ static func start_session(
 		if valid_uids.size() >= max_slots:
 			break
 		var e: InventoryEntry = inventory.get_entry(uid)
-		if (
-			e != null
-			and e.card != null
-			and e.location != InventoryEntry.LOC_IN_GRADING
-			and e.location != InventoryEntry.LOC_LISTED_FOR_SALE
-			and not valid_uids.has(uid)
-		):
+		if _is_valid_showcase_entry(e, false) and not valid_uids.has(uid):
 			valid_uids.append(uid)
 			entries.append(e)
 
@@ -177,6 +173,7 @@ static func start_session(
 		"table_fee_usd": total_fee,
 		"total_encounters": int(tier.get("encounters", 6)),
 		"current_turn": 0,
+		"tier_budget_mult": float(tier.get("budget_mult", 1.0)),
 		"budget_mult": float(tier.get("budget_mult", 1.0)) * float(hype.get("budget_bonus_mult", 1.0)),
 		"hype": hype,
 		"encounter_weights": enc_weights,
@@ -191,6 +188,116 @@ static func start_session(
 		"current_encounter": {},
 	}
 	return {"ok": true, "session": session, "reason": "¡Mesa abierta en %s!" % tier_name}
+
+
+static func _is_valid_showcase_entry(e: InventoryEntry, require_authentic: bool = false) -> bool:
+	if e == null or e.card == null:
+		return false
+	if e.location == InventoryEntry.LOC_IN_GRADING or e.location == InventoryEntry.LOC_LISTED_FOR_SALE:
+		return false
+	if e.is_favorite:
+		return false
+	if require_authentic and e.card.condition != null and not e.card.condition.is_authentic():
+		return false
+	return true
+
+
+static func recompute_session_hype(
+	session: Dictionary,
+	inventory: InventoryService,
+	defs_by_id: Dictionary,
+	grading_companies: Dictionary,
+	conv_cfg: Dictionary,
+	has_wall_display_case: bool = false
+) -> Dictionary:
+	if session.is_empty() or inventory == null:
+		return {}
+	var live_uids: Array[String] = []
+	var entries: Array[InventoryEntry] = []
+	var raw_existing: Variant = session.get("showcase_uids", [])
+	if raw_existing is Array:
+		for u_v: Variant in (raw_existing as Array):
+			var uid: String = str(u_v)
+			var e: InventoryEntry = inventory.get_entry(uid)
+			if _is_valid_showcase_entry(e, false) and not live_uids.has(uid):
+				live_uids.append(uid)
+				entries.append(e)
+	var hype: Dictionary = compute_booth_hype(entries, defs_by_id, grading_companies, has_wall_display_case)
+	var tier_id: String = str(session.get("tier_id", "local_meetup"))
+	var tier: Dictionary = get_tier_config(tier_id, conv_cfg)
+	var tier_bmult: float = float(session.get("tier_budget_mult", float(tier.get("budget_mult", 1.0))))
+	session["showcase_uids"] = live_uids
+	session["hype"] = hype
+	session["budget_mult"] = tier_bmult * float(hype.get("budget_bonus_mult", 1.0))
+	return hype
+
+
+static func refill_showcase(
+	session: Dictionary,
+	inventory: InventoryService,
+	add_uids: Array[String],
+	defs_by_id: Dictionary,
+	grading_companies: Dictionary,
+	conv_cfg: Dictionary,
+	has_wall_display_case: bool = false
+) -> Dictionary:
+	if session.is_empty() or not bool(session.get("active", false)):
+		return {"ok": false, "added": 0, "reason": "No hay una convención activa."}
+	if inventory == null:
+		return {"ok": false, "added": 0, "reason": "Inventario no disponible."}
+	var max_slots: int = int(conv_cfg.get("max_showcase_cards", 8))
+	var live_uids: Array[String] = []
+	var entries: Array[InventoryEntry] = []
+	var raw_existing: Variant = session.get("showcase_uids", [])
+	if raw_existing is Array:
+		for u_v: Variant in (raw_existing as Array):
+			var uid: String = str(u_v)
+			var e: InventoryEntry = inventory.get_entry(uid)
+			if _is_valid_showcase_entry(e, false) and not live_uids.has(uid):
+				live_uids.append(uid)
+				entries.append(e)
+
+	var added_cnt: int = 0
+	for new_uid: String in add_uids:
+		if live_uids.size() >= max_slots:
+			break
+		if live_uids.has(new_uid):
+			continue
+		var e_add: InventoryEntry = inventory.get_entry(new_uid)
+		if _is_valid_showcase_entry(e_add, true):
+			live_uids.append(new_uid)
+			entries.append(e_add)
+			added_cnt += 1
+
+	if added_cnt <= 0:
+		return {
+			"ok": false,
+			"added": 0,
+			"showcase_uids": live_uids,
+			"hype": session.get("hype", {}),
+			"reason": "La vitrina ya está llena (%d/%d) o no se seleccionaron cartas válidas." % [live_uids.size(), max_slots],
+		}
+
+	var hype: Dictionary = compute_booth_hype(entries, defs_by_id, grading_companies, has_wall_display_case)
+	var tier_id: String = str(session.get("tier_id", "local_meetup"))
+	var tier: Dictionary = get_tier_config(tier_id, conv_cfg)
+	var tier_bmult: float = float(session.get("tier_budget_mult", float(tier.get("budget_mult", 1.0))))
+	session["showcase_uids"] = live_uids
+	session["hype"] = hype
+	session["budget_mult"] = tier_bmult * float(hype.get("budget_bonus_mult", 1.0))
+	return {
+		"ok": true,
+		"added": added_cnt,
+		"showcase_uids": live_uids,
+		"hype": hype,
+		"reason": "Vitrina rellenada (+%d carta%s · %d/%d · Hype %d/100)." % [
+			added_cnt,
+			"" if added_cnt == 1 else "s",
+			live_uids.size(),
+			max_slots,
+			int(hype.get("hype_score", 0)),
+		],
+	}
 
 
 static func generate_next_encounter(
@@ -217,11 +324,11 @@ static func generate_next_encounter(
 
 	var live_showcase_uids: Array[String] = []
 	var raw_uids: Variant = session.get("showcase_uids", [])
-	if raw_uids is Array:
+	if raw_uids is Array and inventory != null:
 		var arr: Array = raw_uids
 		for item: Variant in arr:
 			var uid: String = str(item)
-			if inventory.has_uid(uid):
+			if _is_valid_showcase_entry(inventory.get_entry(uid), false):
 				live_showcase_uids.append(uid)
 	session["showcase_uids"] = live_showcase_uids
 
@@ -577,11 +684,13 @@ static func resolve_live_trade(
 		return {"ok": true, "turn_ended": true, "traded": false, "message": "Rechazaste el trueque."}
 
 	var target_uid: String = str(enc.get("target_uid", ""))
-	var target_entry: InventoryEntry = inventory.get_entry(target_uid)
+	var target_entry: InventoryEntry = inventory.get_entry(target_uid) if inventory != null else null
 	if target_entry == null or target_entry.card == null:
 		enc["resolved"] = true
 		session["current_turn"] = int(session.get("current_turn", 0)) + 1
 		return {"ok": false, "turn_ended": true, "traded": false, "message": "Tu carta ya no estaba disponible."}
+	if target_entry.is_favorite or target_entry.location == InventoryEntry.LOC_IN_GRADING or target_entry.location == InventoryEntry.LOC_LISTED_FOR_SALE:
+		return {"ok": false, "turn_ended": false, "traded": false, "message": "Tu carta está protegida (★ Favorita o bloqueada) y no puede intercambiarse."}
 
 	if target_entry.card.condition != null and not target_entry.card.condition.is_authentic():
 		profile.reputation_points = maxi(0, profile.reputation_points - 3)
@@ -658,11 +767,13 @@ static func _finalize_booth_sale(
 	profile: PlayerProfile,
 	inventory: InventoryService
 ) -> Dictionary:
-	var target_entry: InventoryEntry = inventory.get_entry(target_uid)
+	var target_entry: InventoryEntry = inventory.get_entry(target_uid) if inventory != null else null
 	if target_entry == null or target_entry.card == null:
 		enc["resolved"] = true
 		session["current_turn"] = int(session.get("current_turn", 0)) + 1
 		return {"ok": false, "turn_ended": true, "sold": false, "message": "La carta ya fue vendida."}
+	if target_entry.is_favorite or target_entry.location == InventoryEntry.LOC_IN_GRADING or target_entry.location == InventoryEntry.LOC_LISTED_FOR_SALE:
+		return {"ok": false, "turn_ended": false, "sold": false, "message": "Tu carta está protegida (★ Favorita o bloqueada) y no puede venderse."}
 
 	if target_entry.card.condition != null and not target_entry.card.condition.is_authentic():
 		profile.reputation_points = maxi(0, profile.reputation_points - 3)

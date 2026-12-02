@@ -35,11 +35,11 @@ static func create_penny_sleeve_node() -> Node3D:
 	if _sleeve_mesh == null:
 		var mat: StandardMaterial3D = StandardMaterial3D.new()
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color = Color(0.92, 0.96, 1.0, 0.13)
-		mat.roughness = 0.07
-		mat.metallic = 0.05
+		mat.albedo_color = Color(0.94, 0.97, 1.0, 0.038)
+		mat.roughness = 0.08
+		mat.metallic = 0.04
 		mat.clearcoat_enabled = true
-		mat.clearcoat_roughness = 0.08
+		mat.clearcoat_roughness = 0.07
 		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 		mat.render_priority = 1
 
@@ -73,11 +73,11 @@ static func create_toploader_node() -> Node3D:
 	if _toploader_body_mesh == null:
 		var body_mat: StandardMaterial3D = StandardMaterial3D.new()
 		body_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		body_mat.albedo_color = Color(0.58, 0.78, 1.0, 0.17)
-		body_mat.roughness = 0.09
+		body_mat.albedo_color = Color(0.72, 0.86, 1.0, 0.052)
+		body_mat.roughness = 0.06
 		body_mat.metallic = 0.04
 		body_mat.clearcoat_enabled = true
-		body_mat.clearcoat_roughness = 0.10
+		body_mat.clearcoat_roughness = 0.08
 		body_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 		body_mat.render_priority = 2
 
@@ -87,7 +87,7 @@ static func create_toploader_node() -> Node3D:
 
 		var rail_mat: StandardMaterial3D = StandardMaterial3D.new()
 		rail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		rail_mat.albedo_color = Color(0.68, 0.85, 1.0, 0.42)
+		rail_mat.albedo_color = Color(0.68, 0.85, 1.0, 0.38)
 		rail_mat.roughness = 0.22
 		rail_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 		rail_mat.render_priority = 2

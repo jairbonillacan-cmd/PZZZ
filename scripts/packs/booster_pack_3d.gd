@@ -9,8 +9,10 @@ const PACK_DEPTH: float = 0.006
 const STRIP_SEGMENTS: int = 8
 
 static var _shared_body_mats_by_set: Dictionary = {}
+static var _shared_shell_mats_by_set: Dictionary = {}
 static var _shared_strip_mat: StandardMaterial3D = null
 static var _shared_body_mesh: BoxMesh = null
+static var _shared_front_quad_mesh: QuadMesh = null
 static var _shared_crimp_mesh: BoxMesh = null
 static var _shared_seam_mesh: BoxMesh = null
 static var _shared_seg_mesh: BoxMesh = null
@@ -19,6 +21,7 @@ var set_id: String = "set_01_origins"
 var tear_progress: float = 0.0
 
 var _pack_body: MeshInstance3D = null
+var _pack_front_art: MeshInstance3D = null
 var _top_strip_root: Node3D = null
 var _strip_segments: Array[Node3D] = []
 var _strip_base_x: Array[float] = []
@@ -27,8 +30,10 @@ var _is_built: bool = false
 
 static func clear_caches() -> void:
 	_shared_body_mats_by_set.clear()
+	_shared_shell_mats_by_set.clear()
 	_shared_strip_mat = null
 	_shared_body_mesh = null
+	_shared_front_quad_mesh = null
 	_shared_crimp_mesh = null
 	_shared_seam_mesh = null
 	_shared_seg_mesh = null
@@ -36,9 +41,12 @@ static func clear_caches() -> void:
 
 func _ready() -> void:
 	_build_geometry()
-	var body_mat: StandardMaterial3D = _get_or_create_body_mat(set_id)
+	var shell_mat: StandardMaterial3D = _get_or_create_shell_mat(set_id)
 	if _pack_body != null:
-		_pack_body.set_surface_override_material(0, body_mat)
+		_pack_body.set_surface_override_material(0, shell_mat)
+	var body_mat: StandardMaterial3D = _get_or_create_body_mat(set_id)
+	if _pack_front_art != null:
+		_pack_front_art.set_surface_override_material(0, body_mat)
 	PackFoilRenderer.build_and_apply_pack_texture(self, body_mat, set_id)
 
 
@@ -103,12 +111,30 @@ func _get_or_create_body_mat(target_set_id: String) -> StandardMaterial3D:
 	if raw is StandardMaterial3D:
 		return raw
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.metallic = 0.64
-	mat.roughness = 0.26
-	mat.clearcoat_enabled = true
-	mat.clearcoat_roughness = 0.16
+	mat.metallic = 0.46
+	mat.roughness = 0.34
+	mat.metallic_specular = 0.40
+	mat.clearcoat_enabled = false
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_shared_body_mats_by_set[key] = mat
+	return mat
+
+
+func _get_or_create_shell_mat(target_set_id: String) -> StandardMaterial3D:
+	var key: String = target_set_id if not target_set_id.is_empty() else "set_01_origins"
+	var raw: Variant = _shared_shell_mats_by_set.get(key, null)
+	if raw is StandardMaterial3D:
+		return raw
+	var col: Color = Color("#1B1F54")
+	if key == "set_02_abyss":
+		col = Color("#0D1B38")
+	elif key == "set_vintage_1999":
+		col = Color("#4B1018")
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.metallic = 0.60
+	mat.roughness = 0.32
+	_shared_shell_mats_by_set[key] = mat
 	return mat
 
 
@@ -124,7 +150,11 @@ func _ensure_shared_resources() -> void:
 
 	_shared_body_mesh = BoxMesh.new()
 	_shared_body_mesh.size = Vector3(PACK_WIDTH, PACK_BODY_HEIGHT, PACK_DEPTH)
-	_shared_body_mesh.material = _get_or_create_body_mat("set_01_origins")
+	_shared_body_mesh.material = _get_or_create_shell_mat("set_01_origins")
+
+	_shared_front_quad_mesh = QuadMesh.new()
+	_shared_front_quad_mesh.size = Vector2(PACK_WIDTH, PACK_BODY_HEIGHT)
+	_shared_front_quad_mesh.material = _get_or_create_body_mat("set_01_origins")
 
 	_shared_crimp_mesh = BoxMesh.new()
 	_shared_crimp_mesh.size = Vector3(PACK_WIDTH, 0.008, PACK_DEPTH * 0.85)
@@ -150,6 +180,13 @@ func _build_geometry() -> void:
 	_pack_body.name = "PackBody"
 	_pack_body.mesh = _shared_body_mesh
 	add_child(_pack_body)
+
+	_pack_front_art = MeshInstance3D.new()
+	_pack_front_art.name = "PackFrontArt"
+	_pack_front_art.mesh = _shared_front_quad_mesh
+	_pack_front_art.position = Vector3(0.0, 0.0, PACK_DEPTH * 0.5 + 0.0003)
+	_pack_front_art.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_pack_front_art)
 
 	var bottom_crimp: MeshInstance3D = MeshInstance3D.new()
 	bottom_crimp.name = "BottomCrimp"

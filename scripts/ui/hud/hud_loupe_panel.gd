@@ -5,6 +5,7 @@ extends PanelContainer
 var _style: StyleBoxFlat = null
 var _title: Label = null
 var _rows: GridContainer = null
+var _row_labels: Dictionary = {}
 var _row_values: Dictionary = {}
 var _verdict: Label = null
 var _alert: Label = null
@@ -43,7 +44,9 @@ func _init() -> void:
 	_rows.add_theme_constant_override("v_separation", 4)
 	vb.add_child(_rows)
 	for key: String in ["Frente", "Reverso", "App (NM)", "Si sale 10", "Black Label"]:
-		_rows.add_child(HudStyle.make_label(key, 14, UiPalette.PAPER_MUTED, true))
+		var key_lbl: Label = HudStyle.make_label(key, 14, UiPalette.PAPER_MUTED, true)
+		_rows.add_child(key_lbl)
+		_row_labels[key] = key_lbl
 		var val: Label = HudStyle.make_label("—", 15, UiPalette.PAPER, true, UiPalette.font_semibold())
 		_rows.add_child(val)
 		_row_values[key] = val
@@ -85,7 +88,10 @@ func apply_telemetry(payload: Dictionary, company_code: String) -> void:
 	var show_vals: bool = cur_val_u > 0.0
 	(_row_values["App (NM)"] as Label).text = "$%.2f" % cur_val_u if show_vals else "Tab: escanear con %s" % str(payload.get("app_name", "Coleqtr"))
 	(_row_values["App (NM)"] as Label).add_theme_color_override("font_color", UiPalette.PAPER if show_vals else UiPalette.LAMP)
-	(_row_values["Si sale 10"] as Label).text = "~$%.2f" % float(payload.get("projected_pca10_usd", 0.0)) if show_vals else "—"
+	var proj_10: float = float(payload.get("projected_selected_10_usd", payload.get("projected_pca10_usd", 0.0)))
+	if _row_labels.has("Si sale 10"):
+		(_row_labels["Si sale 10"] as Label).text = "Si sale %s 10" % company_code
+	(_row_values["Si sale 10"] as Label).text = "~$%.2f" % proj_10 if show_vals else "—"
 	(_row_values["Black Label"] as Label).text = "~$%.2f" % float(payload.get("projected_vgs_bl_usd", 0.0)) if show_vals else "—"
 	(_row_values["Si sale 10"] as Label).add_theme_color_override("font_color", UiPalette.MINT)
 

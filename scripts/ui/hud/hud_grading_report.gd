@@ -94,6 +94,18 @@ func _init() -> void:
 	foot.add_child(btn_close)
 
 
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	var hud: DeskHUD = get_parent() as DeskHUD
+	if hud != null and (hud.is_any_modal_open() or hud.is_phone_open()):
+		return
+	if event.is_action_pressed("station_exit") or event.is_action_pressed("ui_cancel"):
+		visible = false
+		close_requested.emit()
+		get_viewport().set_input_as_handled()
+
+
 func show_report(report: Dictionary) -> void:
 	var texts: Dictionary = GradingReportFormatter.format(report)
 	var co_code: String = str(report.get("company_code", "PCA"))

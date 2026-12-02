@@ -50,6 +50,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey:
+		var ke: InputEventKey = event
+		if ke.pressed and not ke.echo:
+			if ke.keycode == KEY_X:
+				if _btn_sell_dupes != null and not _btn_sell_dupes.disabled:
+					_on_sell_dupes_pressed()
+			elif ke.keycode == KEY_V:
+				if _btn_sleeve_hits != null and not _btn_sleeve_hits.disabled:
+					_on_sleeve_hits_pressed()
+			elif ke.keycode >= KEY_1 and ke.keycode <= KEY_5:
+				var idx_k: int = int(ke.keycode) - int(KEY_1)
+				if idx_k >= 0 and idx_k < _pack_uids.size():
+					var target_uid: String = _pack_uids[idx_k]
+					var career_k: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+					if career_k != null and career_k.inventory != null and career_k.inventory.has_uid(target_uid):
+						close_summary()
+						inspect_pulled_card_requested.emit(target_uid)
 		get_viewport().set_input_as_handled()
 
 
@@ -165,10 +181,10 @@ func _build_ui() -> void:
 
 	var margin: MarginContainer = MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 96)
-	margin.add_theme_constant_override("margin_top", 84)
-	margin.add_theme_constant_override("margin_right", 96)
-	margin.add_theme_constant_override("margin_bottom", 84)
+	margin.add_theme_constant_override("margin_left", 40)
+	margin.add_theme_constant_override("margin_top", 32)
+	margin.add_theme_constant_override("margin_right", 40)
+	margin.add_theme_constant_override("margin_bottom", 32)
 	add_child(margin)
 
 	var panel: PanelContainer = PanelContainer.new()
@@ -214,9 +230,10 @@ func _build_ui() -> void:
 	_cards_hbox.add_theme_constant_override("separation", 12)
 	root_vb.add_child(_cards_hbox)
 
-	var actions_hb: HBoxContainer = HBoxContainer.new()
-	actions_hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	actions_hb.add_theme_constant_override("separation", 8)
+	var actions_hb: HFlowContainer = HFlowContainer.new()
+	actions_hb.alignment = FlowContainer.ALIGNMENT_CENTER
+	actions_hb.add_theme_constant_override("h_separation", 8)
+	actions_hb.add_theme_constant_override("v_separation", 6)
 	root_vb.add_child(actions_hb)
 
 	_btn_next_pack = HudKeyButton.new("P", "Abrir otro", "primary")
@@ -227,23 +244,13 @@ func _build_ui() -> void:
 	_btn_cycle_set.pressed.connect(_on_cycle_set_pressed)
 	actions_hb.add_child(_btn_cycle_set)
 
-	var sep: VSeparator = VSeparator.new()
-	sep.custom_minimum_size = Vector2(12.0, 26.0)
-	sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	actions_hb.add_child(sep)
-
-	_btn_sleeve_hits = HudKeyButton.new("", "Enfundar hits $4+")
+	_btn_sleeve_hits = HudKeyButton.new("V", "Enfundar hits $4+")
 	_btn_sleeve_hits.pressed.connect(_on_sleeve_hits_pressed)
 	actions_hb.add_child(_btn_sleeve_hits)
 
-	_btn_sell_dupes = HudKeyButton.new("", "Vender repetidas")
+	_btn_sell_dupes = HudKeyButton.new("X", "Vender repetidas")
 	_btn_sell_dupes.pressed.connect(_on_sell_dupes_pressed)
 	actions_hb.add_child(_btn_sell_dupes)
-
-	var sep2: VSeparator = VSeparator.new()
-	sep2.custom_minimum_size = Vector2(12.0, 26.0)
-	sep2.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	actions_hb.add_child(sep2)
 
 	_btn_close = HudKeyButton.new("Esc", "Al tapete", "quiet")
 	_btn_close.pressed.connect(close_summary)
@@ -317,7 +324,7 @@ func _build_card_tile(info: Dictionary, career: CareerManager, card_db: CardData
 
 	var thumb: TextureRect = TextureRect.new()
 	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	thumb.custom_minimum_size = Vector2(196.0, 274.0)
+	thumb.custom_minimum_size = Vector2(146.0, 204.0)
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	var def_id: String = entry.card.definition_id if still_owned else str(info.get("definition_id", ""))

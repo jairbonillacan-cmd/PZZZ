@@ -3,9 +3,36 @@ extends RefCounted
 ## Servicio puro de persistencia atómica JSON para el progreso y colección de carrera.
 
 const DEFAULT_SAVE_PATH: String = "user://career_save.json"
+const META_SAVE_PATH: String = "user://career_meta.json"
 ## v1: formato original. v2: el perfil guarda el portafolio de Coleqtr (price_scans).
 const SAVE_VERSION: int = 2
 const MAX_SLOTS: int = 3
+
+
+static func save_active_slot(slot_index: int, meta_path: String = META_SAVE_PATH) -> bool:
+	if meta_path.is_empty():
+		return false
+	var clamped: int = clampi(slot_index, 1, MAX_SLOTS)
+	var file: FileAccess = FileAccess.open(meta_path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(JSON.stringify({"active_slot": clamped}, "\t"))
+	file.flush()
+	file.close()
+	return true
+
+
+static func load_active_slot(meta_path: String = META_SAVE_PATH) -> int:
+	if meta_path.is_empty() or not FileAccess.file_exists(meta_path):
+		return 1
+	var file: FileAccess = FileAccess.open(meta_path, FileAccess.READ)
+	if file == null:
+		return 1
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	if parsed is Dictionary:
+		return clampi(int((parsed as Dictionary).get("active_slot", 1)), 1, MAX_SLOTS)
+	return 1
 
 
 static func get_slot_path(slot_index: int) -> String:

@@ -88,6 +88,11 @@ static func card_matches_bounty(
 	if not req_rarity.is_empty() and card_def.rarity != req_rarity:
 		return false
 
+	# Rareza mínima: evita cumplir encargos de lujo con comunes gradeadas a 10.
+	var min_rank: int = int(bounty.get("min_rarity_rank", 0))
+	if min_rank > 0 and rarity_rank(card_def.rarity) < min_rank:
+		return false
+
 	var req_error: bool = bool(bounty.get("require_error", false))
 	if req_error and not card.is_error_certified:
 		return false
@@ -98,6 +103,44 @@ static func card_matches_bounty(
 		return false
 
 	return true
+
+
+static func find_matching_slabs_for_bounty(
+	bounty: Dictionary,
+	inventory: InventoryService,
+	defs_by_id: Dictionary,
+	include_favorites: bool = false
+) -> Array[InventoryEntry]:
+	var matches: Array[InventoryEntry] = []
+	if bounty.is_empty() or bool(bounty.get("fulfilled", false)) or inventory == null:
+		return matches
+	for entry: InventoryEntry in inventory.get_all_entries():
+		if entry == null or entry.card == null:
+			continue
+		if not include_favorites and entry.is_favorite:
+			continue
+		if entry.location == InventoryEntry.LOC_IN_GRADING or entry.location == InventoryEntry.LOC_LISTED_FOR_SALE:
+			continue
+		var raw_def: Variant = defs_by_id.get(entry.card.definition_id, null)
+		var cdef: CardDefinition = raw_def if raw_def is CardDefinition else null
+		if card_matches_bounty(entry.card, cdef, bounty):
+			matches.append(entry)
+	return matches
+
+
+static func rarity_rank(rarity: String) -> int:
+	match rarity:
+		"uncommon":
+			return 1
+		"holo_rare":
+			return 2
+		"double_rare_ex":
+			return 3
+		"illustration_rare":
+			return 4
+		"hyper_rare_gold":
+			return 5
+	return 0
 
 
 static func estimate_bounty_payout(
@@ -148,6 +191,8 @@ static func fulfill_bounty(
 		return {"ok": false, "payout_usd": 0.0, "rep_gained": 0, "bonus_packs": 0, "reason": "Slab no encontrado en inventario."}
 	if entry.location == InventoryEntry.LOC_IN_GRADING or entry.location == InventoryEntry.LOC_LISTED_FOR_SALE:
 		return {"ok": false, "payout_usd": 0.0, "rep_gained": 0, "bonus_packs": 0, "reason": "Retira la carta del mercado o envío antes de entregarla."}
+	if entry.is_favorite:
+		return {"ok": false, "payout_usd": 0.0, "rep_gained": 0, "bonus_packs": 0, "reason": "Carta protegida (★ Favorita): quita la estrella antes de entregarla."}
 
 	var raw_def: Variant = defs_by_id.get(entry.card.definition_id, null)
 	var card_def: CardDefinition = raw_def if raw_def is CardDefinition else null
@@ -219,7 +264,7 @@ static func generate_daily_auctions(
 		"leader": "opening",
 		"rival_name": rivals[day % rivals.size()],
 		"status": "open",
-		"estimated_value_usd": 42.0,
+		"estimated_value_usd": 38.0,
 		"card_dict": {},
 	})
 
@@ -395,6 +440,8 @@ static func place_auction_bid(
 		"ok": true,
 		"status": "open",
 		"paid_usd": 0.0,
+		"current_bid_usd": counter_bid,
+		"next_bid_usd": snappedf(counter_bid + step, 0.01),
 		"reason": "%s contraofertó $%.2f. Te quedan %d rondas antes del martillo." % [rival_name, counter_bid, rounds_left],
 	}
 
@@ -419,6 +466,11 @@ static func _build_bounty_template(
 		var chosen: CardDefinition = modern_hits[rng.randi_range(0, modern_hits.size() - 1)]
 		var co: String = "PCA" if rng.randf() < 0.6 else "CGA"
 		var min_g: float = 9.0 if rng.randf() < 0.65 else (10.0 if co == "PCA" else 9.5)
+		# Piso proporcional a la carta: su valor PCA 9 con sobreprecio VIP + la tarifa de gradeo.
+		var best_base: float = 0.0
+		for fin_b: String in chosen.supported_finishes:
+			best_base = maxf(best_base, chosen.get_base_price(fin_b))
+		var t0_floor: float = snappedf(maxf(8.0, best_base * 1.25 * 1.42 + 15.0), 1.0)
 		return {
 			"bounty_id": "vip_d%d_t0_%s" % [day, chosen.id],
 			"client_name": client,
@@ -432,7 +484,7 @@ static func _build_bounty_template(
 			"min_grade_score": min_g,
 			"require_error": false,
 			"payout_mult": 1.42,
-			"min_payout_usd": 38.0,
+			"min_payout_usd": t0_floor,
 			"rep_reward": 5,
 			"bonus_vintage_pack": 0,
 			"created_day": day,
@@ -447,7 +499,8 @@ static func _build_bounty_template(
 				"bounty_id": "vip_d%d_t1_cosmos" % day,
 				"client_name": client,
 				"title": "Encargo Eclipse Abisal: Slab Cosmos Holo 9+",
-				"description": "Entrega cualquier carta Cosmos Holo de Eclipse Abisal certificada con nota 9.0+ (cualquier empresa).",
+				"description": "Entrega una Holo Rara o superior Cosmos Holo de Eclipse Abisal certificada con nota 9.0+ (cualquier empresa).",
+				"min_rarity_rank": 2,
 				"target_set_id": "set_02_abyss",
 				"target_card_id": "",
 				"target_rarity": "",
@@ -456,7 +509,7 @@ static func _build_bounty_template(
 				"min_grade_score": 9.0,
 				"require_error": false,
 				"payout_mult": 1.42,
-				"min_payout_usd": 52.0,
+				"min_payout_usd": 22.0,
 				"rep_reward": 6,
 				"bonus_vintage_pack": 0,
 				"created_day": day,
@@ -467,7 +520,8 @@ static func _build_bounty_template(
 			"bounty_id": "vip_d%d_t1_lga" % day,
 			"client_name": client,
 			"title": "Purista Forense: Cualquier Slab LGA 9+",
-			"description": "Entrega cualquier Slab evaluado por LGA con nota 9.0+ (890+/1000 pts DIG).",
+			"description": "Entrega un Slab LGA 9.0+ (890+/1000 pts DIG) de una Holo Rara o superior.",
+			"min_rarity_rank": 2,
 			"target_set_id": "",
 			"target_card_id": "",
 			"target_rarity": "",
@@ -476,7 +530,7 @@ static func _build_bounty_template(
 			"min_grade_score": 9.0,
 			"require_error": false,
 			"payout_mult": 1.42,
-			"min_payout_usd": 45.0,
+			"min_payout_usd": 20.0,
 			"rep_reward": 6,
 			"bonus_vintage_pack": 0,
 			"created_day": day,
@@ -491,7 +545,8 @@ static func _build_bounty_template(
 		"bounty_id": "vip_d%d_t2_grail" % day,
 		"client_name": client,
 		"title": "Bóveda VIP: Slab Grado 10 (%s) + Bono 1999" % co_txt,
-		"description": "Entrega cualquier Slab grado 10 (%s). Recompensa 1.45× efectivo + 8 Rep + 1 Sobre Orígenes 1999!" % co_txt,
+		"description": "Entrega un Slab grado 10 (%s) de una Doble Rara o superior. Recompensa 1.45× efectivo + 8 Rep + 1 Sobre Orígenes 1999!" % co_txt,
+		"min_rarity_rank": 3,
 		"target_set_id": "",
 		"target_card_id": "",
 		"target_rarity": "",
@@ -500,7 +555,7 @@ static func _build_bounty_template(
 		"min_grade_score": 10.0,
 		"require_error": false,
 		"payout_mult": 1.45,
-		"min_payout_usd": 65.0,
+		"min_payout_usd": 40.0,
 		"rep_reward": 8,
 		"bonus_vintage_pack": 1,
 		"created_day": day,

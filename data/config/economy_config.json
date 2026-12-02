@@ -51,6 +51,15 @@
       "amount": 6
     },
     {
+      "id": "eab_box_20",
+      "name": "Booster Box 20 Sobres Eclipse Abisal (-18%)",
+      "description": "Caja mayorista sellada de 20 sobres de Eclipse Abisal con descuento mayorista (-18%).",
+      "price_usd": 98.20,
+      "kind": "packs",
+      "set_id": "set_02_abyss",
+      "amount": 20
+    },
+    {
       "id": "sleeves_25",
       "name": "Paquete 25 Penny Sleeves",
       "description": "Fundas suaves transparentes que reducen el desgaste en manejo y correo.",

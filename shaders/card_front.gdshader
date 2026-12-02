@@ -18,6 +18,7 @@ uniform vec4 scratch_severities = vec4(0.0);
 
 varying vec3 v_tangent_vs;
 varying vec3 v_binormal_vs;
+varying vec3 v_foil_mask;
 
 const float INV_PI = 0.318309886;
 
@@ -114,6 +115,7 @@ void vertex() {
 void fragment() {
 	vec3 base_col = texture(albedo_tex, UV).rgb;
 	vec4 mask = finish_mode > 0 ? texture(mask_tex, UV) : vec4(0.0);
+	v_foil_mask = mask.rgb;
 	float seed_f = float(defect_seed % 1000) * 0.037;
 
 	// Relieve topográfico grabado (etched) para Secret Gold
@@ -240,9 +242,9 @@ void light() {
 		vec3 t_vs = normalize(v_tangent_vs);
 		vec3 b_vs = normalize(v_binormal_vs);
 
-		// Difracción holográfica cromática solo para acabados > 0 (ahorra muestreo en cartas estándar)
+		// Difracción holográfica cromática solo para acabados > 0 (reutiliza máscara del fragment)
 		if (finish_mode > 0) {
-			vec4 mask = texture(mask_tex, UV);
+			vec3 mask = v_foil_mask;
 			float view_tilt_x = dot(h, t_vs);
 			float view_tilt_y = dot(h, b_vs);
 			float holo_phase = view_tilt_x * 2.5 + view_tilt_y * 2.0;

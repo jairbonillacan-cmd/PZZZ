@@ -104,6 +104,47 @@ func _status_label(text: String) -> Label:
 	return l
 
 
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_ENTER_TREE:
+			var vp: Viewport = get_viewport()
+			if vp != null and not vp.size_changed.is_connected(_reposition):
+				vp.size_changed.connect(_reposition)
+			_reposition()
+		NOTIFICATION_EXIT_TREE:
+			var vp_exit: Viewport = get_viewport()
+			if vp_exit != null and vp_exit.size_changed.is_connected(_reposition):
+				vp_exit.size_changed.disconnect(_reposition)
+		NOTIFICATION_RESIZED:
+			_reposition()
+
+
+func _effective_phone_height() -> float:
+	if is_inside_tree():
+		var vp_h: float = get_viewport_rect().size.y
+		if vp_h > 120.0:
+			return clampf(minf(PHONE_SIZE.y, vp_h - 40.0), 360.0, PHONE_SIZE.y)
+	return PHONE_SIZE.y
+
+
+func _reposition() -> void:
+	if _frame == null:
+		return
+	var eff_h: float = _effective_phone_height()
+	var eff_w: float = PHONE_SIZE.x
+	if is_inside_tree():
+		var vp_w: float = get_viewport_rect().size.x
+		if vp_w > 120.0:
+			eff_w = minf(PHONE_SIZE.x, vp_w - 32.0)
+	var m_right: float = minf(MARGIN_RIGHT, 24.0) if eff_w < PHONE_SIZE.x else MARGIN_RIGHT
+	var m_bot: float = minf(MARGIN_BOTTOM, 16.0) if eff_h < PHONE_SIZE.y else MARGIN_BOTTOM
+	_frame.offset_left = -m_right - eff_w
+	_frame.offset_right = -m_right
+	if is_open and (_tween == null or not _tween.is_valid()):
+		_frame.offset_top = -m_bot - eff_h
+		_frame.offset_bottom = -m_bot
+
+
 func _exit_tree() -> void:
 	_kill_tween()
 
@@ -113,26 +154,30 @@ func open_phone(day: int) -> void:
 	is_open = true
 	visible = true
 	_kill_tween()
+	var eff_h: float = _effective_phone_height()
+	var m_bot: float = minf(MARGIN_BOTTOM, 16.0) if eff_h < PHONE_SIZE.y else MARGIN_BOTTOM
+	_reposition()
 	if HudStyle.is_headless() or not is_inside_tree():
-		_frame.offset_top = -MARGIN_BOTTOM - PHONE_SIZE.y
-		_frame.offset_bottom = -MARGIN_BOTTOM
+		_frame.offset_top = -m_bot - eff_h
+		_frame.offset_bottom = -m_bot
 		return
 	_frame.offset_top = 40.0
-	_frame.offset_bottom = 40.0 + PHONE_SIZE.y
+	_frame.offset_bottom = 40.0 + eff_h
 	_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_tween.tween_property(_frame, "offset_top", -MARGIN_BOTTOM - PHONE_SIZE.y, SLIDE_SECONDS)
-	_tween.tween_property(_frame, "offset_bottom", -MARGIN_BOTTOM, SLIDE_SECONDS)
+	_tween.tween_property(_frame, "offset_top", -m_bot - eff_h, SLIDE_SECONDS)
+	_tween.tween_property(_frame, "offset_bottom", -m_bot, SLIDE_SECONDS)
 
 
 func close_phone() -> void:
 	is_open = false
 	_kill_tween()
+	var eff_h: float = _effective_phone_height()
 	if HudStyle.is_headless() or not is_inside_tree():
 		visible = false
 		return
 	_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	_tween.tween_property(_frame, "offset_top", 40.0, SLIDE_SECONDS * 0.8)
-	_tween.tween_property(_frame, "offset_bottom", 40.0 + PHONE_SIZE.y, SLIDE_SECONDS * 0.8)
+	_tween.tween_property(_frame, "offset_bottom", 40.0 + eff_h, SLIDE_SECONDS * 0.8)
 	_tween.chain().tween_callback(func() -> void:
 		if not is_open:
 			visible = false

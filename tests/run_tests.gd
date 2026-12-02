@@ -44,6 +44,9 @@ func _initialize() -> void:
 	_test_per_set_dex_milestones()
 	await _test_audit_fixes_and_regressions()
 	await _test_3d_lifecycle_and_ui_state_regressions()
+	await _test_3d_convention_forum_walk_actors_and_inspection()
+	await _test_gameplay_ux_3d_polish_and_audit_wave2()
+	await _test_audit_wave3_forum_colliders_protections_and_ui_regressions()
 
 	CardMeshBuilder.clear_cached_mesh()
 	SlabMeshBuilder.clear_caches()
@@ -52,10 +55,12 @@ func _initialize() -> void:
 	CardRenderCache.clear_all()
 	Card3D.clear_caches()
 	BoosterPack3D.clear_caches()
+	PackDispenser.clear_caches()
 	PackOpeningController.clear_caches()
 	CardInspectionController.clear_caches()
 	StudioPropsBuilder.clear_caches()
 	ConventionBoothBuilder.clear_caches()
+	ConventionForumActors.clear_caches()
 	StudioThemeBuilder.clear_caches()
 	UiPalette.clear_caches()
 	HudStyle.clear_caches()
@@ -3644,6 +3649,156 @@ func _test_3d_lifecycle_and_ui_state_regressions() -> void:
 	await process_frame
 
 
+func _test_3d_convention_forum_walk_actors_and_inspection() -> void:
+	var card_db: Node = root.get_node_or_null("CardDatabase")
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	var events: Node = root.get_node_or_null("GameEvents")
+	if card_db == null or career == null or events == null:
+		return
+
+	career.reset_career(false)
+	var packed: PackedScene = load("res://scenes/room/desk_room.tscn") as PackedScene
+	var room: Node3D = packed.instantiate() as Node3D
+	root.add_child(room)
+	await process_frame
+	await physics_frame
+
+	career.enforce_costs_in_headless = true
+	career.profile.cash_usd = 800.0
+	career.profile.reputation_points = 120
+	var pca_cfg: Dictionary = card_db.call("get_grading_config", "PCA")
+	for fi: int in range(6):
+		var c_id: String = "gpr_00%d" % (fi + 3)
+		var ci: CardInstance = CardInstance.create_new("forum_slab_%d" % fi, c_id, "set_01_origins", "holo_foil", CardCondition.create_from_params(7800 + fi, 0.50, 0.50, 0.0, 0.0, 0.0))
+		GradingService.apply_grade_to_card(ci, pca_cfg)
+		career.inventory.register_new_card(ci, InventoryEntry.LOC_SLAB_VAULT, -1, 1)
+
+	var player: HybridPlayerController = room.get_node_or_null("Player") as HybridPlayerController
+	var hud: DeskHUD = room.get_node_or_null("DeskHUD") as DeskHUD
+	var booth: ConventionBoothBuilder = room.get_node_or_null("RoomGeometry/StudioDecor/ConventionBoothRig") as ConventionBoothBuilder
+	var inspect: CardInspectionController = room.get_node_or_null("DeskStation/CardInspectionRig") as CardInspectionController
+	var conv_m: ConventionHUDModal = hud.get_node_or_null("ConventionHUDModal") as ConventionHUDModal
+	var studio_pos_orig: Vector3 = player.global_position
+
+	# 1. Abrir Foro 3D (Regional Expo): arquitectura, 3 stands vecinos simultáneos, visitante 3D y multitud
+	player.set_convention_open(true)
+	conv_m._selected_tier_id = "regional_expo"
+	conv_m._auto_select_best_showcase()
+	conv_m._on_open_booth_pressed()
+	await process_frame
+
+	var has_arch: bool = (
+		booth.visible
+		and booth.get_node_or_null("ForumFloorBody") != null
+		and booth.get_node_or_null("ForumMainStage") is ConventionInteractable
+		and booth.get_node_or_null("ForumExitGate") is ConventionInteractable
+		and booth.get_node_or_null("GradingPavilionBooth") is ConventionInteractable
+		and booth.get_node_or_null("ForumCafeKiosk") is ConventionInteractable
+	)
+	var nb_count_open: int = booth.get_total_neighbor_displayed_count()
+	var visitor_present: bool = booth.get_active_visitor_node() != null
+	var crowd_cnt: int = booth.get_ambient_crowd_count()
+	_assert_true(
+		has_arch
+		and booth.get_displayed_card_count() >= 6
+		and nb_count_open >= 5
+		and visitor_present
+		and crowd_cnt >= 10,
+		"Foro 3D Convenciones: hall caminable con tarima/pabellón/salida, vitrina propia, 3 stands vecinos poblados, cliente 3D y multitud (%d)" % crowd_cnt,
+		"arch=%s disp=%d nb=%d vis=%s crowd=%d" % [str(has_arch), booth.get_displayed_card_count(), nb_count_open, str(visitor_present), crowd_cnt]
+	)
+
+	# 2. Caminar en primera persona dentro del Foro + física de piso + interacción con stands vecinos y mesa propia
+	conv_m.forum_roam_toggled.emit(true)
+	for _pf: int in range(4):
+		await physics_frame
+	var roam_ok: bool = (
+		player.is_in_forum_roam()
+		and player.current_mode == HybridPlayerController.Mode.FREE_ROAM
+		and not player.is_any_modal_open()
+		and conv_m.is_forum_roaming()
+		and not conv_m._bot_panel.visible
+		and player.global_position.z < -25.0
+		and player.global_position.y >= -0.05
+	)
+
+	events.emit_signal("convention_world_interacted", "grading_pavilion", -1)
+	events.emit_signal("convention_world_interacted", "main_stage", -1)
+	events.emit_signal("convention_world_interacted", "neighbor_booth", 1)
+	var nb_focus_ok: bool = (
+		not player.is_in_forum_roam()
+		and conv_m.get_exploring_neighbor_idx() == 1
+		and conv_m._bot_panel.visible
+	)
+	events.emit_signal("convention_world_interacted", "player_booth", -1)
+	var back_booth_ok: bool = (
+		not player.is_in_forum_roam()
+		and conv_m.get_exploring_neighbor_idx() == -1
+		and booth.get_total_neighbor_displayed_count() >= 5
+	)
+	_assert_true(
+		roam_ok and nb_focus_ok and back_booth_ok,
+		"Foro 3D Caminable: modo primera persona [Q], piso físico sólido e interacción con stands vecinos/mesa propia",
+		"roam=%s y=%.3f z=%.2f nb=%s back=%s" % [str(roam_ok), player.global_position.y, player.global_position.z, str(nb_focus_ok), str(back_booth_ok)]
+	)
+
+	# 3. Inspección 360° + UV dentro del Foro sin teletransportar al escritorio de casa
+	var fake_cond: CardCondition = CardCondition.create_used_condition(7901, "mixed")
+	fake_cond.authenticity_flag = "counterfeit"
+	var fake_card: CardInstance = CardInstance.create_new("forum_insp_fake", "gpr_009", "set_01_origins", "full_art_holo", fake_cond)
+	conv_m.inspect_convention_card_requested.emit(fake_card.to_dict(), "Carta Visitante", 42.0)
+	await process_frame
+	var in_forum_insp: bool = (
+		inspect.is_active()
+		and inspect.is_prospect_preview
+		and booth.visible
+		and not conv_m.visible
+		and inspect.get_hold_pivot() != null
+		and inspect.get_hold_pivot().global_position.z < -25.0
+	)
+	player.toggle_desk_uv_blacklight()
+	var uv_in_forum: bool = (
+		booth._booth_uv_light != null
+		and booth._booth_uv_light.visible
+		and inspect.inspected_card != null
+	)
+	player.toggle_desk_uv_blacklight()
+	inspect.end_inspection(true)
+	await process_frame
+	var returned_to_conv: bool = (not inspect.is_active()) and conv_m.visible and booth.visible
+	_assert_true(
+		in_forum_insp and uv_in_forum and returned_to_conv,
+		"Foro 3D Inspección 360°: gira cartas ajenas in-situ dentro del Foro con lámpara UV portátil y retorna a la mesa",
+		"in_forum=%s uv=%s ret=%s" % [str(in_forum_insp), str(uv_in_forum), str(returned_to_conv)]
+	)
+
+	# 4. Puerta de Salida cierra jornada -> Balance -> Restauración limpia del jugador al Estudio sin fugas
+	events.emit_signal("convention_world_interacted", "exit_gate", -1)
+	var summary_phase_ok: bool = (conv_m.current_phase == ConventionHUDModal.Phase.SUMMARY)
+	conv_m._on_summary_return_pressed()
+	await process_frame
+	var studio_restored_ok: bool = (
+		not booth.visible
+		and booth.get_displayed_card_count() == 0
+		and booth.get_total_neighbor_displayed_count() == 0
+		and booth.get_ambient_crowd_count() == 0
+		and booth.get_active_visitor_node() == null
+		and not player.is_in_forum_roam()
+		and not player.is_convention_open()
+		and player.global_position.distance_to(studio_pos_orig) < 0.15
+	)
+	_assert_true(
+		summary_phase_ok and studio_restored_ok,
+		"Foro 3D Salida y Limpieza: puerta de salida abre Balance, restaura pose del Estudio y libera todos los actores 3D",
+		"sum=%s rest=%s dist=%.3f" % [str(summary_phase_ok), str(studio_restored_ok), player.global_position.distance_to(studio_pos_orig)]
+	)
+
+	root.remove_child(room)
+	room.free()
+	career.enforce_costs_in_headless = false
+	career.reset_career(false)
+	await process_frame
+
 func _test_guided_first_day_tutorial_milestones() -> void:
 	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
 	if career == null:
@@ -3766,5 +3921,317 @@ func _test_per_set_dex_milestones() -> void:
 		and bool(claim.get("ok", false)),
 		"Metas de Set Dex por expansión: Eclipse Abisal cuenta sus propias especies y no afecta a Génesis",
 		"before=%d after=%s gpr=%d" % [int(before.get("current_value", -1)), str(after.get("can_claim", false)), int(gpr_master.get("current_value", -1))]
+	)
+	career.reset_career(false)
+
+
+func _test_gameplay_ux_3d_polish_and_audit_wave2() -> void:
+	var card_db: CardDatabaseManager = root.get_node_or_null("CardDatabase") as CardDatabaseManager
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if card_db == null or career == null:
+		return
+
+	# 1. SaveService active slot persistence round-trip en archivo temporal aislado (sin tocar saves del jugador)
+	var test_meta_path: String = "user://_test_career_meta.json"
+	var saved_ok: bool = SaveService.save_active_slot(3, test_meta_path)
+	var loaded_slot: int = SaveService.load_active_slot(test_meta_path)
+	if FileAccess.file_exists(test_meta_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_meta_path))
+	_assert_true(
+		saved_ok and loaded_slot == 3,
+		"Wave 2: SaveService persiste y restaura active_slot en career_meta.json",
+		"ok=%s loaded=%d" % [str(saved_ok), loaded_slot]
+	)
+
+	# 2. BoosterPack3D usa QuadMesh frontal dedicado ("PackFrontArt") sin recorte 3x2 + PackDispenser por set
+	var bp: BoosterPack3D = BoosterPack3D.new()
+	bp.set_id = "set_02_abyss"
+	bp.ensure_built()
+	var front_art: MeshInstance3D = bp.get_node_or_null("PackFrontArt") as MeshInstance3D
+	var has_quad: bool = front_art != null and (front_art.mesh is QuadMesh)
+	bp.free()
+	var disp: PackDispenser = PackDispenser.new()
+	var disp_body: MeshInstance3D = MeshInstance3D.new()
+	disp_body.name = "BoxBody"
+	disp_body.mesh = BoxMesh.new()
+	disp.add_child(disp_body)
+	career.reset_career(false)
+	career.profile.add_packs_for_set("set_02_abyss", 2)
+	career.set_selected_pack_set_id("set_02_abyss")
+	root.add_child(disp)
+	disp.sync_stock_visuals()
+	var themed_mat: Material = disp_body.get_surface_override_material(0)
+	var prompt_eab: String = disp.get_prompt_text()
+	root.remove_child(disp)
+	disp.free()
+	_assert_true(
+		has_quad and themed_mat is StandardMaterial3D and prompt_eab.find("EAB") >= 0,
+		"Wave 2: BoosterPack3D usa QuadMesh PackFrontArt y PackDispenser adapta material y prompt al set activo",
+		"quad=%s prompt=%s" % [str(has_quad), prompt_eab]
+	)
+
+	# 3. Economía: eab_box_20 presente y comprable (20 sobres set_02_abyss)
+	career.reset_career(false)
+	career.profile.cash_usd = 200.0
+	var eab_before: int = career.profile.get_packs_for_set("set_02_abyss")
+	var buy_box: Dictionary = career.purchase_shop_item("eab_box_20")
+	var eab_after: int = career.profile.get_packs_for_set("set_02_abyss")
+	_assert_true(
+		bool(buy_box.get("ok", false)) and (eab_after - eab_before) == 20,
+		"Wave 2: Tienda incluye eab_box_20 (+20 sobres Eclipse Abisal -18%)",
+		"ok=%s delta=%d" % [str(buy_box.get("ok", false)), eab_after - eab_before]
+	)
+
+	# 4. Protecciones ★ Favorita (quick_sell, crack_slab, VIP bounty) y Misprint (venta masiva de repetidas)
+	career.reset_career(false)
+	var cdef_com: CardDefinition = card_db.get_card_def("gpr_001")
+	var fav_slab: CardInstance = CardInstance.create_new("w2_fav_slab", "gpr_010", "set_01_origins", "holo_foil", CardCondition.create_from_params(11, 0.50, 0.50, 0.0, 0.0, 0.0))
+	GradingService.apply_grade_to_card(fav_slab, card_db.get_grading_config("PCA"))
+	career.inventory.register_new_card(fav_slab, InventoryEntry.LOC_SLAB_VAULT, -1, 1)
+	career.toggle_card_favorite("w2_fav_slab")
+	var qs_blocked: Dictionary = career.quick_sell_card_direct("w2_fav_slab")
+	var cr_blocked: Dictionary = career.crack_card_slab("w2_fav_slab")
+	var test_bounty: Dictionary = {"bounty_id": "b_w2", "target_company": "PCA", "min_grade_score": 9.0, "fulfilled": false}
+	var b_no_fav: Array[InventoryEntry] = BountyAuctionService.find_matching_slabs_for_bounty(test_bounty, career.inventory, card_db.get_cards_by_id_map(), false)
+	var b_with_fav: Array[InventoryEntry] = BountyAuctionService.find_matching_slabs_for_bounty(test_bounty, career.inventory, card_db.get_cards_by_id_map(), true)
+
+	var dupe_a: CardInstance = CardInstance.create_new("w2_d1", "gpr_001", "set_01_origins", "standard", CardCondition.create_from_params(21, 0.50, 0.50, 0.0, 0.0, 0.0))
+	var mp_cond: CardCondition = CardCondition.create_from_params(22, 0.72, 0.50, 0.02, 0.02, 0.02)
+	mp_cond.misprint_type = "factory_miscut"
+	var dupe_mp: CardInstance = CardInstance.create_new("w2_d_mp", "gpr_001", "set_01_origins", "standard", mp_cond)
+	var dupe_c: CardInstance = CardInstance.create_new("w2_d3", "gpr_001", "set_01_origins", "standard", CardCondition.create_from_params(23, 0.55, 0.55, 0.04, 0.04, 0.04))
+	career.inventory.register_new_card(dupe_a, InventoryEntry.LOC_BINDER, -1, 1)
+	career.inventory.register_new_card(dupe_mp, InventoryEntry.LOC_BINDER, -1, 1)
+	career.inventory.register_new_card(dupe_c, InventoryEntry.LOC_BINDER, -1, 1)
+	var dupe_prev: Dictionary = career.preview_duplicate_bulk(8.0)
+	var sell_uids_v: Variant = dupe_prev.get("sellable_uids", [])
+	var sell_uids: Array = sell_uids_v if sell_uids_v is Array else []
+	_assert_true(
+		not bool(qs_blocked.get("ok", true))
+		and not bool(cr_blocked.get("ok", true))
+		and b_no_fav.is_empty() and b_with_fav.size() == 1
+		and not sell_uids.has("w2_d_mp") and sell_uids.has("w2_d3"),
+		"Wave 2: Protección ★ Favorita (venta/crack/VIP) y protección Misprint en venta masiva de repetidas",
+		"qs=%s cr=%s b_no=%d b_yes=%d sell=%s" % [str(qs_blocked.get("ok")), str(cr_blocked.get("ok")), b_no_fav.size(), b_with_fav.size(), str(sell_uids)]
+	)
+
+	# 5. Contraoferta 1-shot en Mercado Online
+	var mock_offers: Array[Dictionary] = [
+		{"offer_id": "off_w2_test", "uid": "w2_d1", "card_name": cdef_com.name, "buyer_name": "Coleccionista", "offered_usd": 20.0, "asking_usd": 22.0, "market_val_usd": 20.0, "reason_note": "", "day_created": 1}
+	]
+	var mock_listings: Dictionary = {"w2_d1": {"uid": "w2_d1", "asking_price_usd": 22.0, "day_listed": 1}}
+	var cnt_1: Dictionary = MarketService.counter_buyer_offer("off_w2_test", mock_offers, mock_listings, 1)
+	var cnt_2: Dictionary = MarketService.counter_buyer_offer("off_w2_test", mock_offers, mock_listings, 1)
+	var one_shot_ok: bool = bool(cnt_1.get("ok", false)) and (not bool(cnt_2.get("ok", true)))
+	if bool(cnt_1.get("accepted", false)):
+		one_shot_ok = one_shot_ok and is_equal_approx(float(cnt_1.get("new_offer_usd", 0.0)), 22.0)
+	else:
+		one_shot_ok = one_shot_ok and bool(cnt_1.get("walked_away", false)) and mock_offers.is_empty()
+	_assert_true(
+		one_shot_ok,
+		"Wave 2: MarketService.counter_buyer_offer aplica contraoferta +10% en 1 solo intento sin bucle",
+		"c1=%s c2=%s" % [str(cnt_1), str(cnt_2)]
+	)
+
+	# 6. Convención: Rellenar vitrina mid-show actualiza Hype + cierre atómico evita replay en el mismo día
+	career.reset_career(false)
+	career.profile.cash_usd = 150.0
+	var c_sc1: CardInstance = CardInstance.create_new("w2_sc1", "gpr_010", "set_01_origins", "holo_foil", CardCondition.create_from_params(31, 0.50, 0.50, 0.0, 0.0, 0.0))
+	var c_sc2: CardInstance = CardInstance.create_new("w2_sc2", "gpr_010", "set_01_origins", "holo_foil", CardCondition.create_from_params(32, 0.50, 0.50, 0.0, 0.0, 0.0))
+	GradingService.apply_grade_to_card(c_sc2, card_db.get_grading_config("PCA"))
+	career.inventory.register_new_card(c_sc1, InventoryEntry.LOC_BINDER, -1, 1)
+	career.inventory.register_new_card(c_sc2, InventoryEntry.LOC_SLAB_VAULT, -1, 1)
+	var sc_init: Array[String] = ["w2_sc1"]
+	var st_conv: Dictionary = career.start_convention("local_meetup", sc_init, true)
+	var hype_before: int = int((career.active_convention.get("hype", {}) as Dictionary).get("hype_score", 0))
+	var add_arr: Array[String] = ["w2_sc2"]
+	var rf_res: Dictionary = career.refill_convention_showcase(add_arr)
+	var hype_after: int = int((career.active_convention.get("hype", {}) as Dictionary).get("hype_score", 0))
+	var day_before_end: int = career.profile.current_day
+	var c_modal: ConventionHUDModal = ConventionHUDModal.new()
+	root.add_child(c_modal)
+	await process_frame
+	c_modal.open_modal()
+	c_modal.trigger_finish_show()
+	var day_after_finish: int = career.profile.current_day
+	c_modal._on_summary_return_pressed()
+	var day_after_return: int = career.profile.current_day
+	root.remove_child(c_modal)
+	c_modal.free()
+	_assert_true(
+		bool(st_conv.get("ok", false)) and bool(rf_res.get("ok", false))
+		and hype_after > hype_before
+		and day_after_finish == day_before_end + 1 and day_after_return == day_after_finish,
+		"Wave 2: Convención permite rellenar vitrina mid-show (+Hype) y avanza exactamente +1 día al cerrar",
+		"hype=%d->%d days=%d->%d->%d" % [hype_before, hype_after, day_before_end, day_after_finish, day_after_return]
+	)
+
+	# 7. Envíos: incidentes muestran nombre legible + Ceremonia Slab por Slab en ShippingStationModal
+	career.reset_career(false)
+	career.profile.cash_usd = 200.0
+	var ship_uids: Array[String] = []
+	for si: int in range(6):
+		var c_sh: CardInstance = CardInstance.create_new("w2_sh_%d" % si, "gpr_010", "set_01_origins", "holo_foil", CardCondition.create_from_params(50 + si, 0.50, 0.50, 0.0, 0.0, 0.0))
+		c_sh.protection = "raw"
+		career.inventory.register_new_card(c_sh, InventoryEntry.LOC_BINDER, -1, 1)
+		ship_uids.append(c_sh.instance_uid)
+	var sub_res: Dictionary = career.submit_grading_batch(ship_uids, "CGA")
+	var sub_ord: GradingOrder = sub_res.get("order", null) as GradingOrder
+	var incidents_named_ok: bool = true
+	if sub_ord != null:
+		for note_s: String in sub_ord.transit_incidents:
+			if note_s.begins_with("gpr_"):
+				incidents_named_ok = false
+	for _d: int in range(4):
+		career.advance_day()
+	var s_modal: ShippingStationModal = ShippingStationModal.new()
+	root.add_child(s_modal)
+	await process_frame
+	s_modal.open_modal("orders")
+	s_modal._on_unbox_order_pressed(sub_ord.order_id if sub_ord != null else "")
+	var stage_started: bool = s_modal.is_reveal_stage_active()
+	s_modal.advance_reveal_step()
+	s_modal.show_reveal_summary()
+	var stage_ended: bool = not s_modal.is_reveal_stage_active()
+	root.remove_child(s_modal)
+	s_modal.free()
+	_assert_true(
+		bool(sub_res.get("ok", false)) and incidents_named_ok and stage_started and stage_ended,
+		"Wave 2: Incidentes usan nombre de carta y ShippingStationModal activa/avanza Ceremonia de Slabs",
+		"sub=%s named=%s start=%s end=%s" % [str(sub_res.get("ok")), str(incidents_named_ok), str(stage_started), str(stage_ended)]
+	)
+	career.reset_career(false)
+
+
+func _test_audit_wave3_forum_colliders_protections_and_ui_regressions() -> void:
+	var card_db: CardDatabaseManager = root.get_node_or_null("CardDatabase") as CardDatabaseManager
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if card_db == null or career == null:
+		return
+
+	# 1. Colliders del Foro 3D quedan bajo y=0.76m (cartas 3D clicables) + luz Tasación Intensa + atenuación UV de sala
+	var booth: ConventionBoothBuilder = ConventionBoothBuilder.new()
+	root.add_child(booth)
+	await process_frame
+	var pb_body: Node = booth.get_node_or_null("PlayerVendorBooth")
+	var pb_col: CollisionShape3D = pb_body.get_child(0) as CollisionShape3D if (pb_body != null and pb_body.get_child_count() > 0) else null
+	var pb_top_y: float = 9.0
+	if pb_col != null and pb_col.shape is BoxShape3D:
+		pb_top_y = pb_col.position.y + (pb_col.shape as BoxShape3D).size.y * 0.5
+	var nb_body: Node = booth.get_node_or_null("NeighborBooth_0")
+	var nb_col: CollisionShape3D = nb_body.get_child(0) as CollisionShape3D if (nb_body != null and nb_body.get_child_count() > 0) else null
+	var nb_top_y: float = 9.0
+	if nb_col != null and nb_col.shape is BoxShape3D:
+		nb_top_y = nb_col.position.y + (nb_col.shape as BoxShape3D).size.y * 0.5
+
+	var key_light: OmniLight3D = booth.get_node_or_null("ExpoKeyLight") as OmniLight3D
+	var hall_light: OmniLight3D = booth.get_node_or_null("ForumAtriumLight_0") as OmniLight3D
+	booth._on_lamp_mode_changed("Tasación Intensa", 5.2)
+	var high_e: float = key_light.light_energy if key_light != null else 0.0
+	var hall_norm_e: float = hall_light.light_energy if hall_light != null else 0.0
+	booth._on_uv_mode_changed(true)
+	var hall_uv_e: float = hall_light.light_energy if hall_light != null else 9.0
+	booth._on_uv_mode_changed(false)
+	root.remove_child(booth)
+	booth.free()
+	_assert_true(
+		pb_top_y <= 0.77 and nb_top_y <= 0.77 and high_e >= 2.5 and hall_uv_e < hall_norm_e * 0.5,
+		"Wave 3: Colliders del Foro <= 0.76m despejan cartas 3D, Tasación Intensa sube luz y UV atenúa sala",
+		"pb_top=%.3f nb_top=%.3f high=%.2f hall=%.2f->%.2f" % [pb_top_y, nb_top_y, high_e, hall_norm_e, hall_uv_e]
+	)
+
+	# 2. restore_studio_from_convention() no teletransporta cámara a (0,0,0) cuando nunca se entró a convención
+	var packed: PackedScene = load("res://scenes/room/desk_room.tscn") as PackedScene
+	var room: Node3D = packed.instantiate() as Node3D
+	root.add_child(room)
+	await process_frame
+	var player: HybridPlayerController = room.get_node_or_null("Player") as HybridPlayerController
+	var cam_ok: bool = false
+	if player != null:
+		player.enter_desk_station(true)
+		var cam: Camera3D = player.get_node_or_null("HeadPivot/Camera3D") as Camera3D
+		var pos_before: Vector3 = cam.global_position if cam != null else Vector3.ZERO
+		player.restore_studio_from_convention()
+		var pos_after: Vector3 = cam.global_position if cam != null else Vector3.ZERO
+		cam_ok = pos_before.length() > 0.3 and pos_before.distance_to(pos_after) < 0.01
+	root.remove_child(room)
+	room.free()
+	_assert_true(
+		cam_ok,
+		"Wave 3: restore_studio_from_convention() preserva cámara del escritorio si no hay convención activa"
+	)
+
+	# 3. Cooldown de contraoferta/rechazo sobrevive unlist+relist y ★ Favorita bloquea Mercado, VIP y Convención
+	career.reset_career(false)
+	career.profile.cash_usd = 200.0
+	var fav_c: CardInstance = CardInstance.create_new("w3_fav", "gpr_010", "set_01_origins", "holo_foil", CardCondition.create_from_params(71, 0.50, 0.50, 0.0, 0.0, 0.0))
+	GradingService.apply_grade_to_card(fav_c, card_db.get_grading_config("PCA"))
+	career.inventory.register_new_card(fav_c, InventoryEntry.LOC_SLAB_VAULT, -1, 1)
+	career.toggle_card_favorite("w3_fav")
+	var fav_list_ok: bool = career.list_card_for_sale("w3_fav", 50.0)
+	var b_arr: Array[Dictionary] = [{"bounty_id": "b_w3", "target_company": "PCA", "min_grade_score": 9.0, "fulfilled": false, "payout_mult": 1.4, "min_payout_usd": 20.0, "rep_reward": 3}]
+	var fav_bounty: Dictionary = BountyAuctionService.fulfill_bounty("b_w3", "w3_fav", b_arr, career.profile, career.inventory, card_db.get_cards_by_id_map(), card_db.get_all_grading_companies())
+	var fav_conv: Dictionary = career.start_convention("local_meetup", ["w3_fav"], true)
+
+	var mkt_c: CardInstance = CardInstance.create_new("w3_mkt", "gpr_010", "set_01_origins", "holo_foil", CardCondition.create_from_params(72, 0.50, 0.50, 0.0, 0.0, 0.0))
+	GradingService.apply_grade_to_card(mkt_c, card_db.get_grading_config("PCA"))
+	career.inventory.register_new_card(mkt_c, InventoryEntry.LOC_SLAB_VAULT, -1, 1)
+	career.list_card_for_sale("w3_mkt", 10.0)
+	career.market_cooldown_day_by_uid["w3_mkt"] = career.profile.current_day
+	career.unlist_card("w3_mkt")
+	career.list_card_for_sale("w3_mkt", 10.0)
+	var offers_after_relist: int = 0
+	for off_r: Dictionary in career.buyer_offers:
+		if str(off_r.get("uid", "")) == "w3_mkt":
+			offers_after_relist += 1
+	_assert_true(
+		not fav_list_ok and not bool(fav_bounty.get("ok", true)) and not bool(fav_conv.get("ok", true)) and offers_after_relist == 0,
+		"Wave 3: ★ Favorita bloqueada en Mercado/VIP/Convención y cooldown de rechazo persiste tras unlist+relist",
+		"list=%s vip=%s conv=%s relist_offers=%d" % [str(fav_list_ok), str(fav_bounty.get("ok")), str(fav_conv.get("ok")), offers_after_relist]
+	)
+
+	# 4. Cartas en vitrina de convención activa protegidas contra crack/quick_sell/list + next_bid_usd en subasta + close_modal limpia ceremonia
+	career.reset_career(false)
+	career.profile.cash_usd = 250.0
+	var sc_c: CardInstance = CardInstance.create_new("w3_conv_slab", "gpr_010", "set_01_origins", "holo_foil", CardCondition.create_from_params(81, 0.50, 0.50, 0.0, 0.0, 0.0))
+	GradingService.apply_grade_to_card(sc_c, card_db.get_grading_config("PCA"))
+	career.inventory.register_new_card(sc_c, InventoryEntry.LOC_SLAB_VAULT, -1, 1)
+	var conv_open: Dictionary = career.start_convention("local_meetup", ["w3_conv_slab"], true)
+	var conv_crack: Dictionary = career.crack_card_slab("w3_conv_slab")
+	var conv_qs: Dictionary = career.quick_sell_card_direct("w3_conv_slab")
+	var conv_list: bool = career.list_card_for_sale("w3_conv_slab", 40.0)
+
+	var test_lot: Dictionary = {
+		"lot_id": "lot_w3",
+		"title": "Test Lot",
+		"card_name": "Aetherion Prime",
+		"current_bid_usd": 20.0,
+		"min_increment_usd": 5.0,
+		"rival_max_usd": 80.0,
+		"rounds_left": 3,
+		"rival_name": "Rival",
+		"status": "open",
+		"card_dict": sc_c.to_dict(),
+	}
+	var auc_lots: Array[Dictionary] = [test_lot]
+	var bid_res: Dictionary = BountyAuctionService.place_auction_bid("lot_w3", auc_lots, career.profile, career.inventory)
+	var bid_next_ok: bool = bool(bid_res.get("ok", false)) and float(bid_res.get("next_bid_usd", 0.0)) > 25.0
+
+	var ship_m: ShippingStationModal = ShippingStationModal.new()
+	root.add_child(ship_m)
+	await process_frame
+	ship_m._reveal_stage_active = true
+	ship_m.close_modal()
+	var cer_closed: bool = not ship_m.is_reveal_stage_active()
+	root.remove_child(ship_m)
+	ship_m.free()
+
+	_assert_true(
+		bool(conv_open.get("ok", false)) and not bool(conv_crack.get("ok", true)) and not bool(conv_qs.get("ok", true)) and not conv_list and bid_next_ok and cer_closed,
+		"Wave 3: Vitrina activa bloquea crack/venta/listado, subasta reporta next_bid_usd y close_modal cierra ceremonia",
+		"open=%s cr=%s qs=%s list=%s bid_next=%.2f cer_closed=%s" % [
+			str(conv_open.get("ok")), str(conv_crack.get("ok")), str(conv_qs.get("ok")),
+			str(conv_list), float(bid_res.get("next_bid_usd", 0.0)), str(cer_closed),
+		]
 	)
 	career.reset_career(false)

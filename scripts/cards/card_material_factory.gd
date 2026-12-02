@@ -76,6 +76,10 @@ static func clear_cached_shaders() -> void:
 	_back_shader = null
 
 
+static func clear_caches() -> void:
+	clear_cached_shaders()
+
+
 static func _apply_condition_uniforms(mat: ShaderMaterial, cond: CardCondition) -> void:
 	mat.set_shader_parameter("surface_wear", cond.get_effective_surface_wear())
 	mat.set_shader_parameter("edge_wear", clampf(cond.edge_wear, 0.0, 1.0))

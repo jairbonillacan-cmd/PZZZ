@@ -30,7 +30,9 @@ static func list_card_for_sale(
 	var entry: InventoryEntry = inventory.get_entry(uid)
 	if entry == null or entry.card == null:
 		return false
-	if entry.location == InventoryEntry.LOC_IN_GRADING:
+	if entry.location == InventoryEntry.LOC_IN_GRADING or entry.location == InventoryEntry.LOC_LISTED_FOR_SALE:
+		return false
+	if entry.is_favorite:
 		return false
 
 	entry.location = InventoryEntry.LOC_LISTED_FOR_SALE
@@ -72,7 +74,9 @@ static func generate_offers_for_listings(
 	grading_companies: Dictionary,
 	market_cfg: Dictionary,
 	force_immediate: bool = false,
-	wall_case_bonus: bool = false
+	wall_case_bonus: bool = false,
+	price_cfg: Dictionary = {},
+	cooldown_day_by_uid: Dictionary = {}
 ) -> Array[Dictionary]:
 	var created: Array[Dictionary] = []
 	if inventory == null or listings.is_empty():
@@ -111,12 +115,15 @@ static func generate_offers_for_listings(
 		if not (raw_list_data is Dictionary):
 			continue
 		var list_data: Dictionary = raw_list_data
-		if not force_immediate and int(list_data.get("rejected_day", -1)) == day:
+		if not force_immediate and (int(list_data.get("rejected_day", -1)) == day or int(cooldown_day_by_uid.get(uid, -1)) == day):
 			continue
 		var asking: float = float(list_data.get("asking_price_usd", 1.0))
 
 		var market_val: float = inventory.estimate_entry_value(entry, defs_by_id, grading_companies, "PCA")
-		if card_def.element == hot_elem:
+		if not price_cfg.is_empty():
+			var mkt_idx: float = PriceGuideService.market_index(card_def, card.finish, day, price_cfg, market_cfg)
+			market_val = snappedf(market_val * mkt_idx, 0.01)
+		elif card_def.element == hot_elem:
 			market_val = snappedf(market_val * hot_mult, 0.01)
 		if wall_case_bonus and market_val > 0.0:
 			market_val = snappedf(market_val * 1.05, 0.01)
@@ -191,6 +198,57 @@ static func generate_offers_for_listings(
 	return created
 
 
+static func counter_buyer_offer(
+	offer_id: String,
+	offers: Array[Dictionary],
+	listings: Dictionary,
+	current_day: int,
+	cooldown_day_by_uid: Dictionary = {}
+) -> Dictionary:
+	var found_idx: int = -1
+	for i: int in range(offers.size()):
+		if str(offers[i].get("offer_id", "")) == offer_id:
+			found_idx = i
+			break
+	if found_idx < 0:
+		return {"ok": false, "accepted": false, "walked_away": false, "reason": "Oferta no encontrada."}
+	var offer: Dictionary = offers[found_idx]
+	if bool(offer.get("countered", false)):
+		return {"ok": false, "accepted": false, "walked_away": false, "reason": "Ya enviaste una contraoferta a este comprador."}
+
+	var buyer_lbl: String = str(offer.get("buyer_name", "Comprador"))
+	var prev_usd: float = float(offer.get("offered_usd", 0.0))
+	var new_usd: float = snappedf(maxf(prev_usd + 0.05, prev_usd * 1.10), 0.01)
+	var offer_day: int = int(offer.get("day_created", current_day))
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = absi(offer_id.hash()) ^ (offer_day * 7919 + 41)
+	if rng.randf() < 0.65:
+		offer["offered_usd"] = new_usd
+		offer["countered"] = true
+		offer["reason_note"] = "¡Aceptó tu contraoferta +10%% ($%.2f)!" % new_usd
+		return {
+			"ok": true,
+			"accepted": true,
+			"walked_away": false,
+			"new_offer_usd": new_usd,
+			"reason": "¡%s aceptó tu contraoferta +10%% ($%.2f)! Ahora puedes aceptarla y cobrar." % [buyer_lbl, new_usd],
+		}
+
+	var uid: String = str(offer.get("uid", ""))
+	offers.remove_at(found_idx)
+	if not uid.is_empty():
+		cooldown_day_by_uid[uid] = current_day
+		if listings.has(uid) and listings[uid] is Dictionary:
+			(listings[uid] as Dictionary)["rejected_day"] = current_day
+	return {
+		"ok": true,
+		"accepted": false,
+		"walked_away": true,
+		"new_offer_usd": prev_usd,
+		"reason": "%s rechazó tu contraoferta +10%% y se retiró. Tu carta sigue publicada." % buyer_lbl,
+	}
+
+
 static func accept_offer(
 	offer_id: String,
 	offers: Array[Dictionary],
@@ -217,6 +275,8 @@ static func accept_offer(
 		offers.remove_at(found_idx)
 		listings.erase(uid)
 		return {"ok": false, "payout_usd": 0.0, "damaged_in_mail": false, "reason": "La carta ya no está en tu inventario."}
+	if entry.is_favorite:
+		return {"ok": false, "payout_usd": 0.0, "damaged_in_mail": false, "reason": "Carta protegida (★ Favorita): quita la estrella antes de venderla."}
 
 	var buyer_lbl: String = str(offer.get("buyer_name", "Comprador"))
 	var card_lbl: String = str(offer.get("card_name", uid))

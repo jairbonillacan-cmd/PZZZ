@@ -58,6 +58,11 @@ var _shipping_open: bool = false
 var _convention_open: bool = false
 var _main_menu_open: bool = false
 var _in_convention_camera: bool = false
+var _in_forum_roam: bool = false
+var _has_saved_studio_pose: bool = false
+var _saved_studio_pos: Vector3 = Vector3.ZERO
+var _saved_studio_rot_y: float = 0.0
+var _saved_studio_pitch: float = -0.08
 var _pre_convention_cam_tf: Transform3D = Transform3D.IDENTITY
 var _pre_convention_fov: float = 70.0
 
@@ -252,8 +257,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event.is_action_pressed("toggle_settings"):
-		if _convention_open and _in_convention_camera:
-			return
 		_close_other_modals("settings")
 		set_settings_open(not _settings_open)
 		return
@@ -278,8 +281,42 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_shipping_open(false)
 		return
 
+	_resolve_station()
+	if _desk_station != null and _desk_station.is_inspecting():
+		_desk_station.handle_inspection_input(event)
+		return
+
 	if _convention_open:
-		if event.is_action_pressed("station_exit") and not _in_convention_camera:
+		if _in_forum_roam:
+			if event.is_action_pressed("fast_rip") or event.is_action_pressed("station_exit"):
+				_emit_convention_world_interacted("player_booth", -1)
+				return
+			if event.is_action_pressed("toggle_binder"):
+				set_binder_open(true)
+				return
+			if event.is_action_pressed("toggle_market") or event.is_action_pressed("toggle_shipping"):
+				return
+			_handle_free_roam_input(event)
+			return
+		if _in_convention_camera:
+			if event.is_action_pressed("fast_rip"):
+				_emit_convention_world_interacted("toggle_roam", -1)
+				return
+			if event.is_action_pressed("toggle_lamp"):
+				toggle_desk_lamp()
+				return
+			if event.is_action_pressed("toggle_uv"):
+				toggle_desk_uv_blacklight()
+				return
+			if event.is_action_pressed("station_exit"):
+				_emit_convention_world_interacted("escape_booth", -1)
+				return
+			if event is InputEventMouseButton:
+				var mb_c: InputEventMouseButton = event
+				if mb_c.button_index == MOUSE_BUTTON_LEFT and mb_c.pressed:
+					_try_click_convention_card(mb_c.position)
+					return
+		elif event.is_action_pressed("station_exit"):
 			set_convention_open(false)
 		return
 
@@ -335,7 +372,7 @@ func _physics_process(delta: float) -> void:
 
 
 func is_any_modal_open() -> bool:
-	return _main_menu_open or _settings_open or _binder_open or _market_open or _shipping_open or _convention_open
+	return _main_menu_open or _settings_open or _binder_open or _market_open or _shipping_open or (_convention_open and not _in_forum_roam)
 
 
 ## El cel no es un modal exclusivo: se abre encima de la convención, el álbum o la estación sin cerrarlos.
@@ -442,6 +479,19 @@ func is_convention_open() -> bool:
 	return _convention_open
 
 
+func is_in_forum_roam() -> bool:
+	return _in_forum_roam
+
+
+func save_studio_pose_if_needed() -> void:
+	if _has_saved_studio_pose:
+		return
+	_has_saved_studio_pose = true
+	_saved_studio_pos = global_position
+	_saved_studio_rot_y = rotation.y
+	_saved_studio_pitch = _pitch
+
+
 func set_convention_open(open: bool) -> void:
 	if _convention_open == open:
 		return
@@ -451,11 +501,106 @@ func set_convention_open(open: bool) -> void:
 	if _convention_open:
 		_is_focus_zooming = false
 	else:
-		exit_convention_camera()
+		if _in_forum_roam or _has_saved_studio_pose:
+			restore_studio_from_convention()
+		else:
+			exit_convention_camera()
 	var events: Node = get_node_or_null("/root/GameEvents")
 	if events != null and events.has_signal("convention_modal_toggled"):
 		events.emit_signal("convention_modal_toggled", _convention_open)
 	_sync_modal_mouse_mode()
+
+
+func enter_convention_forum_roam(spawn_global_pos: Vector3, yaw_rad: float = 0.0) -> void:
+	if current_mode != Mode.FREE_ROAM:
+		exit_desk_station(true)
+	save_studio_pose_if_needed()
+	_kill_active_tween()
+	_in_convention_camera = false
+	_in_forum_roam = true
+	_is_focus_zooming = false
+	_focus_weight = 0.0
+	_crouch_toggled = false
+	_was_crouching = false
+	_look_yaw_lag = 0.0
+	_look_pitch_lag = 0.0
+	_yaw_vel_smooth = 0.0
+	_turn_roll = 0.0
+	velocity = Vector3.ZERO
+	_motion_rig.reset()
+	_update_capsule_height()
+
+	global_position = spawn_global_pos
+	rotation = Vector3(0.0, yaw_rad, 0.0)
+	_pitch = -0.06
+	_prev_physics_pos = global_position
+	_curr_physics_pos = global_position
+	_visual_body_pos = global_position
+	if _head_pivot != null:
+		_head_pivot.global_position = global_position + Vector3(0.0, _motion_rig.eye_height, 0.0)
+		_head_pivot.rotation = Vector3(_pitch, 0.0, 0.0)
+	if _camera != null:
+		_camera.transform = Transform3D.IDENTITY
+		_camera.fov = _get_free_roam_fov()
+	current_mode = Mode.FREE_ROAM
+	_set_prompt("", false)
+	_sync_modal_mouse_mode()
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and events.has_signal("convention_roam_changed"):
+		events.emit_signal("convention_roam_changed", true)
+
+
+func return_to_convention_booth(anchor: Marker3D) -> void:
+	var was_roaming: bool = _in_forum_roam
+	_in_forum_roam = false
+	_is_focus_zooming = false
+	_focus_weight = 0.0
+	_set_prompt("", false)
+	enter_convention_camera(anchor)
+	if was_roaming:
+		var events: Node = get_node_or_null("/root/GameEvents")
+		if events != null and events.has_signal("convention_roam_changed"):
+			events.emit_signal("convention_roam_changed", false)
+
+
+func restore_studio_from_convention() -> void:
+	if not _in_forum_roam and not _in_convention_camera and not _has_saved_studio_pose:
+		return
+	var was_roaming: bool = _in_forum_roam
+	_kill_active_tween()
+	_in_forum_roam = false
+	_in_convention_camera = false
+	_is_focus_zooming = false
+	_focus_weight = 0.0
+	_crouch_toggled = false
+	_was_crouching = false
+	velocity = Vector3.ZERO
+	_motion_rig.reset()
+	_update_capsule_height()
+	if _has_saved_studio_pose:
+		global_position = _saved_studio_pos
+		rotation = Vector3(0.0, _saved_studio_rot_y, 0.0)
+		_pitch = _saved_studio_pitch
+		_has_saved_studio_pose = false
+	_prev_physics_pos = global_position
+	_curr_physics_pos = global_position
+	_visual_body_pos = global_position
+	if _head_pivot != null:
+		_head_pivot.global_position = global_position + Vector3(0.0, _motion_rig.eye_height, 0.0)
+		_head_pivot.rotation = Vector3(_pitch, 0.0, 0.0)
+	if _camera != null:
+		if current_mode == Mode.FREE_ROAM:
+			_camera.transform = Transform3D.IDENTITY
+			_camera.fov = _get_free_roam_fov()
+		else:
+			_camera.global_transform = _pre_convention_cam_tf
+			_camera.fov = _pre_convention_fov
+	_set_prompt("", false)
+	_sync_modal_mouse_mode()
+	if was_roaming:
+		var events: Node = get_node_or_null("/root/GameEvents")
+		if events != null and events.has_signal("convention_roam_changed"):
+			events.emit_signal("convention_roam_changed", false)
 
 
 func enter_convention_camera(anchor: Marker3D) -> void:
@@ -522,7 +667,8 @@ func _close_other_modals(except_name: String) -> void:
 	if except_name != "shipping" and _shipping_open:
 		set_shipping_open(false)
 	if except_name != "convention" and _convention_open:
-		set_convention_open(false)
+		if not (except_name == "settings" or (_in_forum_roam and except_name == "binder")):
+			set_convention_open(false)
 
 
 func _sync_modal_mouse_mode() -> void:
@@ -934,9 +1080,9 @@ func _process_free_roam_movement(delta: float) -> void:
 	if is_crouching != _was_crouching:
 		_was_crouching = is_crouching
 		if not _is_headless():
-			var audio_c: Node = get_node_or_null("/root/DeskAudio")
-			if audio_c != null and audio_c.has_method("play_crouch_shift"):
-				audio_c.call("play_crouch_shift", is_crouching)
+			var audio_c: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
+			if audio_c != null:
+				audio_c.play_crouch_shift(is_crouching)
 
 	var bob_enabled: bool = _is_head_bob_enabled()
 	var res: Dictionary = _motion_rig.step_motion(
@@ -967,12 +1113,17 @@ func _process_free_roam_movement(delta: float) -> void:
 	_update_capsule_height()
 
 	if bool(res.get("step_triggered", false)) and not _is_headless():
-		var audio: Node = get_node_or_null("/root/DeskAudio")
+		var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 		if audio != null:
-			var on_rug: bool = absf(global_position.x) <= 1.25 and global_position.z >= -1.25 and global_position.z <= 0.55
+			var on_rug: bool = false
+			if _in_forum_roam:
+				var fz: float = global_position.z - ConventionBoothBuilder.BOOTH_ORIGIN.z
+				on_rug = (absf(global_position.x) <= 1.75 and fz >= -8.0 and fz <= 8.8) or (absf(global_position.x) <= 8.3 and fz >= -3.35 and fz <= -0.65)
+			else:
+				on_rug = absf(global_position.x) <= 1.25 and global_position.z >= -1.25 and global_position.z <= 0.55
 			var step_int: float = float(res.get("step_intensity", 0.8))
 			var step_ft: int = int(res.get("step_foot", 0))
-			audio.call("play_footstep", on_rug, step_int, step_ft)
+			audio.play_footstep(on_rug, step_int, step_ft)
 
 
 func _update_capsule_height() -> void:
@@ -1013,14 +1164,19 @@ func _update_center_raycast() -> void:
 
 	var origin: Vector3 = _head_pivot.global_position if _head_pivot != null else _camera.global_position
 	var forward: Vector3 = -_camera.global_transform.basis.z
-	var hit: Dictionary = _cast_interact_ray(origin, origin + forward * interaction_distance)
+	var ray_dist: float = 2.85 if _in_forum_roam else interaction_distance
+	var hit: Dictionary = _cast_interact_ray(origin, origin + forward * ray_dist)
 	if hit.is_empty():
 		_current_target = null
 		_set_prompt("", false)
 		return
 
 	var collider: Variant = hit.get("collider", null)
-	if collider is DeskLamp:
+	if collider is ConventionInteractable:
+		var ci: ConventionInteractable = collider
+		_current_target = ci
+		_set_prompt(ci.get_prompt_text(), true)
+	elif collider is DeskLamp:
 		var lamp: DeskLamp = collider
 		_current_target = lamp
 		_set_prompt(lamp.get_prompt_text(), true)
@@ -1046,6 +1202,23 @@ func _update_center_raycast() -> void:
 		_set_prompt(door.get_prompt_text(), true)
 	elif collider is Card3D:
 		var c3d: Card3D = collider
+		if _in_forum_roam:
+			var booth: ConventionBoothBuilder = get_node_or_null("../RoomGeometry/StudioDecor/ConventionBoothRig") as ConventionBoothBuilder
+			if booth != null and booth.has_showcase_card(c3d):
+				_current_target = c3d
+				_set_prompt("[E / Clic] Atender Mi Mesa", true)
+			elif booth != null:
+				var nb_i: int = booth.get_neighbor_booth_index_for_card(c3d)
+				if nb_i >= 0:
+					_current_target = c3d
+					_set_prompt("[E / Clic] Examinar Stand Vecino #%d" % (nb_i + 1), true)
+				else:
+					_current_target = null
+					_set_prompt("", false)
+			else:
+				_current_target = null
+				_set_prompt("", false)
+			return
 		_current_target = c3d
 		_resolve_station()
 		if _desk_station != null and _desk_station.is_card_on_shelf(c3d):
@@ -1061,6 +1234,14 @@ func _update_center_raycast() -> void:
 			_set_prompt("[E / Clic] Ver repisa de trofeos", true)
 		else:
 			_set_prompt("[E / Clic] Sentarse en el escritorio", true)
+	elif collider is StaticBody3D and (collider as StaticBody3D).has_meta("interact_action"):
+		var meta_act: String = str((collider as StaticBody3D).get_meta("interact_action", ""))
+		if meta_act == "toggle_uv":
+			_current_target = collider
+			_set_prompt("[E / Clic] Alternar Escáner UV Forense [U]", true)
+		else:
+			_current_target = null
+			_set_prompt("", false)
 	else:
 		_current_target = null
 		_set_prompt("", false)
@@ -1082,7 +1263,10 @@ func _cast_interact_ray(from_pos: Vector3, to_pos: Vector3) -> Dictionary:
 func _interact_with_target(target: Object) -> void:
 	if target == null or not is_instance_valid(target):
 		return
-	if target is DeskLamp:
+	if target is ConventionInteractable:
+		var ci: ConventionInteractable = target
+		_emit_convention_world_interacted(ci.interact_kind, ci.booth_index)
+	elif target is DeskLamp:
 		var lamp: DeskLamp = target
 		lamp.interact()
 	elif target is PackDispenser:
@@ -1096,6 +1280,15 @@ func _interact_with_target(target: Object) -> void:
 	elif target is StudioDoor:
 		set_convention_open(true)
 	elif target is Card3D:
+		if _in_forum_roam:
+			var booth: ConventionBoothBuilder = get_node_or_null("../RoomGeometry/StudioDecor/ConventionBoothRig") as ConventionBoothBuilder
+			if booth != null and booth.has_showcase_card(target as Card3D):
+				_emit_convention_world_interacted("player_booth", -1)
+			elif booth != null:
+				var nb_i: int = booth.get_neighbor_booth_index_for_card(target as Card3D)
+				if nb_i >= 0:
+					_emit_convention_world_interacted("neighbor_booth", nb_i)
+			return
 		_resolve_station()
 		if _desk_station != null and _desk_station.is_card_on_shelf(target as Card3D):
 			enter_desk_station(false, StationView.TROPHY_SHELF)
@@ -1109,6 +1302,39 @@ func _interact_with_target(target: Object) -> void:
 		elif zone.target_view == "TROPHY_SHELF":
 			target_v = StationView.TROPHY_SHELF
 		enter_desk_station(false, target_v)
+	elif target is StaticBody3D and (target as StaticBody3D).has_meta("interact_action"):
+		if str((target as StaticBody3D).get_meta("interact_action", "")) == "toggle_uv":
+			toggle_desk_uv_blacklight()
+
+
+func _try_click_convention_card(screen_pos: Vector2) -> void:
+	if _camera == null or get_world_3d() == null:
+		return
+	var origin: Vector3 = _camera.project_ray_origin(screen_pos)
+	var dir: Vector3 = _camera.project_ray_normal(screen_pos)
+	var hit: Dictionary = _cast_interact_ray(origin, origin + dir * 7.5)
+	if hit.is_empty():
+		return
+	var col_v: Variant = hit.get("collider", null)
+	if not (col_v is Card3D):
+		return
+	var c3d: Card3D = col_v as Card3D
+	var booth: ConventionBoothBuilder = get_node_or_null("../RoomGeometry/StudioDecor/ConventionBoothRig") as ConventionBoothBuilder
+	if booth == null:
+		return
+	var sc_idx: int = booth.get_showcase_index_for_card(c3d)
+	if sc_idx >= 0:
+		_emit_convention_world_interacted("inspect_showcase_card", sc_idx)
+		return
+	var nb_flat: int = booth.get_neighbor_card_flat_index(c3d)
+	if nb_flat >= 0:
+		_emit_convention_world_interacted("inspect_neighbor_card", nb_flat)
+
+
+func _emit_convention_world_interacted(kind: String, booth_idx: int) -> void:
+	var events: Node = get_node_or_null("/root/GameEvents")
+	if events != null and events.has_signal("convention_world_interacted"):
+		events.emit_signal("convention_world_interacted", kind, booth_idx)
 
 
 func _update_station_parallax(delta: float) -> void:
@@ -1303,24 +1529,14 @@ func _apply_mouse_mode_for_state(target_mode: Mode) -> void:
 
 
 func _refresh_cached_settings() -> void:
-	var app_settings: Node = get_node_or_null("/root/AppSettings")
+	var app_settings: AppSettingsManager = get_node_or_null("/root/AppSettings") as AppSettingsManager
 	if app_settings == null:
 		return
-	var v_sens: Variant = app_settings.get("mouse_sensitivity")
-	if v_sens is float or v_sens is int:
-		_cached_mouse_sens = float(v_sens)
-	var v_fov: Variant = app_settings.get("fps_fov")
-	if v_fov is float or v_fov is int:
-		_cached_fps_fov = float(v_fov)
-	var v_bob: Variant = app_settings.get("head_bob_enabled")
-	if v_bob is bool:
-		_cached_head_bob = v_bob
-	var v_smooth: Variant = app_settings.get("camera_smoothing_enabled")
-	if v_smooth is bool:
-		_cached_cam_smooth = v_smooth
-	var v_inv: Variant = app_settings.get("invert_y_axis")
-	if v_inv is bool:
-		_cached_invert_y = v_inv
+	_cached_mouse_sens = app_settings.mouse_sensitivity
+	_cached_fps_fov = app_settings.fps_fov
+	_cached_head_bob = app_settings.head_bob_enabled
+	_cached_cam_smooth = app_settings.camera_smoothing_enabled
+	_cached_invert_y = app_settings.invert_y_axis
 
 
 func _get_mouse_sensitivity() -> float:

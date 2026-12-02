@@ -89,12 +89,22 @@ func _build_ui() -> void:
 	backdrop.color = Color(UiPalette.INK, 0.72)
 	add_child(backdrop)
 
-	var center: CenterContainer = CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
+	var margin: MarginContainer = MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 36)
+	margin.add_theme_constant_override("margin_top", 24)
+	margin.add_theme_constant_override("margin_right", 36)
+	margin.add_theme_constant_override("margin_bottom", 24)
+	add_child(margin)
+
+	var hcenter: HBoxContainer = HBoxContainer.new()
+	hcenter.alignment = BoxContainer.ALIGNMENT_CENTER
+	hcenter.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	margin.add_child(hcenter)
 
 	var panel: PanelContainer = PanelContainer.new()
 	panel.custom_minimum_size = Vector2(540.0, 0.0)
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var style: StyleBoxFlat = StyleBoxFlat.new()
 	style.bg_color = UiPalette.PANEL
 	style.border_color = UiPalette.LINE
@@ -102,13 +112,13 @@ func _build_ui() -> void:
 	style.set_corner_radius_all(8)
 	style.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
 	style.shadow_size = 18
-	style.set_content_margin_all(22)
+	style.set_content_margin_all(20)
 	panel.add_theme_stylebox_override("panel", style)
-	center.add_child(panel)
+	hcenter.add_child(panel)
 
-	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 12)
-	panel.add_child(vbox)
+	var outer_vb: VBoxContainer = VBoxContainer.new()
+	outer_vb.add_theme_constant_override("separation", 10)
+	panel.add_child(outer_vb)
 
 	var title: Label = Label.new()
 	title.text = "PAUSA Y AJUSTES — DEKIMON TCG"
@@ -116,10 +126,21 @@ func _build_ui() -> void:
 	title.add_theme_font_size_override("font_size", 20)
 	title.add_theme_color_override("font_color", UiPalette.PAPER)
 	title.add_theme_font_override("font", UiPalette.font_bold())
-	vbox.add_child(title)
+	outer_vb.add_child(title)
 
 	var sep1: HSeparator = HSeparator.new()
-	vbox.add_child(sep1)
+	outer_vb.add_child(sep1)
+
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size = Vector2(520.0, 180.0)
+	outer_vb.add_child(scroll)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", 10)
+	scroll.add_child(vbox)
 
 	# 1. Calidad gráfica
 	var q_row: HBoxContainer = _make_row("Calidad Gráfica (Rendimiento):")
@@ -246,9 +267,12 @@ func _build_ui() -> void:
 	controls_hint.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
 	vbox.add_child(controls_hint)
 
+	var sep_foot: HSeparator = HSeparator.new()
+	outer_vb.add_child(sep_foot)
+
 	var save_row: HBoxContainer = HBoxContainer.new()
 	save_row.add_theme_constant_override("separation", 10)
-	vbox.add_child(save_row)
+	outer_vb.add_child(save_row)
 
 	_btn_save_now = Button.new()
 	_btn_save_now.text = "Guardar Partida"
@@ -272,7 +296,7 @@ func _build_ui() -> void:
 	btn_resume.text = "Continuar"
 	btn_resume.custom_minimum_size = Vector2(0.0, 38.0)
 	btn_resume.pressed.connect(func() -> void: resume_requested.emit())
-	vbox.add_child(btn_resume)
+	outer_vb.add_child(btn_resume)
 
 
 func _make_row(label_text: String) -> HBoxContainer:

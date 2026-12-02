@@ -35,13 +35,21 @@ func _init() -> void:
 
 
 func configure(context_tag: String, asking_price: float) -> void:
-	var is_market: bool = context_tag == "market"
+	var show_primary: bool = false
+	var primary_label: String = "Comprar"
 	match context_tag:
 		"market":
 			_caption.text = "CAZA RAW · REVISA ANTES DE PAGAR"
+			show_primary = true
+			primary_label = "Comprar"
 		"auction":
 			_caption.text = "SUBASTA · INSPECCIÓN"
+			show_primary = asking_price > 0.0
+			primary_label = "Pujar"
 		_:
 			_caption.text = "CONVENCIÓN · INSPECCIÓN"
-	_btn_buy.visible = is_market
+			show_primary = asking_price > 0.0
+			primary_label = "Comprar"
+	_btn_buy.visible = show_primary
+	_btn_buy.set_label(primary_label)
 	_btn_buy.set_badge("$%.2f" % asking_price)

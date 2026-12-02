@@ -33,6 +33,14 @@ const CODE128_PATTERNS: Array[String] = [
 	"113222",
 ]
 
+static var _in_flight_slabs: Dictionary = {}
+static var _in_flight_fallbacks: Dictionary = {}
+
+
+static func clear_caches() -> void:
+	_in_flight_slabs.clear()
+	_in_flight_fallbacks.clear()
+
 
 static func build_and_apply_labels(
 	owner_node: Node,
@@ -162,27 +170,33 @@ static func _bake_via_subviewports(
 	cache_key: String
 ) -> void:
 	var is_lga: bool = card_inst.grading_company.to_upper() == "LGA"
+	var tree: SceneTree = owner_node.get_tree() if owner_node != null else null
+	if tree == null or tree.root == null:
+		return
 
-	var vp_fa: SubViewport = _spawn_label_vp(owner_node, card_def, card_inst, value_usd, SIDE_FRONT, MODE_ALBEDO, is_lga)
-	var vp_ba: SubViewport = _spawn_label_vp(owner_node, card_def, card_inst, value_usd, SIDE_BACK, MODE_ALBEDO, is_lga)
+	# Placeholder CPU seguro compartido para evitar duplicar bakes en vuelo y liberar cada SubViewport en cuanto se lee.
+	var fallback_bundle: Dictionary = {}
+	var existing_fb: Variant = _in_flight_fallbacks.get(cache_key, null)
+	if existing_fb is Dictionary:
+		fallback_bundle = existing_fb as Dictionary
+	else:
+		fallback_bundle = _build_cpu_label_bundle(card_inst)
+		_in_flight_fallbacks[cache_key] = fallback_bundle
+	_apply_bundle_to_mats(fallback_bundle, front_mat, back_mat)
+
+	if _in_flight_slabs.has(cache_key):
+		(_in_flight_slabs[cache_key] as Array).append({"front": front_mat, "back": back_mat})
+		return
+	_in_flight_slabs[cache_key] = [{"front": front_mat, "back": back_mat}]
+
+	var vp_fa: SubViewport = _spawn_label_vp(tree.root, card_def, card_inst, value_usd, SIDE_FRONT, MODE_ALBEDO, is_lga)
+	var vp_ba: SubViewport = _spawn_label_vp(tree.root, card_def, card_inst, value_usd, SIDE_BACK, MODE_ALBEDO, is_lga)
 	var vp_fm: SubViewport = null
 	var vp_bm: SubViewport = null
 	if not is_lga:
-		vp_fm = _spawn_label_vp(owner_node, card_def, card_inst, value_usd, SIDE_FRONT, MODE_MASK, false)
-		vp_bm = _spawn_label_vp(owner_node, card_def, card_inst, value_usd, SIDE_BACK, MODE_MASK, false)
+		vp_fm = _spawn_label_vp(tree.root, card_def, card_inst, value_usd, SIDE_FRONT, MODE_MASK, false)
+		vp_bm = _spawn_label_vp(tree.root, card_def, card_inst, value_usd, SIDE_BACK, MODE_MASK, false)
 
-	if front_mat != null and is_instance_valid(front_mat):
-		front_mat.set_shader_parameter("albedo_tex", vp_fa.get_texture())
-		if vp_fm != null:
-			front_mat.set_shader_parameter("foil_mask_tex", vp_fm.get_texture())
-	if back_mat != null and is_instance_valid(back_mat):
-		back_mat.set_shader_parameter("albedo_tex", vp_ba.get_texture())
-		if vp_bm != null:
-			back_mat.set_shader_parameter("foil_mask_tex", vp_bm.get_texture())
-
-	var tree: SceneTree = owner_node.get_tree()
-	if tree == null:
-		return
 	await tree.process_frame
 	await tree.process_frame
 
@@ -210,9 +224,17 @@ static func _bake_via_subviewports(
 	if tex_bm != null:
 		bundle["back_mask"] = tex_bm
 
+	var waiters: Array = _in_flight_slabs.get(cache_key, []) as Array
+	_in_flight_slabs.erase(cache_key)
+	_in_flight_fallbacks.erase(cache_key)
 	if not bundle.is_empty():
 		CardRenderCache.put_slab_bundle(cache_key, bundle)
-		_apply_bundle_to_mats(bundle, front_mat, back_mat)
+		for w_v: Variant in waiters:
+			if w_v is Dictionary:
+				var wd: Dictionary = w_v
+				var fm_w: ShaderMaterial = wd.get("front", null) as ShaderMaterial
+				var bm_w: ShaderMaterial = wd.get("back", null) as ShaderMaterial
+				_apply_bundle_to_mats(bundle, fm_w, bm_w)
 
 	var vps: Array[Variant] = [vp_fa, vp_ba, vp_fm, vp_bm]
 	for vp_item: Variant in vps:
@@ -250,14 +272,15 @@ static func _readback_vp_texture(vp: SubViewport, tree: SceneTree) -> ImageTextu
 	await CardRenderCache.wait_for_readback_slot(tree)
 	if not is_instance_valid(vp):
 		return null
+	var result: ImageTexture = null
 	var vp_tex: ViewportTexture = vp.get_texture()
-	if vp_tex == null:
-		return null
-	var img: Image = vp_tex.get_image()
-	if img == null or img.is_empty():
-		return null
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
+	if vp_tex != null:
+		var img: Image = vp_tex.get_image()
+		if img != null and not img.is_empty():
+			img.generate_mipmaps()
+			result = ImageTexture.create_from_image(img)
+	vp.queue_free()
+	return result
 
 
 class SlabLabelCanvas extends Control:

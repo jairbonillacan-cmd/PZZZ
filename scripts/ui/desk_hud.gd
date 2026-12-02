@@ -62,11 +62,13 @@ var _reticle_painter: HudReticlePainter = HudReticlePainter.new()
 # Estado
 var _is_in_station: bool = false
 var _is_inspecting: bool = false
+var _is_convention_inspecting: bool = false
 var _is_pack_ripping: bool = false
 var _is_prospect_preview: bool = false
 var _is_card_slabbed: bool = false
 var _active_prospect_id: String = ""
 var _active_prospect_context: String = ""
+var _pending_convention_buy: Dictionary = {}
 var _return_modal_after_prospect: String = ""
 var _entered_station_for_prospect: bool = false
 var _selected_company_code: String = "PCA"
@@ -95,6 +97,46 @@ func _ready() -> void:
 	_sync_career_status()
 	if not HudStyle.is_headless() and _main_menu != null:
 		call_deferred("open_main_menu")
+
+
+func _exit_tree() -> void:
+	var events: GameEventsBus = get_node_or_null("/root/GameEvents") as GameEventsBus
+	if events == null:
+		return
+	var pairs: Array[Array] = [
+		["interaction_prompt_changed", _on_interaction_prompt_changed],
+		["station_mode_changed", _on_station_mode_changed],
+		["lamp_mode_changed", _on_lamp_mode_changed],
+		["card_summary_changed", _on_card_summary_changed],
+		["inspection_state_changed", _on_inspection_state_changed],
+		["grading_report_ready", _on_grading_report_ready],
+		["grading_report_closed", _on_grading_report_closed],
+		["settings_changed", _sync_fps_visibility],
+		["settings_modal_toggled", _on_settings_modal_toggled],
+		["grader_selection_changed", _on_grader_selection_changed],
+		["career_state_changed", _sync_career_status],
+		["binder_modal_toggled", _on_binder_modal_toggled],
+		["market_modal_toggled", _on_market_modal_toggled],
+		["shipping_modal_toggled", _on_shipping_modal_toggled],
+		["convention_modal_toggled", _on_convention_modal_toggled],
+		["convention_roam_changed", _on_convention_roam_changed],
+		["convention_world_interacted", _on_convention_world_interacted],
+		["day_advanced", _on_day_advanced],
+		["prospect_preview_state_changed", _on_prospect_preview_state_changed],
+		["loupe_telemetry_changed", _on_loupe_telemetry_changed],
+		["uv_mode_changed", _on_uv_mode_changed],
+		["pack_opening_state_changed", _on_pack_opening_state_changed],
+		["pack_card_revealed", _on_pack_card_revealed],
+		["pack_completed_summary", _on_pack_completed_summary],
+		["card_hover_telemetry_changed", _on_card_hover_telemetry_changed],
+		["phone_toggled", _on_phone_toggled],
+		["price_scanned", _on_price_scanned],
+	]
+	for pair: Array in pairs:
+		var sig: String = str(pair[0])
+		var cb: Callable = pair[1] as Callable
+		if events.has_signal(sig) and events.is_connected(sig, cb):
+			events.disconnect(sig, cb)
 
 
 func open_main_menu() -> void:
@@ -172,7 +214,7 @@ func _setup_runtime_widgets() -> void:
 	_build_inspection_controls()
 	_build_modals()
 
-	for top_modal: Control in [_binder_modal, _merchant_modal, _shipping_modal, _convention_modal, _settings_modal, _pack_summary, _main_menu]:
+	for top_modal: Control in [_convention_modal, _binder_modal, _merchant_modal, _shipping_modal, _settings_modal, _pack_summary, _main_menu]:
 		if top_modal != null:
 			move_child(top_modal, get_child_count() - 1)
 
@@ -194,6 +236,22 @@ func _build_hud_widgets() -> void:
 	_ledger = HudCollectorDashboard.new()
 	_ledger.claim_feedback.connect(func(msg: String, ok: bool) -> void:
 		push_toast(msg, HudStyle.result_color(ok, HudStyle.COLOR_GOLD))
+	)
+	_ledger.open_shipping_requested.connect(func() -> void:
+		if _is_inspecting or _is_pack_ripping or _is_convention_inspecting:
+			return
+		if _shipping_modal != null:
+			_shipping_modal.set_active_tab("orders")
+		if _player != null:
+			_player.set_shipping_open(true)
+	)
+	_ledger.open_market_offers_requested.connect(func() -> void:
+		if _is_inspecting or _is_pack_ripping or _is_convention_inspecting:
+			return
+		if _merchant_modal != null:
+			_merchant_modal.set_active_tab("sell")
+		if _player != null:
+			_player.set_market_open(true)
 	)
 	add_child(_ledger)
 	add_child(_ledger.create_delta_popup_root())
@@ -376,6 +434,7 @@ func _build_modals() -> void:
 	_merchant_modal.inspect_auction_card_requested.connect(_on_inspect_auction_card)
 	_merchant_modal.advance_day_requested.connect(_on_modal_advance_day_requested)
 	_merchant_modal.milestone_claimed_feedback.connect(func(msg: String) -> void: push_toast(msg, HudStyle.COLOR_GOLD))
+	_merchant_modal.playmat_cards_mutated.connect(_refresh_playmat_card_protections)
 	add_child(_merchant_modal)
 
 	_shipping_modal = ShippingStationModal.new()
@@ -399,11 +458,16 @@ func _build_modals() -> void:
 	_convention_modal.convention_ended.connect(_on_convention_ended)
 	_convention_modal.showcase_target_highlighted.connect(_on_convention_target_highlighted)
 	_convention_modal.inspect_convention_card_requested.connect(_on_inspect_convention_card)
+	_convention_modal.neighbor_card_inspect_requested.connect(_on_inspect_neighbor_booth_card)
+	_convention_modal.showcase_refilled.connect(_on_convention_showcase_refilled)
 	_convention_modal.neighbor_booth_focus_requested.connect(_on_convention_neighbor_focus)
 	_convention_modal.advance_day_only_requested.connect(_on_modal_advance_day_requested)
 	_convention_modal.check_price_requested.connect(func(card: CardInstance, ctx: String) -> void:
 		open_phone_for_card(card, ctx, true)
 	)
+	_convention_modal.forum_roam_toggled.connect(_on_forum_roam_toggled)
+	_convention_modal.encounter_changed.connect(_on_convention_encounter_changed)
+	_convention_modal.neighbor_item_purchased.connect(_on_convention_neighbor_item_purchased)
 	add_child(_convention_modal)
 
 	_pack_summary = PackSummaryOverlay.new()
@@ -454,6 +518,8 @@ func _connect_game_events() -> void:
 		"market_modal_toggled": _on_market_modal_toggled,
 		"shipping_modal_toggled": _on_shipping_modal_toggled,
 		"convention_modal_toggled": _on_convention_modal_toggled,
+		"convention_roam_changed": _on_convention_roam_changed,
+		"convention_world_interacted": _on_convention_world_interacted,
 		"day_advanced": _on_day_advanced,
 		"prospect_preview_state_changed": _on_prospect_preview_state_changed,
 		"loupe_telemetry_changed": _on_loupe_telemetry_changed,
@@ -520,6 +586,7 @@ func _refresh_reticle_visibility() -> void:
 		return
 	var full_modal_open: bool = _is_full_modal_visible()
 	var conv_open: bool = _convention_modal != null and _convention_modal.visible
+	var conv_roaming: bool = conv_open and _player != null and _player.is_in_forum_roam()
 	var any_modal_open: bool = full_modal_open or conv_open
 	var menu_open: bool = _main_menu != null and _main_menu.visible
 	var report_open: bool = _report != null and _report.visible
@@ -528,19 +595,22 @@ func _refresh_reticle_visibility() -> void:
 	if _toasts != null:
 		_toasts.visible = not full_modal_open
 	if _ledger != null:
-		_ledger.visible = not any_modal_open and not menu_open
+		_ledger.visible = not any_modal_open and not menu_open and not _is_convention_inspecting
 	if _hover_tag != null:
-		var allow_hover_tag: bool = _hover_tag.hover_active and _is_in_station and (not _is_inspecting) and (not _is_pack_ripping) and (not any_modal_open)
+		var allow_hover_tag: bool = _hover_tag.hover_active and _is_in_station and (not _is_inspecting) and (not _is_pack_ripping) and (not any_modal_open) and (not _is_convention_inspecting)
 		_hover_tag.set_hud_allowed(allow_hover_tag)
 	if _context != null:
-		_context.visible = _is_in_station and not any_modal_open
+		_context.visible = (_is_in_station or _is_convention_inspecting) and not any_modal_open
 	if _legend != null:
-		_legend.visible = (not _is_in_station) and (not any_modal_open)
+		_legend.visible = (not _is_in_station) and (not any_modal_open) and (not _is_convention_inspecting)
 	if _tool_rail != null:
 		_tool_rail.visible = _is_in_station and _is_inspecting and not _is_prospect_preview and not report_open and not any_modal_open and not phone_open
 	if _legend != null and phone_open:
 		_legend.visible = false
-	_reticle.visible = (not _is_in_station) and (not any_modal_open) and (not phone_open)
+	if conv_roaming:
+		_reticle.visible = (not full_modal_open) and (not phone_open) and (not _is_convention_inspecting)
+	else:
+		_reticle.visible = (not _is_in_station) and (not any_modal_open) and (not phone_open) and (not _is_convention_inspecting)
 	if _prompt != null and not _reticle.visible:
 		_prompt.visible = false
 	if _reticle.visible:
@@ -553,7 +623,7 @@ func _refresh_contextual_bars() -> void:
 	_station_bar.visible = _is_in_station and not _is_inspecting and not _is_pack_ripping and not modal_open
 	_inspect_bar.visible = _is_in_station and _is_inspecting and not _is_prospect_preview and not modal_open
 	_pack_rip_bar.visible = _is_in_station and _is_pack_ripping and not modal_open
-	_prospect_bar.visible = _is_in_station and _is_inspecting and _is_prospect_preview and not modal_open
+	_prospect_bar.visible = (_is_in_station or _is_convention_inspecting) and _is_inspecting and _is_prospect_preview and not modal_open
 	_grader_bar.visible = _is_in_station and _is_inspecting and not _is_card_slabbed and not _is_prospect_preview and not modal_open
 
 	var clearance: float = CONTEXT_CLEARANCE_DEFAULT
@@ -618,6 +688,14 @@ func _on_shipping_modal_toggled(is_open: bool) -> void:
 	_refresh_contextual_bars()
 
 
+func is_phone_open() -> bool:
+	return _phone != null and _phone.is_open
+
+
+func is_any_modal_open() -> bool:
+	return _is_any_modal_visible()
+
+
 func _on_convention_modal_toggled(is_open: bool) -> void:
 	if _convention_modal == null:
 		return
@@ -629,25 +707,42 @@ func _on_convention_modal_toggled(is_open: bool) -> void:
 				var career_c: CareerManager = _get_career()
 				if career_c != null:
 					var raw_uids: Variant = career_c.active_convention.get("showcase_uids", [])
-					if raw_uids is Array and not (raw_uids as Array).is_empty():
-						var live_uids: Array[String] = []
+					var live_uids: Array[String] = []
+					if raw_uids is Array:
 						for u_v: Variant in (raw_uids as Array):
 							live_uids.append(str(u_v))
-						booth.populate_showcase(live_uids)
+					var tier_id: String = str(career_c.active_convention.get("tier_id", "local_meetup"))
+					var cur_day: int = career_c.profile.current_day if career_c.profile != null else 1
+					booth.open_forum_session(tier_id, cur_day, live_uids, career_c.get_neighbor_booths())
+					var raw_hype: Variant = career_c.active_convention.get("hype", {})
+					if raw_hype is Dictionary:
+						booth.update_booth_hype_sign(int((raw_hype as Dictionary).get("hype_score", 0)))
+					var raw_enc: Variant = career_c.active_convention.get("current_encounter", {})
+					booth.sync_active_visitor(raw_enc if raw_enc is Dictionary else {}, false)
 			if _player != null and booth != null:
+				_player.save_studio_pose_if_needed()
 				var nb_idx: int = _convention_modal.get_exploring_neighbor_idx()
 				if nb_idx >= 0:
-					_player.enter_convention_camera(booth.get_neighbor_camera_anchor(nb_idx))
+					_player.return_to_convention_booth(booth.get_neighbor_camera_anchor(nb_idx))
 				else:
-					_player.enter_convention_camera(booth.get_camera_anchor())
+					_player.return_to_convention_booth(booth.get_camera_anchor())
 	else:
+		_is_convention_inspecting = false
+		_pending_convention_buy.clear()
+		if _card_inspection != null:
+			_card_inspection.set_anchor_override(null)
+			if _card_inspection.is_active():
+				_card_inspection.end_inspection(true)
 		_convention_modal.close_modal()
 		if _player != null:
-			_player.exit_convention_camera()
+			_player.restore_studio_from_convention()
 		var booth_c: ConventionBoothBuilder = _get_convention_booth()
-		if booth_c != null and not _convention_modal.is_live_show_active():
-			booth_c.clear_showcase()
+		if booth_c != null:
+			booth_c.reset_uv_light_position()
+			if not _convention_modal.is_live_show_active():
+				booth_c.clear_showcase()
 			booth_c.visible = false
+			booth_c.set_process(false)
 	_refresh_contextual_bars()
 
 
@@ -658,8 +753,12 @@ func _on_pause_main_menu_requested() -> void:
 
 
 func _reset_transient_session_ui() -> void:
-	if _card_inspection != null and _card_inspection.is_active():
-		_card_inspection.end_inspection(true)
+	_is_convention_inspecting = false
+	_pending_convention_buy.clear()
+	if _card_inspection != null:
+		_card_inspection.set_anchor_override(null)
+		if _card_inspection.is_active():
+			_card_inspection.end_inspection(true)
 	if _pack_opening != null and _pack_opening.is_active():
 		_pack_opening.finish_remaining_to_mat_instant()
 	if _pack_summary != null and _pack_summary.visible:
@@ -682,13 +781,18 @@ func _reset_transient_session_ui() -> void:
 			_player.set_shipping_open(false)
 		if _player.is_convention_open():
 			_player.set_convention_open(false)
-		_player.exit_convention_camera()
+		_player.restore_studio_from_convention()
+	if _binder_modal != null:
+		_binder_modal.reset_state()
+	if _merchant_modal != null:
+		_merchant_modal.reset_state()
 	if _shipping_modal != null:
 		_shipping_modal.reset_state()
 	if _convention_modal != null:
 		_convention_modal.reset_state()
 	var booth: ConventionBoothBuilder = _get_convention_booth()
 	if booth != null:
+		booth.reset_uv_light_position()
 		booth.clear_showcase()
 		booth.visible = false
 	if _ledger != null:
@@ -716,15 +820,20 @@ func _on_main_menu_slot_selected(slot_index: int, start_fresh: bool, sandbox_mod
 	push_toast("Ranura %d cargada · Día %d" % [slot_index, day], HudStyle.COLOR_GOLD)
 
 
-func _on_main_menu_slot_deleted(slot_index: int) -> void:
+func _on_main_menu_slot_deleted(_slot_index: int) -> void:
 	var career: CareerManager = _get_career()
-	if career != null and career.active_slot == slot_index:
-		_reset_transient_session_ui()
+	_reset_transient_session_ui()
+	if career != null and career.has_restorable_session():
 		if _trophy_shelf != null:
 			_trophy_shelf.restore_from_career()
 		if _card_showcase != null:
-			_card_showcase.reload_from_active_career()
-		_sync_career_status()
+			_card_showcase.restore_from_career()
+	else:
+		if _trophy_shelf != null:
+			_trophy_shelf.restore_from_career()
+		if _card_showcase != null:
+			_card_showcase.clear_cards()
+	_sync_career_status()
 
 
 func _on_career_reset_requested() -> void:
@@ -774,8 +883,8 @@ func _sync_career_status() -> void:
 		return
 	var sandbox: bool = career.profile.sandbox_free_mode
 	var cur_sid: String = career.get_selected_pack_set_id()
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var cur_code: String = str(card_db.call("get_set_code", cur_sid)) if (card_db != null and card_db.has_method("get_set_code")) else "GPR"
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var cur_code: String = card_db.get_set_code(cur_sid) if card_db != null else "GPR"
 	var cur_cnt: int = career.profile.get_packs_for_set(cur_sid)
 	var dupes_cnt: int = int(career.preview_duplicate_bulk(8.0).get("count", 0))
 	var dex_pct: float = float(career.get_set_dex_progress(cur_sid).get("completion_pct", 0.0))
@@ -813,8 +922,8 @@ func _on_btn_pack_set_pressed() -> void:
 	if career == null:
 		return
 	var next_sid: String = career.cycle_selected_pack_set()
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var set_name: String = str(card_db.call("get_set_display_name", next_sid)) if (card_db != null and card_db.has_method("get_set_display_name")) else next_sid
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var set_name: String = card_db.get_set_display_name(next_sid) if card_db != null else next_sid
 	var cnt: int = career.profile.get_packs_for_set(next_sid)
 	push_toast("Sobre activo: %s (%d en la caja)" % [set_name, cnt], HudStyle.COLOR_INFO)
 	_sync_career_status()
@@ -907,11 +1016,17 @@ func _on_binder_slab_cracked(card_uid: String, message: String) -> void:
 
 
 func _refresh_playmat_card_protections() -> void:
-	if _card_showcase == null:
-		return
-	for c3d: Card3D in _card_showcase.get_spawned_cards():
+	var cards: Array[Card3D] = []
+	if _card_showcase != null:
+		cards.append_array(_card_showcase.get_spawned_cards())
+	if _trophy_shelf != null:
+		for s3d: Card3D in _trophy_shelf.get_displayed_cards():
+			if is_instance_valid(s3d) and not cards.has(s3d):
+				cards.append(s3d)
+	for c3d: Card3D in cards:
 		if is_instance_valid(c3d) and c3d.card_inst != null:
 			c3d.set_protection_state(c3d.card_inst.protection, true)
+			c3d.refresh_condition_uniforms()
 
 
 # ---------------------------------------------------------------------------
@@ -954,7 +1069,7 @@ func _on_card_summary_changed(summary_text: String) -> void:
 func _apply_context_hint() -> void:
 	if _context == null:
 		return
-	if _is_pack_ripping or not _is_in_station:
+	if _is_pack_ripping or (not _is_in_station and not _is_convention_inspecting):
 		_context.set_hint("")
 		return
 	var parts: PackedStringArray = PackedStringArray()
@@ -1036,7 +1151,9 @@ func _on_loupe_telemetry_changed(active: bool, payload: Dictionary) -> void:
 			float(payload.get("zoom_ratio", 0.0)),
 			raw_pan if raw_pan is Vector2 else Vector2.ZERO,
 			is_back,
-			side_hint
+			side_hint,
+			bool(payload.get("is_full_art", false)),
+			float(payload.get("current_dist", -1.0))
 		)
 
 	var quick: HudKeyButton = _inspect_bar.get_action("quick_list")
@@ -1236,7 +1353,19 @@ func _on_prospect_preview_state_changed(
 			if _merchant_modal != null:
 				_merchant_modal.set_active_tab("vip")
 		"convention":
-			_player.set_convention_open(true)
+			_is_convention_inspecting = false
+			_pending_convention_buy.clear()
+			var booth_end: ConventionBoothBuilder = _get_convention_booth()
+			if booth_end != null:
+				booth_end.reset_uv_light_position()
+			if _card_inspection != null:
+				_card_inspection.set_anchor_override(null)
+			if _convention_modal != null and _player.is_convention_open():
+				_convention_modal.visible = true
+				_convention_modal.refresh_view()
+			else:
+				_player.set_convention_open(true)
+			_refresh_contextual_bars()
 
 
 ## Abre la inspección previa de una carta serializada, cerrando el modal de origen y entrando a la estación si hace falta.
@@ -1247,11 +1376,11 @@ func _begin_foreign_card_preview(
 	context_tag: String,
 	close_origin_modal: Callable
 ) -> void:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if card_db == null or _card_inspection == null or card_dict.is_empty():
 		return
 	var inst: CardInstance = CardInstance.from_dict(card_dict)
-	var cdef: CardDefinition = card_db.call("get_card_def", inst.definition_id) as CardDefinition
+	var cdef: CardDefinition = card_db.get_card_def(inst.definition_id)
 	if cdef == null:
 		return
 
@@ -1286,19 +1415,102 @@ func _on_inspect_auction_card(card_dict: Dictionary, label_text: String, bid_pri
 
 
 func _on_inspect_convention_card(card_dict: Dictionary, label_text: String, ask_price: float) -> void:
-	_begin_foreign_card_preview(card_dict, label_text, ask_price, "convention", func() -> void: _player.set_convention_open(false))
+	_pending_convention_buy = {"kind": "walkup"} if ask_price > 0.0 else {}
+	_start_convention_card_inspection(card_dict, label_text, ask_price, -1)
+
+
+func _on_inspect_neighbor_booth_card(booth_idx: int, item_id: String, card_dict: Dictionary, label_text: String, ask_price: float) -> void:
+	_pending_convention_buy = {"kind": "neighbor", "booth_idx": booth_idx, "item_id": item_id} if ask_price > 0.0 else {}
+	_start_convention_card_inspection(card_dict, label_text, ask_price, booth_idx)
+
+
+func _start_convention_card_inspection(card_dict: Dictionary, label_text: String, ask_price: float, force_booth_idx: int = -1) -> void:
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var booth: ConventionBoothBuilder = _get_convention_booth()
+	if card_db == null or _card_inspection == null or card_dict.is_empty():
+		return
+	if booth == null or not booth.visible:
+		_begin_foreign_card_preview(card_dict, label_text, ask_price, "convention", func() -> void: _player.set_convention_open(false))
+		return
+	var inst: CardInstance = CardInstance.from_dict(card_dict)
+	var cdef: CardDefinition = card_db.get_card_def(inst.definition_id)
+	if cdef == null:
+		return
+	var nb_idx: int = force_booth_idx if force_booth_idx >= 0 else (_convention_modal.get_exploring_neighbor_idx() if _convention_modal != null else -1)
+	var forum_anchor: Marker3D = booth.get_neighbor_camera_anchor(nb_idx) if nb_idx >= 0 else booth.get_camera_anchor()
+	_is_convention_inspecting = true
+	_return_modal_after_prospect = "convention"
+	_entered_station_for_prospect = false
+	if _convention_modal != null:
+		_convention_modal.visible = false
+	if _player != null and forum_anchor != null:
+		_player.return_to_convention_booth(forum_anchor)
+	booth.move_uv_light_near_anchor(forum_anchor)
+	_card_inspection.set_anchor_override(forum_anchor)
+	_card_inspection.begin_prospect_preview(cdef, inst, label_text, ask_price, "convention", false)
+	_refresh_contextual_bars()
 
 
 func _on_btn_prospect_buy_pressed() -> void:
-	if _active_prospect_context != "market" or _active_prospect_id.is_empty():
-		return
 	var career: CareerManager = _get_career()
 	if career == null:
 		return
-	var res: Dictionary = career.purchase_raw_prospect(_active_prospect_id)
-	_push_result_toast(res)
-	if bool(res.get("ok", false)) and _card_inspection != null:
-		_card_inspection.end_inspection(false)
+	if _active_prospect_context == "market":
+		if _active_prospect_id.is_empty():
+			return
+		var res_m: Dictionary = career.purchase_raw_prospect(_active_prospect_id)
+		_push_result_toast(res_m)
+		if bool(res_m.get("ok", false)) and _card_inspection != null:
+			_card_inspection.end_inspection(false)
+		return
+
+	if _active_prospect_context == "auction":
+		career.ensure_bounties_and_auctions()
+		var target_lot_id: String = ""
+		for lot: Dictionary in career.daily_auctions:
+			if str(lot.get("lot_id", "")) == _active_prospect_id or str(lot.get("title", "")) == _active_prospect_id:
+				target_lot_id = str(lot.get("lot_id", ""))
+				break
+		if target_lot_id.is_empty():
+			push_toast("Lote de subasta no disponible.", HudStyle.COLOR_ERROR)
+			return
+		var res_a: Dictionary = career.bid_on_auction(target_lot_id)
+		_push_result_toast(res_a)
+		if bool(res_a.get("ok", false)):
+			var st_a: String = str(res_a.get("status", ""))
+			if st_a == "won" or st_a == "lost":
+				if _card_inspection != null:
+					_card_inspection.end_inspection(false)
+			else:
+				var next_p: float = float(res_a.get("next_bid_usd", float(res_a.get("current_bid_usd", 0.0))))
+				if next_p > 0.0 and _prospect_bar != null:
+					_prospect_bar.configure("auction", next_p)
+		return
+
+	if _active_prospect_context == "convention" and not _pending_convention_buy.is_empty():
+		var buy_kind: String = str(_pending_convention_buy.get("kind", ""))
+		if buy_kind == "walkup":
+			var res_w: Dictionary = career.resolve_convention_walkup("buy")
+			push_toast(str(res_w.get("message", "")), HudStyle.result_color(bool(res_w.get("bought", false))))
+			if bool(res_w.get("bought", false)):
+				var booth_w: ConventionBoothBuilder = _get_convention_booth()
+				if booth_w != null and booth_w.visible:
+					var raw_ew: Variant = career.active_convention.get("current_encounter", {})
+					booth_w.sync_active_visitor(raw_ew if raw_ew is Dictionary else {}, false)
+				if _card_inspection != null:
+					_card_inspection.end_inspection(false)
+		elif buy_kind == "neighbor":
+			var b_idx: int = int(_pending_convention_buy.get("booth_idx", -1))
+			var it_id: String = str(_pending_convention_buy.get("item_id", ""))
+			var res_n: Dictionary = career.buy_from_neighbor_booth(b_idx, it_id, false)
+			push_toast(str(res_n.get("reason", "")), HudStyle.result_color(bool(res_n.get("bought", false))))
+			if bool(res_n.get("bought", false)):
+				var booth_n: ConventionBoothBuilder = _get_convention_booth()
+				var nb_list: Array[Dictionary] = career.get_neighbor_booths()
+				if booth_n != null and booth_n.visible and b_idx >= 0 and b_idx < nb_list.size():
+					booth_n.populate_neighbor_booth(b_idx, nb_list[b_idx])
+				if _card_inspection != null:
+					_card_inspection.end_inspection(false)
 
 
 # ---------------------------------------------------------------------------
@@ -1313,25 +1525,57 @@ func _get_convention_booth() -> ConventionBoothBuilder:
 
 func _on_convention_started(showcase_uids: Array[String]) -> void:
 	var booth: ConventionBoothBuilder = _get_convention_booth()
+	var career: CareerManager = _get_career()
 	if booth != null:
-		booth.populate_showcase(showcase_uids)
+		var tier_id: String = str(career.active_convention.get("tier_id", "local_meetup")) if career != null else "local_meetup"
+		var cur_day: int = career.profile.current_day if (career != null and career.profile != null) else 1
+		var nb_booths: Array[Dictionary] = career.get_neighbor_booths() if career != null else []
+		booth.open_forum_session(tier_id, cur_day, showcase_uids, nb_booths)
+		if career != null:
+			var raw_h0: Variant = career.active_convention.get("hype", {})
+			var hype_0: int = int((raw_h0 as Dictionary).get("hype_score", 0)) if raw_h0 is Dictionary else 0
+			booth.update_booth_hype_sign(hype_0)
+			var raw_enc: Variant = career.active_convention.get("current_encounter", {})
+			booth.sync_active_visitor(raw_enc if raw_enc is Dictionary else {}, true)
 		if _player != null:
-			_player.enter_convention_camera(booth.get_camera_anchor())
+			_player.save_studio_pose_if_needed()
+			_player.return_to_convention_booth(booth.get_camera_anchor())
+
+
+func _on_convention_showcase_refilled(showcase_uids: Array[String], hype_score: int) -> void:
+	var booth: ConventionBoothBuilder = _get_convention_booth()
+	if booth != null and booth.visible:
+		booth.populate_showcase(showcase_uids)
+		booth.update_booth_hype_sign(hype_score)
+	push_toast("Vitrina actualizada (%d/8 · Hype %d/100)" % [showcase_uids.size(), hype_score], HudStyle.COLOR_OK)
 
 
 func _on_convention_card_removed(card_uid: String) -> void:
 	var booth: ConventionBoothBuilder = _get_convention_booth()
 	if booth != null:
 		booth.remove_card_by_uid(card_uid)
+		var career: CareerManager = _get_career()
+		if career != null and not career.active_convention.is_empty():
+			var raw_hype: Variant = career.active_convention.get("hype", {})
+			if raw_hype is Dictionary:
+				booth.update_booth_hype_sign(int((raw_hype as Dictionary).get("hype_score", 0)))
 
 
 func _on_convention_ended() -> void:
+	_is_convention_inspecting = false
+	_pending_convention_buy.clear()
+	if _card_inspection != null:
+		_card_inspection.set_anchor_override(null)
+		if _card_inspection.is_active():
+			_card_inspection.end_inspection(true)
 	var booth: ConventionBoothBuilder = _get_convention_booth()
 	if booth != null:
+		booth.reset_uv_light_position()
 		booth.clear_showcase()
 		booth.visible = false
 	if _player != null:
-		_player.exit_convention_camera()
+		_player.restore_studio_from_convention()
+	_refresh_contextual_bars()
 
 
 func _on_convention_target_highlighted(card_uid: String) -> void:
@@ -1340,19 +1584,138 @@ func _on_convention_target_highlighted(card_uid: String) -> void:
 		booth.highlight_card_by_uid(card_uid)
 
 
+func _on_convention_encounter_changed(encounter: Dictionary, animate: bool) -> void:
+	var booth: ConventionBoothBuilder = _get_convention_booth()
+	if booth != null and booth.visible:
+		booth.sync_active_visitor(encounter, animate)
+
+
+func _on_convention_neighbor_item_purchased(booth_idx: int, booth_data: Dictionary) -> void:
+	var booth: ConventionBoothBuilder = _get_convention_booth()
+	if booth != null and booth.visible:
+		booth.populate_neighbor_booth(booth_idx, booth_data)
+
+
 func _on_convention_neighbor_focus(booth_idx: int) -> void:
 	var booth: ConventionBoothBuilder = _get_convention_booth()
 	var career: CareerManager = _get_career()
 	if booth == null or _player == null:
 		return
-	if booth_idx < 0:
-		booth.clear_neighbor_showcase()
-		_player.focus_convention_anchor(booth.get_camera_anchor(), true)
+	var target_anchor: Marker3D = booth.get_camera_anchor()
+	if booth_idx >= 0:
+		if booth.get_total_neighbor_displayed_count() <= 0:
+			var nb_list: Array[Dictionary] = career.get_neighbor_booths() if career != null else []
+			if booth_idx < nb_list.size():
+				booth.populate_neighbor_booth(booth_idx, nb_list[booth_idx])
+		target_anchor = booth.get_neighbor_camera_anchor(booth_idx)
+	if _player.is_in_forum_roam():
+		_player.return_to_convention_booth(target_anchor)
+	else:
+		_player.focus_convention_anchor(target_anchor, true)
+
+
+func _on_forum_roam_toggled(enable_roam: bool) -> void:
+	var booth: ConventionBoothBuilder = _get_convention_booth()
+	if booth == null or _player == null or _convention_modal == null:
 		return
-	var nb_list: Array[Dictionary] = career.get_neighbor_booths() if career != null else []
-	if booth_idx < nb_list.size():
-		booth.populate_neighbor_booth(booth_idx, nb_list[booth_idx])
-	_player.focus_convention_anchor(booth.get_neighbor_camera_anchor(booth_idx), true)
+	if not _convention_modal.is_live_show_active():
+		return
+	if enable_roam:
+		_convention_modal.set_forum_roaming(true)
+		_player.enter_convention_forum_roam(booth.get_forum_roam_spawn_global(), 0.0)
+	else:
+		_convention_modal.set_forum_roaming(false)
+		var nb_idx: int = _convention_modal.get_exploring_neighbor_idx()
+		var target_anchor: Marker3D = booth.get_neighbor_camera_anchor(nb_idx) if nb_idx >= 0 else booth.get_camera_anchor()
+		_player.return_to_convention_booth(target_anchor)
+	_refresh_contextual_bars()
+
+
+func _on_convention_roam_changed(is_roaming: bool) -> void:
+	if _convention_modal != null and _convention_modal.is_forum_roaming() != is_roaming:
+		_convention_modal.set_forum_roaming(is_roaming)
+	_refresh_contextual_bars()
+
+
+func _on_convention_world_interacted(kind: String, booth_idx: int) -> void:
+	var booth: ConventionBoothBuilder = _get_convention_booth()
+	if booth == null or _player == null or _convention_modal == null:
+		return
+	match kind:
+		"player_booth":
+			_convention_modal.set_forum_roaming(false)
+			_convention_modal.set_neighbor_booth_index(-1)
+			_player.return_to_convention_booth(booth.get_camera_anchor())
+		"neighbor_booth":
+			_convention_modal.set_forum_roaming(false)
+			_convention_modal.set_neighbor_booth_index(booth_idx)
+			_player.return_to_convention_booth(booth.get_neighbor_camera_anchor(booth_idx))
+		"exit_gate":
+			_player.return_to_convention_booth(booth.get_camera_anchor())
+			_convention_modal.trigger_finish_show()
+		"toggle_roam":
+			_on_forum_roam_toggled(not _player.is_in_forum_roam())
+		"escape_booth":
+			if _convention_modal.current_phase == ConventionHUDModal.Phase.SUMMARY:
+				_convention_modal._on_summary_return_pressed()
+			elif _convention_modal.get_exploring_neighbor_idx() >= 0:
+				_convention_modal.set_neighbor_booth_index(-1)
+			else:
+				_on_forum_roam_toggled(true)
+		"grading_pavilion":
+			push_toast("Pabellón Certificadoras: PCA (estándar), VGS (Black Label ×12), CGA (errores) y LGA (lujo).", HudStyle.COLOR_INFO)
+		"main_stage":
+			var career_s: CareerManager = _get_career()
+			var sess: Dictionary = career_s.active_convention if career_s != null else {}
+			var raw_h: Variant = sess.get("hype", {})
+			var hype_s: int = int((raw_h as Dictionary).get("hype_score", 0)) if raw_h is Dictionary else 0
+			push_toast("Tarima %s · Hype de tu mesa: %d/100 · Ventas hoy: $%.2f" % [
+				str(sess.get("tier_name", "Card Show")),
+				hype_s,
+				float(sess.get("gross_sales_usd", 0.0)),
+			], HudStyle.COLOR_GOLD)
+		"cafe_kiosk":
+			push_toast("Café Expo: espresso listo. Tip: inspecciona en 360° + Luz UV [U] para cazar falsificaciones.", HudStyle.COLOR_OK)
+		"registration_desk":
+			var career_r: CareerManager = _get_career()
+			var sess_r: Dictionary = career_r.active_convention if career_r != null else {}
+			var cur_t: int = int(sess_r.get("current_turn", 0))
+			var tot_t: int = int(sess_r.get("total_encounters", 6))
+			push_toast("Registro %s · Turno %d/%d · Reputación: %d pts." % [
+				str(sess_r.get("tier_name", "Card Show")),
+				mini(cur_t + 1, tot_t),
+				tot_t,
+				career_r.profile.reputation_points if (career_r != null and career_r.profile != null) else 0,
+			], HudStyle.COLOR_INFO)
+		"tournament_table":
+			var career_t: CareerManager = _get_career()
+			var trend_t: Dictionary = career_t.get_daily_market_trend() if career_t != null else {}
+			push_toast("Torneo Dekimon · Elemento caliente hoy: %s (%s)." % [
+				str(trend_t.get("hot_element", "fire")).capitalize(),
+				str(trend_t.get("headline", "Tendencia activa")),
+			], HudStyle.COLOR_GOLD)
+		"inspect_showcase_card":
+			var sc_card: Card3D = booth.get_showcase_card_by_index(booth_idx)
+			if sc_card != null and sc_card.card_inst != null:
+				_pending_convention_buy.clear()
+				_start_convention_card_inspection(
+					sc_card.card_inst.to_dict(),
+					sc_card.card_def.name if sc_card.card_def != null else sc_card.card_inst.definition_id,
+					0.0,
+					-1
+				)
+		"inspect_neighbor_card":
+			var nb_card: Card3D = booth.get_neighbor_card_by_flat_index(booth_idx)
+			if nb_card != null:
+				var payload_nb: Dictionary = booth.get_neighbor_card_item_payload(nb_card)
+				var raw_cd_nb: Variant = payload_nb.get("card_dict", {})
+				if raw_cd_nb is Dictionary and not (raw_cd_nb as Dictionary).is_empty():
+					var b_i: int = int(payload_nb.get("booth_idx", -1))
+					var it_i: String = str(payload_nb.get("item_id", ""))
+					var ask_n: float = float(payload_nb.get("asking_price_usd", 0.0))
+					var ttl_n: String = str(payload_nb.get("title", "Carta Vecina"))
+					_on_inspect_neighbor_booth_card(b_i, it_i, raw_cd_nb as Dictionary, ttl_n, ask_n)
+	_refresh_contextual_bars()
 
 
 # ---------------------------------------------------------------------------
@@ -1438,6 +1801,10 @@ func _input(event: InputEvent) -> void:
 		return
 	if _main_menu != null and _main_menu.visible:
 		return
+	if _player != null and _player.is_settings_open():
+		return
+	if _pack_summary != null and _pack_summary.visible:
+		return
 	_toggle_phone()
 	get_viewport().set_input_as_handled()
 
@@ -1445,7 +1812,7 @@ func _input(event: InputEvent) -> void:
 func _toggle_phone() -> void:
 	# En plena convención, Tab = revisar en el cel la carta del cliente actual.
 	var phone_open_now: bool = _phone != null and _phone.is_open
-	if not phone_open_now and _convention_modal != null and _convention_modal.visible and _convention_modal.is_live_show_active():
+	if not phone_open_now and _convention_modal != null and _convention_modal.visible and _convention_modal.is_live_show_active() and not _convention_modal.is_forum_roaming():
 		_convention_modal.check_price_on_phone()
 		if _phone != null and _phone.is_open:
 			return

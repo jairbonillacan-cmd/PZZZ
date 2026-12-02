@@ -423,6 +423,11 @@ func handle_left_click(
 		var lamp: DeskLamp = collider
 		lamp.interact()
 		return {"action": "lamp"}
+	elif collider is StaticBody3D and (collider as StaticBody3D).has_meta("interact_action"):
+		var meta_act: String = str((collider as StaticBody3D).get_meta("interact_action", ""))
+		if meta_act == "toggle_uv":
+			toggle_uv_blacklight()
+			return {"action": "toggle_uv"}
 	elif collider is StationZone:
 		var zone: StationZone = collider
 		return {"action": "set_view", "view": view_from_string(zone.target_view)}

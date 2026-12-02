@@ -89,6 +89,7 @@ static func _bake_via_subviewport(owner_node: Node, body_mat: StandardMaterial3D
 	vp.size = Vector2i(TEX_W, TEX_H)
 	vp.disable_3d = true
 	vp.transparent_bg = false
+	vp.msaa_2d = Viewport.MSAA_4X
 	vp.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 

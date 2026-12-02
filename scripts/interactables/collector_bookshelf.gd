@@ -4,10 +4,7 @@ extends StaticBody3D
 
 
 func get_prompt_text() -> String:
-	var career: Node = get_node_or_null("/root/CareerData")
-	if career != null:
-		var inv_var: Variant = career.get("inventory")
-		if inv_var is InventoryService:
-			var inv: InventoryService = inv_var
-			return "[E / Clic] Abrir Álbum y Bóveda (%d cartas)" % inv.get_total_count()
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career != null and career.inventory != null:
+		return "[E / Clic] Abrir Álbum y Bóveda (%d cartas)" % career.inventory.get_total_count()
 	return "[E / Clic] Abrir Álbum y Bóveda"

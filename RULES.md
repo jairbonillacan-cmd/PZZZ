@@ -45,8 +45,7 @@ PZZZ/
 1. **Explicit static typing required** on all member variables, parameters, and return types.
 2. **No `:=` on `Variant` expressions:** Never use `:=` with `JSON.parse_string()`, `dict.get()`, `dict[key]`, or `array[i]`. Always type explicitly (`var raw: Variant = ...`).
 3. **Naming:** `snake_case` files/scenes, `PascalCase` `class_name`, `UPPER_SNAKE_CASE` constants/enums.
-4. **Typed autoload access:** Fetch autoloads with their class (ar db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager; likewise CareerManager, AppSettingsManager, DeskAudioManager) and call methods directly. Do not use 
-ode.call("method", ...): a renamed method must fail at parse time, not silently.
+4. **Typed autoload access:** Fetch autoloads with their class (`var db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager`; likewise `CareerManager`, `AppSettingsManager`, `DeskAudioManager`) and call methods directly. Do not use `node.call("method", ...)`: a renamed method must fail at parse time, not silently.
 5. **Headless hygiene:** Guard `Input.set_mouse_mode(...)`, `DisplayServer.window_set_icon(...)`, `RenderingServer.*` quality tweaks, and audio playback with `DisplayServer.get_name() != "headless"`. Free manually instantiated nodes before `quit()`.
 
 ---

@@ -19,6 +19,7 @@ varying vec3 v_tangent_vs;
 varying vec3 v_binormal_vs;
 varying float v_lga_etch;
 varying float v_lga_shadow;
+varying vec3 v_foil_mask;
 
 const float INV_PI = 0.318309886;
 
@@ -95,8 +96,10 @@ void fragment() {
 
 		v_lga_etch = etch_mix;
 		v_lga_shadow = 1.0 - etch_mix;
+		v_foil_mask = vec3(0.0);
 	} else {
 		vec4 mask = texture(foil_mask_tex, UV);
+		v_foil_mask = mask.rgb;
 		float holo_m = mask.r;
 		float metal_m = mask.g;
 		float matte_m = mask.b;
@@ -161,10 +164,9 @@ void light() {
 			vec3 spec_raw = vec3(0.92, 0.97, 1.0) * frost_spec * radiance * ndl;
 			SPECULAR_LIGHT += spec_raw / (vec3(1.0) + spec_raw * 0.85);
 		} else {
-			vec4 mask = texture(foil_mask_tex, UV);
-			float holo_m = mask.r;
-			float metal_m = mask.g;
-			float matte_m = mask.b;
+			float holo_m = v_foil_mask.r;
+			float metal_m = v_foil_mask.g;
+			float matte_m = v_foil_mask.b;
 
 			// Difuso con atenuación física real en metal/foil y compresión HDR para preservar contraste bajo lámpara 5.2
 			float metal_att = clamp(1.0 - metal_m * 0.72 - holo_m * 0.68, 0.16, 1.0);

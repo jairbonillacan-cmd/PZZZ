@@ -32,6 +32,10 @@ var _last_quote: Dictionary = {}
 var _quote_variant_key: String = ""
 var _quote_day: int = -1
 var _tab: String = TAB_SCAN
+var _portfolio_search: String = ""
+var _portfolio_sort_mode: String = "value"
+var _portfolio_search_edit: LineEdit = null
+var _portfolio_list_box: VBoxContainer = null
 
 var _scroll: ScrollContainer = null
 var _body: VBoxContainer = null
@@ -172,6 +176,8 @@ func reset_state() -> void:
 	_last_quote = {}
 	_quote_variant_key = ""
 	_quote_day = -1
+	_portfolio_search = ""
+	_portfolio_sort_mode = "value"
 	_tab = TAB_SCAN
 	if _body != null:
 		_render()
@@ -211,7 +217,10 @@ func scan_target() -> Dictionary:
 # Render
 # ---------------------------------------------------------------------------
 
-func _render() -> void:
+func _render(preserve_scroll: bool = false) -> void:
+	var prev_scroll: int = _scroll.scroll_vertical if _scroll != null else 0
+	_portfolio_search_edit = null
+	_portfolio_list_box = null
 	for c: Node in _body.get_children():
 		_body.remove_child(c)
 		if HudStyle.is_headless():
@@ -243,7 +252,7 @@ func _render() -> void:
 			else:
 				_render_scanner()
 	if _scroll != null:
-		_scroll.scroll_vertical = 0
+		_scroll.scroll_vertical = prev_scroll if preserve_scroll else 0
 
 
 func _render_scanner() -> void:
@@ -338,6 +347,26 @@ func _render_quote(q: Dictionary) -> void:
 	dcard.add_child(_row("Pago en efectivo (%d%%)" % roundi(float(dealer.get("cash_pct", 0.7)) * 100.0), "$%.2f" % float(dealer.get("buy_cash_usd", 0.0)), INK))
 	dcard.add_child(_row("Crédito / cambio (%d%%)" % roundi(float(dealer.get("trade_pct", 0.85)) * 100.0), "$%.2f" % float(dealer.get("buy_trade_usd", 0.0)), INK))
 	dcard.add_child(_row("Precio de vitrina", "$%.2f" % float(dealer.get("sticker_usd", 0.0)), BRAND_DEEP))
+	if not is_graded:
+		var pca_cfg: Dictionary = card_db.get_grading_config("PCA") if card_db != null else {}
+		var pca_fee: float = float(pca_cfg.get("submission_fee_usd", 15.0))
+		var pca_10_usd: float = 0.0
+		var gr_arr_v: Variant = q.get("graded", [])
+		if gr_arr_v is Array:
+			for g_it: Variant in (gr_arr_v as Array):
+				if g_it is Dictionary and str((g_it as Dictionary).get("label", "")).to_upper().contains("PCA 10"):
+					pca_10_usd = float((g_it as Dictionary).get("usd", 0.0))
+					break
+		if pca_10_usd <= 0.0:
+			pca_10_usd = snappedf(float(q.get("market_usd", 0.0)) * 5.0, 0.01)
+		var raw_mkt: float = float(q.get("market_usd", 0.0))
+		var arb_net: float = snappedf(pca_10_usd - pca_fee - raw_mkt, 0.01)
+		var arb_sign: String = "+" if arb_net >= 0.0 else "−"
+		dcard.add_child(_row(
+			"Arbitraje PCA 10 (lote -$%.0f)" % pca_fee,
+			"%s$%.2f neto" % [arb_sign, absf(arb_net)],
+			BRAND_DEEP if arb_net > 0.0 else DOWN
+		))
 
 	# Precios por nota
 	var graded_v: Variant = q.get("graded", [])
@@ -389,12 +418,92 @@ func _render_portfolio() -> void:
 	if items.is_empty():
 		_body.add_child(_lbl("Aún no escaneas nada. Las cartas que abras en sobres se añaden solas.", 14, MUTED, false, true))
 		return
-	var list: VBoxContainer = _section("Más valiosas (clic para ver gráfico)")
-	for i: int in range(mini(items.size(), 25)):
-		var it: Dictionary = items[i]
+
+	# Controles de búsqueda y orden del Portafolio (preserva scroll)
+	var ctrl_row: HBoxContainer = HBoxContainer.new()
+	ctrl_row.add_theme_constant_override("separation", 6)
+	_body.add_child(ctrl_row)
+
+	_portfolio_search_edit = LineEdit.new()
+	_portfolio_search_edit.placeholder_text = "Buscar en portafolio..."
+	_portfolio_search_edit.text = _portfolio_search
+	_portfolio_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var s_st: StyleBoxFlat = StyleBoxFlat.new()
+	s_st.bg_color = SURFACE
+	s_st.border_color = LINE
+	s_st.set_border_width_all(1)
+	s_st.set_corner_radius_all(8)
+	s_st.content_margin_left = 8.0
+	s_st.content_margin_right = 8.0
+	s_st.content_margin_top = 4.0
+	s_st.content_margin_bottom = 4.0
+	_portfolio_search_edit.add_theme_stylebox_override("normal", s_st)
+	_portfolio_search_edit.add_theme_stylebox_override("focus", s_st)
+	_portfolio_search_edit.add_theme_color_override("font_color", INK)
+	_portfolio_search_edit.add_theme_color_override("font_placeholder_color", MUTED)
+	_portfolio_search_edit.add_theme_font_override("font", app_font(false))
+	_portfolio_search_edit.add_theme_font_size_override("font_size", 13)
+	_portfolio_search_edit.text_changed.connect(func(txt: String) -> void:
+		_portfolio_search = txt
+		_populate_portfolio_rows(items)
+	)
+	ctrl_row.add_child(_portfolio_search_edit)
+
+	var sort_btn: Button = _flat_button("Valor $" if _portfolio_sort_mode == "value" else "7d ▲▼", 12)
+	sort_btn.custom_minimum_size = Vector2(64.0, 28.0)
+	sort_btn.add_theme_color_override("font_color", BRAND_DEEP)
+	sort_btn.pressed.connect(func() -> void:
+		_portfolio_sort_mode = "change" if _portfolio_sort_mode == "value" else "value"
+		_render(true)
+	)
+	ctrl_row.add_child(sort_btn)
+
+	_portfolio_list_box = _section("Tu colección escaneada (clic para gráfico)")
+	_populate_portfolio_rows(items)
+
+
+func _populate_portfolio_rows(items: Array) -> void:
+	if _portfolio_list_box == null:
+		return
+	# Conservar el título de la sección (child 0) y limpiar solo las filas
+	for i: int in range(_portfolio_list_box.get_child_count() - 1, 0, -1):
+		var ch: Node = _portfolio_list_box.get_child(i)
+		_portfolio_list_box.remove_child(ch)
+		if HudStyle.is_headless():
+			ch.free()
+		else:
+			ch.queue_free()
+
+	var q_low: String = _portfolio_search.strip_edges().to_lower()
+	var shown: Array[Dictionary] = []
+	for raw_it: Variant in items:
+		if not (raw_it is Dictionary):
+			continue
+		var it: Dictionary = raw_it
+		if not q_low.is_empty():
+			var hay: String = ("%s %s" % [str(it.get("name", "")), str(it.get("grade_tag", ""))]).to_lower()
+			if not hay.contains(q_low):
+				continue
+		shown.append(it)
+
+	if _portfolio_sort_mode == "change":
+		shown.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return float(a.get("change_7d_pct", 0.0)) > float(b.get("change_7d_pct", 0.0))
+		)
+	else:
+		shown.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return float(a.get("market_usd", 0.0)) > float(b.get("market_usd", 0.0))
+		)
+
+	if shown.is_empty():
+		_portfolio_list_box.add_child(_lbl("Sin coincidencias para \"%s\"." % _portfolio_search, 13, MUTED, false, true))
+		return
+
+	for i: int in range(mini(shown.size(), 30)):
+		var it: Dictionary = shown[i]
 		var uid: String = str(it.get("uid", ""))
 		var ch: float = float(it.get("change_7d_pct", 0.0))
-		list.add_child(_portfolio_row(
+		_portfolio_list_box.add_child(_portfolio_row(
 			"%s · %s" % [str(it.get("name", "")), str(it.get("grade_tag", ""))],
 			"$%.2f  %s%.1f%%" % [float(it.get("market_usd", 0.0)), "+" if ch >= 0.0 else "", ch],
 			BRAND_DEEP if ch >= 0.0 else DOWN,

@@ -4,6 +4,7 @@ extends PanelContainer
 
 signal company_selected(company_code: String)
 
+const EDGE_MARGIN: float = 16.0
 const COMPANY_SPECS: Array[Dictionary] = [
 	{"code": "PCA", "fee": 15},
 	{"code": "VGS", "fee": 28},
@@ -62,18 +63,39 @@ func _init() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_ENTER_TREE:
-		sync_fees()
+	match what:
+		NOTIFICATION_ENTER_TREE:
+			sync_fees()
+			var vp: Viewport = get_viewport()
+			if vp != null and not vp.size_changed.is_connected(_fit_to_viewport):
+				vp.size_changed.connect(_fit_to_viewport)
+		NOTIFICATION_EXIT_TREE:
+			var vp_exit: Viewport = get_viewport()
+			if vp_exit != null and vp_exit.size_changed.is_connected(_fit_to_viewport):
+				vp_exit.size_changed.disconnect(_fit_to_viewport)
+		NOTIFICATION_RESIZED, NOTIFICATION_VISIBILITY_CHANGED:
+			_fit_to_viewport()
 
 
-func sync_fees(career: CareerManager = null, card_db: Node = null) -> void:
+func _fit_to_viewport() -> void:
+	if not is_inside_tree():
+		return
+	var avail: float = get_viewport_rect().size.x - EDGE_MARGIN * 2.0
+	var need: float = size.x
+	var s: float = clampf(avail / need, 0.5, 1.0) if need > 1.0 else 1.0
+	pivot_offset = Vector2(size.x * 0.5, size.y)
+	if not is_equal_approx(scale.x, s):
+		scale = Vector2(s, s)
+
+
+func sync_fees(career: CareerManager = null, card_db: CardDatabaseManager = null) -> void:
 	var eff_career: CareerManager = career
-	var eff_db: Node = card_db
+	var eff_db: CardDatabaseManager = card_db
 	if is_inside_tree():
 		if eff_career == null:
 			eff_career = get_node_or_null("/root/CareerData") as CareerManager
 		if eff_db == null:
-			eff_db = get_node_or_null("/root/CardDatabase")
+			eff_db = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	var enforce_express: bool = eff_career != null and eff_career.should_enforce_costs()
 	for spec: Dictionary in COMPANY_SPECS:
 		var code: String = str(spec.get("code", "PCA"))
@@ -84,10 +106,9 @@ func sync_fees(career: CareerManager = null, card_db: Node = null) -> void:
 		var fee: int = fallback_fee
 		if enforce_express:
 			fee = roundi(eff_career.get_express_grade_fee(code))
-		elif eff_db != null and eff_db.has_method("get_grading_config"):
-			var raw_cfg: Variant = eff_db.call("get_grading_config", code)
-			if raw_cfg is Dictionary:
-				fee = roundi(float((raw_cfg as Dictionary).get("submission_fee_usd", float(fallback_fee))))
+		elif eff_db != null:
+			var cfg: Dictionary = eff_db.get_grading_config(code)
+			fee = roundi(float(cfg.get("submission_fee_usd", float(fallback_fee))))
 		btn.set_badge("$%d" % fee)
 
 

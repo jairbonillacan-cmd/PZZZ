@@ -279,6 +279,6 @@ func _apply_window_icon() -> void:
 
 
 func _emit_settings_changed() -> void:
-	var events: Node = get_node_or_null("/root/GameEvents")
+	var events: GameEventsBus = get_node_or_null("/root/GameEvents") as GameEventsBus
 	if events != null:
-		events.emit_signal("settings_changed")
+		events.settings_changed.emit()

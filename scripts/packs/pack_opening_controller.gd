@@ -272,9 +272,11 @@ func complete_pack_tear(instant: bool = false) -> void:
 		var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 		if audio != null:
 			audio.play_pack_pop()
-		var events: Node = get_node_or_null("/root/GameEvents")
+		var events: GameEventsBus = get_node_or_null("/root/GameEvents") as GameEventsBus
 		if events != null:
-			events.emit_signal("camera_shake_requested", 0.0045, 0.16)
+			events.camera_shake_requested.emit(0.0045, 0.16)
+		if not _stack_cards.is_empty():
+			_celebrate_uncovered_front_card(_stack_cards[0], false)
 
 	_emit_pack_state_changed(true)
 	_emit_summary("Sobre abierto (1/%d) — Arrastra hacia abajo (Slow-Roll), clic / Espacio o [Q] Fast-Rip" % _stack_cards.size())
@@ -314,26 +316,12 @@ func reveal_next_card(instant: bool = false) -> Card3D:
 		_revealed_cards_info.append(reveal_info)
 		_running_pack_value_usd = snappedf(_running_pack_value_usd + float(reveal_info.get("market_value_usd", 0.0)), 0.01)
 
-		if _is_big_hit(card.card_def) and not instant and DisplayServer.get_name() != "headless":
-			# Carta estrella (Ilustración / Hiper Rara): más chispas, arpegio propio y sacudida mayor.
-			var is_chase: bool = card.card_def.rarity == "illustration_rare" or card.card_def.rarity == "hyper_rare_gold"
-			_spawn_spark_burst(INSPECT_POS, Color("#FBBF24"), 60 if is_chase else 26)
-			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
-			if audio != null:
-				if is_chase:
-					audio.play_chase_reveal()
-				else:
-					audio.play_clip("gem_mint_chime", 1.1, -3.0)
-			var events: Node = get_node_or_null("/root/GameEvents")
-			if events != null:
-				events.emit_signal("camera_shake_requested", 0.012 if is_chase else 0.005, 0.45 if is_chase else 0.22)
-
 		if _card_showcase != null:
 			_card_showcase.accept_revealed_card(card, slot_idx, instant)
 
-		var ev_rev: Node = get_node_or_null("/root/GameEvents")
-		if ev_rev != null and ev_rev.has_signal("pack_card_revealed"):
-			ev_rev.emit_signal("pack_card_revealed", reveal_info, _build_pack_progress_payload())
+		var ev_rev: GameEventsBus = get_node_or_null("/root/GameEvents") as GameEventsBus
+		if ev_rev != null:
+			ev_rev.pack_card_revealed.emit(reveal_info, _build_pack_progress_payload())
 
 	if current_reveal_index >= _stack_cards.size():
 		var hit_text: String = _describe_hit_summary(card)
@@ -342,11 +330,12 @@ func reveal_next_card(instant: bool = false) -> Card3D:
 		current_state = State.IDLE
 		set_process(false)
 		_emit_pack_state_changed(false)
-		var ev_done: Node = get_node_or_null("/root/GameEvents")
-		if ev_done != null and ev_done.has_signal("pack_completed_summary"):
-			ev_done.emit_signal("pack_completed_summary", completed_summary)
+		var ev_done: GameEventsBus = get_node_or_null("/root/GameEvents") as GameEventsBus
+		if ev_done != null:
+			ev_done.pack_completed_summary.emit(completed_summary)
 		_emit_summary("¡Sobre completado! %s | Valor: $%.2f | [P] otro sobre" % [hit_text, float(completed_summary.get("total_value_usd", 0.0))])
 	else:
+		var next_front: Card3D = _stack_cards[current_reveal_index]
 		if not instant and DisplayServer.get_name() != "headless":
 			var step_fwd: Vector3 = Basis.from_euler(INSPECT_EULER).z * (float(current_reveal_index) * CARD_STACK_Z_STEP)
 			_kill_stack_tween()
@@ -354,6 +343,7 @@ func reveal_next_card(instant: bool = false) -> Card3D:
 			_stack_tween.set_trans(Tween.TRANS_CUBIC)
 			_stack_tween.set_ease(Tween.EASE_OUT)
 			_stack_tween.tween_property(_stack_root, "position", INSPECT_POS + step_fwd, 0.14)
+			_celebrate_uncovered_front_card(next_front, false)
 		_emit_pack_state_changed(true)
 		_emit_summary("Carta %d/%d — Arrastra (Slow-Roll), clic / Espacio o [Q] Fast-Rip" % [
 			current_reveal_index + 1,
@@ -361,6 +351,26 @@ func reveal_next_card(instant: bool = false) -> Card3D:
 		])
 
 	return card
+
+
+func _celebrate_uncovered_front_card(card: Card3D, instant: bool) -> void:
+	if instant or DisplayServer.get_name() == "headless":
+		return
+	if card == null or not is_instance_valid(card) or card.card_def == null:
+		return
+	if not _is_big_hit(card.card_def):
+		return
+	var is_chase: bool = card.card_def.rarity == "illustration_rare" or card.card_def.rarity == "hyper_rare_gold"
+	_spawn_spark_burst(INSPECT_POS, Color("#FBBF24"), 60 if is_chase else 26)
+	var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
+	if audio != null:
+		if is_chase:
+			audio.play_chase_reveal()
+		else:
+			audio.play_clip("gem_mint_chime", 1.1, -3.0)
+	var events: GameEventsBus = get_node_or_null("/root/GameEvents") as GameEventsBus
+	if events != null:
+		events.camera_shake_requested.emit(0.012 if is_chase else 0.005, 0.45 if is_chase else 0.22)
 
 
 func reveal_all_remaining_fast() -> int:
@@ -403,6 +413,11 @@ func _build_card_reveal_info(card: Card3D, slot_idx: int) -> Dictionary:
 		val_usd = GradingService.estimate_value_usd(inst, cdef, pca_cfg)
 		proj_pca10 = snappedf(cdef.get_base_price(inst.finish) * 5.0, 0.01)
 		if career != null:
+			var q: Dictionary = career.quote_card(inst)
+			if not q.is_empty():
+				val_usd = float(q.get("market_usd", val_usd))
+				var idx_q: float = float(q.get("index", 1.0))
+				proj_pca10 = snappedf(cdef.get_base_price(inst.finish) * 5.0 * idx_q, 0.01)
 			copy_cnt = maxi(1, career.count_variant_copies(inst.definition_id, inst.finish))
 		if auto_sleeve_hits_enabled and val_usd >= 4.0 and inst.protection == "raw":
 			card.set_protection_state("sleeved", DisplayServer.get_name() == "headless")

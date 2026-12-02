@@ -250,6 +250,7 @@ func query_collection(
 	default_company: String = "PCA"
 ) -> Array[InventoryEntry]:
 	var tab: String = str(filter_opts.get("tab", "all")).to_lower()
+	var set_filter: String = str(filter_opts.get("set_id", "")).strip_edges()
 	var company_filter: String = str(filter_opts.get("company", "")).strip_edges().to_upper()
 	var rarity_filter: String = str(filter_opts.get("rarity", "")).strip_edges().to_lower()
 	var search_q: String = str(filter_opts.get("search", "")).strip_edges().to_lower()
@@ -293,6 +294,10 @@ func query_collection(
 				if not dupe_uid_set.has(uid):
 					continue
 
+		if not set_filter.is_empty():
+			if card.set_id != set_filter:
+				continue
+
 		if not company_filter.is_empty():
 			if company_filter == "MISPRINT":
 				var has_mp: bool = card.is_error_certified or (card.condition != null and not card.condition.detect_misprint_kind().is_empty())
@@ -334,6 +339,8 @@ func query_collection(
 
 		match sort_by:
 			"collector_asc":
+				if a.card.set_id != b.card.set_id:
+					return a.card.set_id < b.card.set_id
 				var raw_da: Variant = defs_by_id.get(a.card.definition_id, null)
 				var raw_db: Variant = defs_by_id.get(b.card.definition_id, null)
 				var na: String = (raw_da as CardDefinition).collector_number if raw_da is CardDefinition else a.card.definition_id
@@ -530,6 +537,8 @@ func preview_duplicate_bulk_sale(
 				continue
 			if e.card.condition != null and not e.card.condition.is_authentic():
 				continue
+			if e.card.is_error_certified or (e.card.condition != null and not e.card.condition.detect_misprint_kind().is_empty()):
+				continue
 			if not only_map.is_empty() and not only_map.has(e.get_uid()):
 				continue
 			var unit_val: float = estimate_entry_value(e, defs_by_id, grading_companies, default_company)
@@ -556,6 +565,8 @@ func _card_keeper_score(entry: InventoryEntry) -> float:
 		score += 2000.0 + _entry_grade_rank(entry) * 10.0
 	if entry.is_favorite:
 		score += 1500.0
+	if card.is_error_certified or (card.condition != null and not card.condition.detect_misprint_kind().is_empty()):
+		score += 1600.0
 	if entry.location == InventoryEntry.LOC_TROPHY_SHELF:
 		score += 1200.0
 	if entry.location == InventoryEntry.LOC_IN_GRADING or entry.location == InventoryEntry.LOC_LISTED_FOR_SALE:

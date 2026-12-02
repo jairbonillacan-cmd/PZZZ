@@ -7,6 +7,16 @@ const TEX_H: int = CardLayoutMetrics.TEX_HEIGHT
 const BACK_ART: Texture2D = preload("res://assets/cards/dokimon_card_back.png")
 const BACK_BORDER_COLOR: Color = Color("#132246")
 
+static var _in_flight_fronts: Dictionary = {}
+static var _in_flight_front_placeholders: Dictionary = {}
+static var _in_flight_backs: Dictionary = {}
+
+
+static func clear_caches() -> void:
+	_in_flight_fronts.clear()
+	_in_flight_front_placeholders.clear()
+	_in_flight_backs.clear()
+
 
 static func build_and_apply_textures(
 	owner_node: Node,
@@ -73,11 +83,11 @@ static func apply_front_to_texture_rect(
 		return
 
 	if DisplayServer.get_name() == "headless" or owner_node == null or not owner_node.is_inside_tree():
-		var cpu_textures: Dictionary = build_cpu_preview_textures(card_def, card_inst)
-		var f_tex: Variant = cpu_textures.get("front", null)
-		if f_tex is ImageTexture and is_instance_valid(target_rect):
-			var img_tex: ImageTexture = f_tex
-			target_rect.texture = img_tex
+		var img_tex: ImageTexture = build_cpu_front_texture(card_def, card_inst)
+		if img_tex != null:
+			CardRenderCache.put_front(front_key, img_tex)
+			if is_instance_valid(target_rect):
+				target_rect.texture = img_tex
 		return
 
 	_bake_front_for_ui_rect(owner_node, card_def, card_inst, front_key, target_rect)
@@ -90,6 +100,18 @@ static func _bake_front_for_ui_rect(
 	front_key: String,
 	target_rect: TextureRect
 ) -> void:
+	var tree: SceneTree = owner_node.get_tree() if owner_node != null else null
+	if tree == null or tree.root == null:
+		return
+	if is_instance_valid(target_rect) and target_rect.texture == null:
+		var ph: ImageTexture = _get_or_create_in_flight_placeholder(front_key, card_def, card_inst)
+		if ph != null:
+			target_rect.texture = ph
+	if _in_flight_fronts.has(front_key):
+		(_in_flight_fronts[front_key] as Array).append({"rect": target_rect, "key": front_key})
+		return
+	_in_flight_fronts[front_key] = [{"rect": target_rect, "key": front_key}]
+
 	var cond: CardCondition = card_inst.condition if (card_inst != null and card_inst.condition != null) else CardCondition.new()
 	var metrics: Dictionary = CardLayoutMetrics.compute(card_def, cond)
 
@@ -97,44 +119,54 @@ static func _bake_front_for_ui_rect(
 	vp_front.size = Vector2i(TEX_W, TEX_H)
 	vp_front.disable_3d = true
 	vp_front.transparent_bg = false
+	vp_front.msaa_2d = Viewport.MSAA_4X
 	vp_front.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
 	vp_front.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var front_canvas: FrontCanvas = FrontCanvas.new()
 	front_canvas.setup(card_def, card_inst, metrics)
 	vp_front.add_child(front_canvas)
-	owner_node.add_child(vp_front)
+	tree.root.add_child(vp_front)
 
-	var tree: SceneTree = owner_node.get_tree()
-	if tree == null:
+	await tree.process_frame
+	await tree.process_frame
+
+	var baked_tex: ImageTexture = CardRenderCache.get_front(front_key)
+	if baked_tex == null and is_instance_valid(vp_front):
+		await CardRenderCache.wait_for_readback_slot(tree)
 		if is_instance_valid(vp_front):
-			vp_front.queue_free()
-		return
-	await tree.process_frame
-	await tree.process_frame
-
-	if is_instance_valid(vp_front) and is_instance_valid(owner_node):
-		var existing_f: ImageTexture = CardRenderCache.get_front(front_key)
-		if existing_f != null:
-			if is_instance_valid(target_rect) and str(target_rect.get_meta("preview_key", "")) == front_key:
-				target_rect.texture = existing_f
-		else:
-			await CardRenderCache.wait_for_readback_slot(tree)
-			if is_instance_valid(vp_front) and is_instance_valid(owner_node):
-				var f_vp_tex: ViewportTexture = vp_front.get_texture()
-				if f_vp_tex != null:
-					var f_img: Image = f_vp_tex.get_image()
-					if f_img != null and not f_img.is_empty():
-						f_img.generate_mipmaps()
-						var baked_f: ImageTexture = ImageTexture.create_from_image(f_img)
-						CardRenderCache.put_front(front_key, baked_f)
-						if is_instance_valid(target_rect) and str(target_rect.get_meta("preview_key", "")) == front_key:
-							target_rect.texture = baked_f
+			var f_vp_tex: ViewportTexture = vp_front.get_texture()
+			if f_vp_tex != null:
+				var f_img: Image = f_vp_tex.get_image()
+				if f_img != null and not f_img.is_empty():
+					f_img.generate_mipmaps()
+					baked_tex = ImageTexture.create_from_image(f_img)
+					CardRenderCache.put_front(front_key, baked_tex)
 	if is_instance_valid(vp_front):
 		vp_front.queue_free()
 
+	var waiters: Array = _in_flight_fronts.get(front_key, []) as Array
+	_in_flight_fronts.erase(front_key)
+	_in_flight_front_placeholders.erase(front_key)
+	if baked_tex != null:
+		_deliver_front_texture(waiters, baked_tex)
 
-static func build_cpu_preview_textures(card_def: CardDefinition, card_inst: CardInstance) -> Dictionary:
-	var cond: CardCondition = card_inst.condition if card_inst != null else CardCondition.new()
+
+static func _get_or_create_in_flight_placeholder(
+	front_key: String,
+	card_def: CardDefinition,
+	card_inst: CardInstance
+) -> ImageTexture:
+	var existing: Variant = _in_flight_front_placeholders.get(front_key, null)
+	if existing is ImageTexture:
+		return existing as ImageTexture
+	var ph: ImageTexture = build_cpu_front_texture(card_def, card_inst)
+	if ph != null and not front_key.is_empty():
+		_in_flight_front_placeholders[front_key] = ph
+	return ph
+
+
+static func build_cpu_front_texture(card_def: CardDefinition, card_inst: CardInstance) -> ImageTexture:
+	var cond: CardCondition = card_inst.condition if (card_inst != null and card_inst.condition != null) else CardCondition.new()
 	var metrics: Dictionary = CardLayoutMetrics.compute(card_def, cond)
 	var scale_div: int = 2
 	var w: int = maxi(1, TEX_W / scale_div)
@@ -156,6 +188,16 @@ static func build_cpu_preview_textures(card_def: CardDefinition, card_inst: Card
 	var art_ri: Rect2i = _scale_rect(art, inv, w, h)
 	if art_ri.size.x > 0 and art_ri.size.y > 0:
 		front_img.fill_rect(art_ri, card_def.palette_secondary)
+	return ImageTexture.create_from_image(front_img)
+
+
+static func build_cpu_preview_textures(card_def: CardDefinition, card_inst: CardInstance) -> Dictionary:
+	var cond: CardCondition = card_inst.condition if (card_inst != null and card_inst.condition != null) else CardCondition.new()
+	var metrics: Dictionary = CardLayoutMetrics.compute(card_def, cond)
+	var scale_div: int = 2
+	var w: int = maxi(1, TEX_W / scale_div)
+	var h: int = maxi(1, TEX_H / scale_div)
+	var inv: float = 1.0 / float(scale_div)
 
 	var back_img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
 	back_img.fill(BACK_BORDER_COLOR)
@@ -167,9 +209,24 @@ static func build_cpu_preview_textures(card_def: CardDefinition, card_inst: Card
 	back_img.blit_rect(print_art, Rect2i(Vector2i.ZERO, print_rect.size), print_rect.position)
 
 	return {
-		"front": ImageTexture.create_from_image(front_img),
+		"front": build_cpu_front_texture(card_def, card_inst),
 		"back": ImageTexture.create_from_image(back_img),
 	}
+
+
+static func _deliver_front_texture(waiters: Array, tex: ImageTexture) -> void:
+	for w_v: Variant in waiters:
+		if not (w_v is Dictionary):
+			continue
+		var w_d: Dictionary = w_v
+		var mat_v: Variant = w_d.get("mat", null)
+		if mat_v is Material and is_instance_valid(mat_v):
+			_assign_albedo_texture(mat_v as Material, tex)
+		var rect_v: Variant = w_d.get("rect", null)
+		if rect_v is TextureRect and is_instance_valid(rect_v):
+			var tr: TextureRect = rect_v as TextureRect
+			if str(tr.get_meta("preview_key", "")) == str(w_d.get("key", "")):
+				tr.texture = tex
 
 
 static func _bake_via_subviewports(
@@ -183,79 +240,101 @@ static func _bake_via_subviewports(
 	need_front: bool,
 	need_back: bool
 ) -> void:
-	var cond: CardCondition = card_inst.condition if card_inst != null else CardCondition.new()
+	var tree: SceneTree = owner_node.get_tree() if owner_node != null else null
+	if tree == null or tree.root == null:
+		return
+	var cond: CardCondition = card_inst.condition if (card_inst != null and card_inst.condition != null) else CardCondition.new()
 	var metrics: Dictionary = CardLayoutMetrics.compute(card_def, cond)
 
 	var vp_front: SubViewport = null
+	var spawn_front: bool = false
 	if need_front:
-		vp_front = SubViewport.new()
-		vp_front.size = Vector2i(TEX_W, TEX_H)
-		vp_front.disable_3d = true
-		vp_front.transparent_bg = false
-		vp_front.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
-		vp_front.render_target_update_mode = SubViewport.UPDATE_ONCE
-		var front_canvas: FrontCanvas = FrontCanvas.new()
-		front_canvas.setup(card_def, card_inst, metrics)
-		vp_front.add_child(front_canvas)
-		owner_node.add_child(vp_front)
-		_assign_albedo_texture(front_mat, vp_front.get_texture())
+		_assign_albedo_texture(front_mat, _get_or_create_in_flight_placeholder(front_key, card_def, card_inst))
+		if _in_flight_fronts.has(front_key):
+			(_in_flight_fronts[front_key] as Array).append({"mat": front_mat})
+		else:
+			_in_flight_fronts[front_key] = [{"mat": front_mat}]
+			spawn_front = true
+			vp_front = SubViewport.new()
+			vp_front.size = Vector2i(TEX_W, TEX_H)
+			vp_front.disable_3d = true
+			vp_front.transparent_bg = false
+			vp_front.msaa_2d = Viewport.MSAA_4X
+			vp_front.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+			vp_front.render_target_update_mode = SubViewport.UPDATE_ONCE
+			var front_canvas: FrontCanvas = FrontCanvas.new()
+			front_canvas.setup(card_def, card_inst, metrics)
+			vp_front.add_child(front_canvas)
+			tree.root.add_child(vp_front)
 
 	var vp_back: SubViewport = null
+	var spawn_back: bool = false
 	if need_back:
-		vp_back = SubViewport.new()
-		vp_back.size = Vector2i(TEX_W, TEX_H)
-		vp_back.disable_3d = true
-		vp_back.transparent_bg = false
-		vp_back.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
-		vp_back.render_target_update_mode = SubViewport.UPDATE_ONCE
-		var back_canvas: BackCanvas = BackCanvas.new()
-		var back_inner: Rect2 = metrics["back_inner_rect"]
-		back_canvas.setup(back_inner)
-		vp_back.add_child(back_canvas)
-		owner_node.add_child(vp_back)
-		_assign_albedo_texture(back_mat, vp_back.get_texture())
-
-	var tree: SceneTree = owner_node.get_tree()
-	if tree == null:
-		return
-	await tree.process_frame
-	await tree.process_frame
-
-	if vp_front != null and is_instance_valid(vp_front) and is_instance_valid(owner_node):
-		var existing_f: ImageTexture = CardRenderCache.get_front(front_key)
-		if existing_f != null:
-			_assign_albedo_texture(front_mat, existing_f)
+		_assign_albedo_texture(back_mat, BACK_ART)
+		if _in_flight_backs.has(back_key):
+			(_in_flight_backs[back_key] as Array).append(back_mat)
 		else:
+			_in_flight_backs[back_key] = [back_mat]
+			spawn_back = true
+			vp_back = SubViewport.new()
+			vp_back.size = Vector2i(TEX_W, TEX_H)
+			vp_back.disable_3d = true
+			vp_back.transparent_bg = false
+			vp_back.msaa_2d = Viewport.MSAA_4X
+			vp_back.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+			vp_back.render_target_update_mode = SubViewport.UPDATE_ONCE
+			var back_canvas: BackCanvas = BackCanvas.new()
+			var back_inner: Rect2 = metrics["back_inner_rect"]
+			back_canvas.setup(back_inner)
+			vp_back.add_child(back_canvas)
+			tree.root.add_child(vp_back)
+
+	if not spawn_front and not spawn_back:
+		return
+
+	await tree.process_frame
+	await tree.process_frame
+
+	if spawn_front:
+		var baked_f: ImageTexture = CardRenderCache.get_front(front_key)
+		if baked_f == null and vp_front != null and is_instance_valid(vp_front):
 			await CardRenderCache.wait_for_readback_slot(tree)
-			if is_instance_valid(vp_front) and is_instance_valid(owner_node):
+			if is_instance_valid(vp_front):
 				var f_vp_tex: ViewportTexture = vp_front.get_texture()
 				if f_vp_tex != null:
 					var f_img: Image = f_vp_tex.get_image()
 					if f_img != null and not f_img.is_empty():
 						f_img.generate_mipmaps()
-						var baked_f: ImageTexture = ImageTexture.create_from_image(f_img)
+						baked_f = ImageTexture.create_from_image(f_img)
 						CardRenderCache.put_front(front_key, baked_f)
-						_assign_albedo_texture(front_mat, baked_f)
-		if is_instance_valid(vp_front):
+		if vp_front != null and is_instance_valid(vp_front):
 			vp_front.queue_free()
+		var f_waiters: Array = _in_flight_fronts.get(front_key, []) as Array
+		_in_flight_fronts.erase(front_key)
+		_in_flight_front_placeholders.erase(front_key)
+		if baked_f != null:
+			_deliver_front_texture(f_waiters, baked_f)
 
-	if vp_back != null and is_instance_valid(vp_back) and is_instance_valid(owner_node):
-		var existing_b: ImageTexture = CardRenderCache.get_back(back_key)
-		if existing_b != null:
-			_assign_albedo_texture(back_mat, existing_b)
-		else:
+	if spawn_back:
+		var baked_b: ImageTexture = CardRenderCache.get_back(back_key)
+		if baked_b == null and vp_back != null and is_instance_valid(vp_back):
 			await CardRenderCache.wait_for_readback_slot(tree)
-			if is_instance_valid(vp_back) and is_instance_valid(owner_node):
+			if is_instance_valid(vp_back):
 				var b_vp_tex: ViewportTexture = vp_back.get_texture()
 				if b_vp_tex != null:
 					var b_img: Image = b_vp_tex.get_image()
 					if b_img != null and not b_img.is_empty():
 						b_img.generate_mipmaps()
-						var baked_b: ImageTexture = ImageTexture.create_from_image(b_img)
+						baked_b = ImageTexture.create_from_image(b_img)
 						CardRenderCache.put_back(back_key, baked_b)
-						_assign_albedo_texture(back_mat, baked_b)
-		if is_instance_valid(vp_back):
+		if vp_back != null and is_instance_valid(vp_back):
 			vp_back.queue_free()
+		var b_waiters: Array = _in_flight_backs.get(back_key, []) as Array
+		_in_flight_backs.erase(back_key)
+		if baked_b != null:
+			for bm_v: Variant in b_waiters:
+				if bm_v is Material and is_instance_valid(bm_v):
+					_assign_albedo_texture(bm_v as Material, baked_b)
 
 
 static func _assign_albedo_texture(mat: Material, tex: Texture2D) -> void:

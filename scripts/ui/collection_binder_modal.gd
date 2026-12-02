@@ -18,17 +18,23 @@ const PAGE_SIZE: int = 9
 
 var _active_tab: String = "all"
 var _dex_set_id: String = "set_01_origins"
+var _set_filter: String = ""
+var _rarity_filter: String = ""
 var _company_filter: String = ""
 var _sort_by: String = "value_desc"
 var _search_text: String = ""
 var _current_page: int = 0
 var _selected_uid: String = ""
+var _quick_sell_armed_uid: String = ""
+var _crack_armed_uid: String = ""
 var _queried_entries: Array[InventoryEntry] = []
 
 var _header_stats_label: Label = null
 var _dex_progress_bar: ProgressBar = null
 var _dex_progress_label: Label = null
 var _tab_buttons: Dictionary = {}
+var _set_option: OptionButton = null
+var _rarity_option: OptionButton = null
 var _company_option: OptionButton = null
 var _sort_option: OptionButton = null
 var _search_edit: LineEdit = null
@@ -54,6 +60,9 @@ var _btn_to_mat: Button = null
 var _btn_to_shelf: Button = null
 var _btn_stow_one: Button = null
 var _btn_favorite: Button = null
+var _btn_inline_sleeve: Button = null
+var _btn_inline_toploader: Button = null
+var _btn_inline_clean: Button = null
 var _btn_send_grade: Button = null
 var _btn_open_market: Button = null
 var _btn_crack_slab: Button = null
@@ -72,7 +81,41 @@ func _ready() -> void:
 	_build_ui()
 
 
+func _input(event: InputEvent) -> void:
+	if not visible or _active_tab == "set_dex":
+		return
+	if _search_edit != null and _search_edit.has_focus():
+		return
+	if _is_text_input_focused() or _is_phone_open_above():
+		return
+	if event is InputEventKey:
+		var ke: InputEventKey = event
+		if ke.pressed and not ke.echo:
+			if ke.keycode == KEY_A or ke.keycode == KEY_LEFT or ke.keycode == KEY_PAGEUP:
+				_on_prev_page()
+				get_viewport().set_input_as_handled()
+			elif ke.keycode == KEY_D or ke.keycode == KEY_RIGHT or ke.keycode == KEY_PAGEDOWN:
+				_on_next_page()
+				get_viewport().set_input_as_handled()
+
+
+func _is_text_input_focused() -> bool:
+	var vp: Viewport = get_viewport()
+	if vp == null:
+		return false
+	var fo: Control = vp.gui_get_focus_owner()
+	return fo is LineEdit or fo is TextEdit
+
+
+## El cel (Coleqtr) se abre por encima del Álbum: sus teclas de búsqueda nunca deben voltear páginas.
+func _is_phone_open_above() -> bool:
+	var hud: DeskHUD = get_parent() as DeskHUD
+	return hud != null and hud.is_phone_open()
+
+
 func open_modal() -> void:
+	_quick_sell_armed_uid = ""
+	_crack_armed_uid = ""
 	visible = true
 	refresh_view()
 	if DisplayServer.get_name() != "headless":
@@ -82,6 +125,34 @@ func open_modal() -> void:
 
 
 func close_modal() -> void:
+	_quick_sell_armed_uid = ""
+	_crack_armed_uid = ""
+	visible = false
+
+
+func reset_state() -> void:
+	_active_tab = "all"
+	_dex_set_id = "set_01_origins"
+	_set_filter = ""
+	_rarity_filter = ""
+	_company_filter = ""
+	_sort_by = "value_desc"
+	_search_text = ""
+	_current_page = 0
+	_selected_uid = ""
+	_quick_sell_armed_uid = ""
+	_crack_armed_uid = ""
+	_queried_entries.clear()
+	if _search_edit != null:
+		_search_edit.text = ""
+	if _set_option != null and _set_option.item_count > 0:
+		_set_option.selected = 0
+	if _rarity_option != null and _rarity_option.item_count > 0:
+		_rarity_option.selected = 0
+	if _company_option != null and _company_option.item_count > 0:
+		_company_option.selected = 0
+	if _sort_option != null and _sort_option.item_count > 0:
+		_sort_option.selected = 0
 	visible = false
 
 
@@ -146,6 +217,10 @@ func refresh_view() -> void:
 		_inspector_panel.visible = not is_dex_tab
 	if _dex_scroll != null:
 		_dex_scroll.visible = is_dex_tab
+	if _set_option != null:
+		_set_option.visible = not is_dex_tab
+	if _rarity_option != null:
+		_rarity_option.visible = not is_dex_tab
 	if _company_option != null:
 		_company_option.visible = not is_dex_tab
 	if _sort_option != null:
@@ -161,11 +236,29 @@ func refresh_view() -> void:
 
 	var filter_opts: Dictionary = {
 		"tab": _active_tab,
+		"set_id": _set_filter,
+		"rarity": _rarity_filter,
 		"company": _company_filter,
 		"search": _search_text,
 		"sort_by": _sort_by,
 	}
 	_queried_entries = career.query_collection(filter_opts)
+	if _sort_by == "value_desc":
+		# En el álbum el valor conocido viene de Coleqtr: escaneadas arriba de mayor a menor, sin escanear al final.
+		var known_px: Dictionary = {}
+		for e_px: InventoryEntry in _queried_entries:
+			known_px[e_px.get_uid()] = career.get_known_app_price(e_px.card)
+		_queried_entries.sort_custom(func(a: InventoryEntry, b: InventoryEntry) -> bool:
+			var pa: float = float(known_px.get(a.get_uid(), -1.0))
+			var pb: float = float(known_px.get(b.get_uid(), -1.0))
+			var ka: bool = pa >= 0.0
+			var kb: bool = pb >= 0.0
+			if ka != kb:
+				return ka
+			if not is_equal_approx(pa, pb):
+				return pa > pb
+			return a.get_uid() < b.get_uid()
+		)
 
 	var total_pages: int = maxi(1, int(ceil(float(_queried_entries.size()) / float(PAGE_SIZE))))
 	_current_page = clampi(_current_page, 0, total_pages - 1)
@@ -192,12 +285,17 @@ func _build_ui() -> void:
 	backdrop.color = Color(UiPalette.INK, 0.78)
 	add_child(backdrop)
 
-	var center: CenterContainer = CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
+	var margin: MarginContainer = MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 28)
+	margin.add_theme_constant_override("margin_top", 20)
+	margin.add_theme_constant_override("margin_right", 28)
+	margin.add_theme_constant_override("margin_bottom", 20)
+	add_child(margin)
 
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(1380.0, 860.0)
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var style: StyleBoxFlat = StyleBoxFlat.new()
 	style.bg_color = UiPalette.PANEL
 	style.border_color = UiPalette.LINE
@@ -205,9 +303,9 @@ func _build_ui() -> void:
 	style.set_corner_radius_all(8)
 	style.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
 	style.shadow_size = 18
-	style.set_content_margin_all(18)
+	style.set_content_margin_all(14)
 	panel.add_theme_stylebox_override("panel", style)
-	center.add_child(panel)
+	margin.add_child(panel)
 
 	var root_vbox: VBoxContainer = VBoxContainer.new()
 	root_vbox.add_theme_constant_override("separation", 10)
@@ -260,9 +358,10 @@ func _build_ui() -> void:
 	_dex_progress_bar.add_theme_stylebox_override("fill", bar_fill)
 	dex_row.add_child(_dex_progress_bar)
 
-	# 2. Pestañas y Filtros
-	var filter_hbox: HBoxContainer = HBoxContainer.new()
-	filter_hbox.add_theme_constant_override("separation", 8)
+	# 2. Pestañas y Filtros (flujo adaptable para 1280x720 + ui_scale 1.25)
+	var filter_hbox: HFlowContainer = HFlowContainer.new()
+	filter_hbox.add_theme_constant_override("h_separation", 6)
+	filter_hbox.add_theme_constant_override("v_separation", 6)
 	root_vbox.add_child(filter_hbox)
 
 	var tabs: Array[Dictionary] = [
@@ -283,12 +382,29 @@ func _build_ui() -> void:
 		filter_hbox.add_child(btn)
 		_tab_buttons[t_id] = btn
 
-	var spacer: Control = Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	filter_hbox.add_child(spacer)
+	_set_option = OptionButton.new()
+	_set_option.custom_minimum_size = Vector2(118.0, 0.0)
+	_set_option.add_item("Set: Todos", 0)
+	_set_option.add_item("GPR (Set 01)", 1)
+	_set_option.add_item("EAB (Set 02)", 2)
+	_set_option.add_item("ORI (1999)", 3)
+	_set_option.item_selected.connect(_on_set_filter_selected)
+	filter_hbox.add_child(_set_option)
+
+	_rarity_option = OptionButton.new()
+	_rarity_option.custom_minimum_size = Vector2(138.0, 0.0)
+	_rarity_option.add_item("Rareza: Todas", 0)
+	_rarity_option.add_item("Común", 1)
+	_rarity_option.add_item("Infrecuente", 2)
+	_rarity_option.add_item("Holo Rara", 3)
+	_rarity_option.add_item("Doble Rara EX", 4)
+	_rarity_option.add_item("Ilustración Rara", 5)
+	_rarity_option.add_item("Hiper Rara Oro", 6)
+	_rarity_option.item_selected.connect(_on_rarity_filter_selected)
+	filter_hbox.add_child(_rarity_option)
 
 	_company_option = OptionButton.new()
-	_company_option.custom_minimum_size = Vector2(148.0, 0.0)
+	_company_option.custom_minimum_size = Vector2(126.0, 0.0)
 	_company_option.add_item("Cert: Todas", 0)
 	_company_option.add_item("PCA", 1)
 	_company_option.add_item("VGS", 2)
@@ -299,17 +415,17 @@ func _build_ui() -> void:
 	filter_hbox.add_child(_company_option)
 
 	_sort_option = OptionButton.new()
-	_sort_option.custom_minimum_size = Vector2(165.0, 0.0)
+	_sort_option.custom_minimum_size = Vector2(158.0, 0.0)
 	_sort_option.add_item("Orden: Mayor Valor $", 0)
-	_sort_option.add_item("Orden: #001–010", 1)
+	_sort_option.add_item("Orden: # Colección", 1)
 	_sort_option.add_item("Orden: Mejor Nota", 2)
 	_sort_option.add_item("Orden: Recientes", 3)
 	_sort_option.item_selected.connect(_on_sort_selected)
 	filter_hbox.add_child(_sort_option)
 
 	_search_edit = LineEdit.new()
-	_search_edit.placeholder_text = "Buscar nombre, # o cert..."
-	_search_edit.custom_minimum_size = Vector2(205.0, 0.0)
+	_search_edit.placeholder_text = "Buscar carta, # o cert..."
+	_search_edit.custom_minimum_size = Vector2(228.0, 0.0)
 	_search_edit.text_changed.connect(_on_search_changed)
 	filter_hbox.add_child(_search_edit)
 
@@ -334,7 +450,8 @@ func _build_ui() -> void:
 	_collection_pane = VBoxContainer.new()
 	_collection_pane.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_collection_pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_collection_pane.add_theme_constant_override("separation", 10)
+	_collection_pane.add_theme_constant_override("separation", 8)
+	_collection_pane.gui_input.connect(_on_collection_pane_gui_input)
 	body_hbox.add_child(_collection_pane)
 
 	_empty_label = Label.new()
@@ -395,28 +512,35 @@ func _build_ui() -> void:
 	_dex_grid.add_theme_constant_override("v_separation", 10)
 	_dex_scroll.add_child(_dex_grid)
 
-	# Inspector Derecho
+	# Inspector Derecho (con ScrollContainer interno para 1280x720 + ui_scale 1.25)
 	_inspector_panel = PanelContainer.new()
-	_inspector_panel.custom_minimum_size = Vector2(360.0, 0.0)
+	_inspector_panel.custom_minimum_size = Vector2(320.0, 0.0)
 	_inspector_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var insp_style: StyleBoxFlat = StyleBoxFlat.new()
 	insp_style.bg_color = UiPalette.INK
 	insp_style.border_color = UiPalette.LINE
 	insp_style.set_border_width_all(1)
 	insp_style.set_corner_radius_all(8)
-	insp_style.set_content_margin_all(14)
+	insp_style.set_content_margin_all(12)
 	_inspector_panel.add_theme_stylebox_override("panel", insp_style)
 	body_hbox.add_child(_inspector_panel)
 
+	var insp_scroll: ScrollContainer = ScrollContainer.new()
+	insp_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	insp_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	insp_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_inspector_panel.add_child(insp_scroll)
+
 	var insp_vbox: VBoxContainer = VBoxContainer.new()
-	insp_vbox.add_theme_constant_override("separation", 8)
-	_inspector_panel.add_child(insp_vbox)
+	insp_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	insp_vbox.add_theme_constant_override("separation", 7)
+	insp_scroll.add_child(insp_vbox)
 
 	var preview_center: CenterContainer = CenterContainer.new()
 	insp_vbox.add_child(preview_center)
 
 	_preview_tex = TextureRect.new()
-	_preview_tex.custom_minimum_size = Vector2(198.0, 276.0)
+	_preview_tex.custom_minimum_size = Vector2(150.0, 210.0)
 	_preview_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_preview_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	preview_center.add_child(_preview_tex)
@@ -468,6 +592,28 @@ func _build_ui() -> void:
 	_btn_favorite.text = "★ Marcar Favorita"
 	_btn_favorite.pressed.connect(_on_toggle_favorite_pressed)
 	insp_vbox.add_child(_btn_favorite)
+
+	var care_row: HBoxContainer = HBoxContainer.new()
+	care_row.add_theme_constant_override("separation", 5)
+	insp_vbox.add_child(care_row)
+
+	_btn_inline_sleeve = Button.new()
+	_btn_inline_sleeve.text = "+ Funda"
+	_btn_inline_sleeve.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_inline_sleeve.pressed.connect(_on_inline_protect_pressed.bind("sleeved"))
+	care_row.add_child(_btn_inline_sleeve)
+
+	_btn_inline_toploader = Button.new()
+	_btn_inline_toploader.text = "+ Toploader"
+	_btn_inline_toploader.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_inline_toploader.pressed.connect(_on_inline_protect_pressed.bind("toploader"))
+	care_row.add_child(_btn_inline_toploader)
+
+	_btn_inline_clean = Button.new()
+	_btn_inline_clean.text = "Limpiar polvo"
+	_btn_inline_clean.visible = false
+	_btn_inline_clean.pressed.connect(_on_inline_clean_pressed)
+	insp_vbox.add_child(_btn_inline_clean)
 
 	var quick_row: HBoxContainer = HBoxContainer.new()
 	quick_row.add_theme_constant_override("separation", 6)
@@ -550,65 +696,72 @@ func _create_pocket_widget(slot_idx: int) -> Dictionary:
 	var p: PanelContainer = PanelContainer.new()
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	p.custom_minimum_size = Vector2(280.0, 178.0)
+	p.custom_minimum_size = Vector2(200.0, 132.0)
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	p.gui_input.connect(_on_pocket_gui_input.bind(slot_idx))
 
 	var st: StyleBoxFlat = StyleBoxFlat.new()
 	st.bg_color = UiPalette.RAISED
 	st.border_color = UiPalette.LINE
 	st.set_border_width_all(2)
 	st.set_corner_radius_all(8)
-	st.set_content_margin_all(10)
+	st.set_content_margin_all(8)
 	p.add_theme_stylebox_override("panel", st)
 
 	var hbox: HBoxContainer = HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 10)
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_theme_constant_override("separation", 8)
 	p.add_child(hbox)
 
 	var thumb: TextureRect = TextureRect.new()
-	thumb.custom_minimum_size = Vector2(102.0, 142.0)
+	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	thumb.custom_minimum_size = Vector2(74.0, 104.0)
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	hbox.add_child(thumb)
 
 	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.add_theme_constant_override("separation", 4)
+	vbox.add_theme_constant_override("separation", 3)
 	hbox.add_child(vbox)
 
 	var lbl_name: Label = Label.new()
-	lbl_name.add_theme_font_size_override("font_size", 15)
+	lbl_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl_name.add_theme_font_size_override("font_size", 14)
 	lbl_name.add_theme_color_override("font_color", UiPalette.PAPER)
 	lbl_name.clip_text = true
 	vbox.add_child(lbl_name)
 
 	var lbl_meta: Label = Label.new()
-	lbl_meta.add_theme_font_size_override("font_size", 14)
+	lbl_meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl_meta.add_theme_font_size_override("font_size", 13)
 	lbl_meta.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
 	lbl_meta.clip_text = true
 	vbox.add_child(lbl_meta)
 
 	var lbl_badge: Label = Label.new()
-	lbl_badge.add_theme_font_size_override("font_size", 14)
+	lbl_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl_badge.add_theme_font_size_override("font_size", 13)
 	lbl_badge.add_theme_color_override("font_color", UiPalette.LAMP)
 	lbl_badge.clip_text = true
 	vbox.add_child(lbl_badge)
 
 	var lbl_loc: Label = Label.new()
-	lbl_loc.add_theme_font_size_override("font_size", 14)
+	lbl_loc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl_loc.add_theme_font_size_override("font_size", 12)
 	lbl_loc.add_theme_color_override("font_color", UiPalette.SKY)
+	lbl_loc.clip_text = true
 	vbox.add_child(lbl_loc)
 
 	var lbl_val: Label = Label.new()
+	lbl_val.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl_val.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lbl_val.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	lbl_val.add_theme_font_size_override("font_size", 15)
+	lbl_val.add_theme_font_size_override("font_size", 14)
 	lbl_val.add_theme_color_override("font_color", UiPalette.MINT)
 	vbox.add_child(lbl_val)
-
-	var btn_select: Button = Button.new()
-	btn_select.text = "Seleccionar"
-	btn_select.pressed.connect(_on_pocket_clicked.bind(slot_idx))
-	vbox.add_child(btn_select)
 
 	return {
 		"panel": p,
@@ -619,7 +772,6 @@ func _create_pocket_widget(slot_idx: int) -> Dictionary:
 		"badge": lbl_badge,
 		"loc": lbl_loc,
 		"val": lbl_val,
-		"btn": btn_select,
 		"uid": "",
 	}
 
@@ -710,6 +862,12 @@ func _render_inspector(career: CareerManager) -> void:
 		_btn_to_shelf.disabled = true
 		_btn_stow_one.disabled = true
 		_btn_favorite.disabled = true
+		if _btn_inline_sleeve != null:
+			_btn_inline_sleeve.visible = false
+		if _btn_inline_toploader != null:
+			_btn_inline_toploader.visible = false
+		if _btn_inline_clean != null:
+			_btn_inline_clean.visible = false
 		if _btn_send_grade != null:
 			_btn_send_grade.disabled = true
 		if _btn_open_market != null:
@@ -775,29 +933,64 @@ func _render_inspector(career: CareerManager) -> void:
 	_btn_stow_one.text = "Guardar en Bóveda" if card.is_graded else "Guardar en Álbum"
 	_btn_favorite.disabled = false
 	_btn_favorite.text = "☆ Quitar de Favoritas" if entry.is_favorite else "★ Marcar Favorita"
+
+	var can_care: bool = (not is_locked_loc) and (not card.is_graded) and (card.protection != "slabbed")
+	if _btn_inline_sleeve != null:
+		_btn_inline_sleeve.visible = can_care
+		_btn_inline_sleeve.disabled = (card.protection == "sleeved" or card.protection == "toploader")
+		_btn_inline_sleeve.text = "Funda ✓" if card.protection != "raw" else "+ Funda"
+	if _btn_inline_toploader != null:
+		_btn_inline_toploader.visible = can_care
+		_btn_inline_toploader.disabled = (card.protection == "toploader")
+		_btn_inline_toploader.text = "Toploader ✓" if card.protection == "toploader" else "+ Toploader"
+	if _btn_inline_clean != null:
+		var has_dust: bool = card.condition != null and card.condition.surface_dust >= 0.01
+		_btn_inline_clean.visible = can_care and has_dust
+		var has_mf: bool = career.profile != null and (career.profile.has_upgrade("microfiber_kit") or career.profile.sandbox_free_mode)
+		_btn_inline_clean.disabled = not has_mf
+		_btn_inline_clean.text = "Limpiar polvo (Microfibra)" if has_mf else "⚠ Con polvo (requiere Microfibra)"
+
+	var in_active_conv: bool = bool(career.active_convention.get("active", false))
+	var in_booth_now: bool = in_active_conv and career.is_card_in_active_convention(_selected_uid)
 	if _btn_send_grade != null:
-		var can_grade: bool = (not card.is_graded) and (entry.location != InventoryEntry.LOC_IN_GRADING) and (entry.location != InventoryEntry.LOC_LISTED_FOR_SALE)
+		var can_grade: bool = (not in_active_conv) and (not card.is_graded) and (entry.location != InventoryEntry.LOC_IN_GRADING) and (entry.location != InventoryEntry.LOC_LISTED_FOR_SALE)
 		_btn_send_grade.disabled = not can_grade
+		_btn_send_grade.tooltip_text = "Termina la convención primero" if in_active_conv else ""
 	if _btn_open_market != null:
-		_btn_open_market.disabled = (entry.location == InventoryEntry.LOC_IN_GRADING)
+		_btn_open_market.disabled = in_active_conv or (entry.location == InventoryEntry.LOC_IN_GRADING)
+		_btn_open_market.tooltip_text = "Termina la convención primero" if in_active_conv else ""
 	if _btn_crack_slab != null:
-		var can_crack: bool = card.is_graded and entry.location != InventoryEntry.LOC_IN_GRADING and entry.location != InventoryEntry.LOC_LISTED_FOR_SALE
+		var can_crack: bool = card.is_graded and not entry.is_favorite and not in_booth_now and entry.location != InventoryEntry.LOC_IN_GRADING and entry.location != InventoryEntry.LOC_LISTED_FOR_SALE
 		_btn_crack_slab.visible = card.is_graded
 		_btn_crack_slab.disabled = not can_crack
 		var has_tool: bool = career.profile != null and career.profile.has_upgrade("slab_cracker_pro")
-		_btn_crack_slab.text = "Romper Slab (0% daño ✓)" if has_tool else "Romper Slab (25% riesgo)"
+		if in_booth_now:
+			_btn_crack_slab.text = "En vitrina de Convención"
+		elif entry.is_favorite:
+			_btn_crack_slab.text = "★ Favorita protegida (quita ★)"
+		elif _crack_armed_uid == _selected_uid:
+			_btn_crack_slab.text = "¿Confirmar? Clic de nuevo para romper"
+		else:
+			_btn_crack_slab.text = "Romper Slab (0% daño ✓)" if has_tool else "Romper Slab (25% riesgo)"
 	if _btn_quick_sell != null:
 		var can_qs: bool = (
-			entry.location != InventoryEntry.LOC_IN_GRADING
+			not entry.is_favorite
+			and not in_booth_now
+			and entry.location != InventoryEntry.LOC_IN_GRADING
 			and entry.location != InventoryEntry.LOC_LISTED_FOR_SALE
 			and est_val > 0.0
 		)
 		var q_rate: float = 0.87 if (career.profile != null and career.profile.has_upgrade("wall_display_case")) else 0.82
 		var q_pay: float = snappedf(maxf(0.05, est_val * q_rate), 0.01)
 		_btn_quick_sell.disabled = not can_qs
-		# La tienda no te dice de antemano cuánto paga: sin escanear la carta, vendes a ciegas.
-		if not can_qs:
+		if in_booth_now:
+			_btn_quick_sell.text = "En vitrina de Convención"
+		elif entry.is_favorite:
+			_btn_quick_sell.text = "★ Favorita protegida"
+		elif not can_qs:
 			_btn_quick_sell.text = "No vendible directo"
+		elif _quick_sell_armed_uid == _selected_uid:
+			_btn_quick_sell.text = "¿Confirmar venta? Clic otra vez"
 		elif career.is_card_price_known(card):
 			_btn_quick_sell.text = "Venta Directa (+$%.2f)" % q_pay
 		else:
@@ -946,6 +1139,22 @@ func _format_location(loc: String) -> String:
 func _on_tab_selected(tab_id: String) -> void:
 	_active_tab = tab_id
 	_current_page = 0
+	_quick_sell_armed_uid = ""
+	_crack_armed_uid = ""
+	refresh_view()
+
+
+func _on_set_filter_selected(index: int) -> void:
+	var set_map: Array[String] = ["", "set_01_origins", "set_02_abyss", "set_vintage_1999"]
+	_set_filter = set_map[index] if index >= 0 and index < set_map.size() else ""
+	_current_page = 0
+	refresh_view()
+
+
+func _on_rarity_filter_selected(index: int) -> void:
+	var rar_map: Array[String] = ["", "common", "uncommon", "holo_rare", "double_rare_ex", "illustration_rare", "hyper_rare_gold"]
+	_rarity_filter = rar_map[index] if index >= 0 and index < rar_map.size() else ""
+	_current_page = 0
 	refresh_view()
 
 
@@ -972,6 +1181,8 @@ func _on_search_changed(new_text: String) -> void:
 func _on_prev_page() -> void:
 	if _current_page > 0:
 		_current_page -= 1
+		_quick_sell_armed_uid = ""
+		_crack_armed_uid = ""
 		if DisplayServer.get_name() != "headless":
 			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 			if audio != null and audio.has_method("play_binder_page"):
@@ -980,12 +1191,62 @@ func _on_prev_page() -> void:
 
 
 func _on_next_page() -> void:
+	var total_pages: int = maxi(1, int(ceil(float(_queried_entries.size()) / float(PAGE_SIZE))))
+	if _current_page + 1 >= total_pages:
+		return
 	_current_page += 1
+	_quick_sell_armed_uid = ""
+	_crack_armed_uid = ""
 	if DisplayServer.get_name() != "headless":
 		var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 		if audio != null and audio.has_method("play_binder_page"):
 			audio.play_binder_page()
 	refresh_view()
+
+
+func _on_collection_pane_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event
+		if mb.pressed:
+			if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+				_on_prev_page()
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				_on_next_page()
+
+
+func _on_pocket_gui_input(event: InputEvent, slot_idx: int) -> void:
+	if not (event is InputEventMouseButton):
+		return
+	var mb: InputEventMouseButton = event
+	if not mb.pressed:
+		return
+	if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+		_on_prev_page()
+		return
+	if mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		_on_next_page()
+		return
+	if slot_idx < 0 or slot_idx >= _pocket_slots.size():
+		return
+	var uid: String = str(_pocket_slots[slot_idx].get("uid", ""))
+	if uid.is_empty():
+		return
+	if mb.button_index == MOUSE_BUTTON_RIGHT:
+		var career_r: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+		if career_r != null:
+			_quick_sell_armed_uid = ""
+			_crack_armed_uid = ""
+			_selected_uid = uid
+			career_r.toggle_card_favorite(uid)
+			refresh_view()
+		return
+	if mb.button_index == MOUSE_BUTTON_LEFT:
+		_on_pocket_clicked(slot_idx)
+		if mb.double_click:
+			var career_d: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+			var ent_d: InventoryEntry = career_d.inventory.get_entry(uid) if (career_d != null and career_d.inventory != null) else null
+			if ent_d != null and ent_d.location != InventoryEntry.LOC_IN_GRADING and ent_d.location != InventoryEntry.LOC_LISTED_FOR_SALE and ent_d.location != InventoryEntry.LOC_PLAYMAT:
+				pull_to_mat_requested.emit(uid)
 
 
 func _on_pocket_clicked(slot_idx: int) -> void:
@@ -994,7 +1255,42 @@ func _on_pocket_clicked(slot_idx: int) -> void:
 	var uid: String = str(_pocket_slots[slot_idx].get("uid", ""))
 	if uid.is_empty():
 		return
+	if _selected_uid != uid:
+		_quick_sell_armed_uid = ""
+		_crack_armed_uid = ""
 	_selected_uid = uid
+	refresh_view()
+
+
+func _on_inline_protect_pressed(target_prot: String) -> void:
+	if _selected_uid.is_empty():
+		return
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	var entry: InventoryEntry = career.inventory.get_entry(_selected_uid)
+	if entry == null or entry.card == null:
+		return
+	var res: Dictionary = career.try_change_card_protection(entry.card, target_prot)
+	if bool(res.get("ok", false)):
+		playmat_cards_mutated.emit()
+	bulk_action_feedback.emit(str(res.get("reason", "Protección actualizada.")), bool(res.get("ok", false)))
+	refresh_view()
+
+
+func _on_inline_clean_pressed() -> void:
+	if _selected_uid.is_empty():
+		return
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	var card: CardInstance = career.inventory.get_card(_selected_uid)
+	if card == null:
+		return
+	var res: Dictionary = career.clean_card_surface(card)
+	if bool(res.get("ok", false)):
+		playmat_cards_mutated.emit()
+	bulk_action_feedback.emit(str(res.get("reason", "Polvo limpiado.")), bool(res.get("ok", false)))
 	refresh_view()
 
 
@@ -1003,6 +1299,8 @@ func _on_toggle_favorite_pressed() -> void:
 		return
 	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
 	if career != null:
+		_quick_sell_armed_uid = ""
+		_crack_armed_uid = ""
 		career.toggle_card_favorite(_selected_uid)
 		refresh_view()
 
@@ -1016,6 +1314,12 @@ func _on_dex_set_selected(index: int) -> void:
 func _on_crack_slab_pressed() -> void:
 	if _selected_uid.is_empty():
 		return
+	if _crack_armed_uid != _selected_uid:
+		_crack_armed_uid = _selected_uid
+		_quick_sell_armed_uid = ""
+		refresh_view()
+		return
+	_crack_armed_uid = ""
 	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
 	if career == null:
 		return
@@ -1026,6 +1330,8 @@ func _on_crack_slab_pressed() -> void:
 			if audio != null and audio.has_method("play_slab_crack"):
 				audio.play_slab_crack()
 		slab_cracked.emit(_selected_uid, str(res.get("reason", "Slab abierto.")))
+	else:
+		bulk_action_feedback.emit(str(res.get("reason", "")), false)
 	refresh_view()
 
 
@@ -1052,6 +1358,12 @@ func _on_auto_sleeve_pressed() -> void:
 func _on_quick_sell_selected_pressed() -> void:
 	if _selected_uid.is_empty():
 		return
+	if _quick_sell_armed_uid != _selected_uid:
+		_quick_sell_armed_uid = _selected_uid
+		_crack_armed_uid = ""
+		refresh_view()
+		return
+	_quick_sell_armed_uid = ""
 	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
 	if career == null:
 		return

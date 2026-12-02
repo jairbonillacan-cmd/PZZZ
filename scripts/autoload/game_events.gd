@@ -1,3 +1,4 @@
+class_name GameEventsBus
 extends Node
 ## Bus global de eventos desacoplado entre el mundo 3D, los servicios y la interfaz HUD.
 
@@ -30,5 +31,7 @@ signal pack_completed_summary(summary: Dictionary)
 signal card_hover_telemetry_changed(is_hovering: bool, payload: Dictionary)
 signal phone_toggled(is_open: bool)
 signal price_scanned(variant_key: String, quote: Dictionary)
+signal convention_roam_changed(is_roaming: bool)
+signal convention_world_interacted(interact_kind: String, booth_index: int)
 
 var uv_blacklight_active: bool = false

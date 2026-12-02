@@ -5,6 +5,14 @@ extends Node3D
 static var _mats: Dictionary = {}
 
 var _upgrade_prop_nodes: Dictionary = {}
+var _sleeve_stack: MeshInstance3D = null
+var _toploader_stack: MeshInstance3D = null
+var _laptop_status_label: Label3D = null
+var _laptop_led_mesh: MeshInstance3D = null
+var _door_schedule_label: Label3D = null
+var _door_plaque_mesh: MeshInstance3D = null
+var _uv_scanner_col_shape: CollisionShape3D = null
+var _wall_grail_light: OmniLight3D = null
 
 
 static func clear_caches() -> void:
@@ -33,15 +41,15 @@ func _exit_tree() -> void:
 
 
 func _apply_current_graphics() -> void:
-	var app_settings: Node = get_node_or_null("/root/AppSettings")
-	if app_settings == null or not app_settings.has_method("apply_graphics_to_scene"):
+	var app_settings: AppSettingsManager = get_node_or_null("/root/AppSettings") as AppSettingsManager
+	if app_settings == null:
 		return
 	var room_root: Node = get_parent().get_parent() if get_parent() != null else null
 	var world_env: WorldEnvironment = room_root.get_node_or_null("WorldEnvironment") as WorldEnvironment if room_root != null else null
 	var env: Environment = world_env.environment if world_env != null else null
 	var ceiling_light: Light3D = room_root.get_node_or_null("RoomCeilingLight") as Light3D if room_root != null else null
 	var lamp_spot: SpotLight3D = room_root.get_node_or_null("DeskStation/DeskLamp/SpotLight3D") as SpotLight3D if room_root != null else null
-	app_settings.call("apply_graphics_to_scene", get_viewport(), env, ceiling_light, lamp_spot)
+	app_settings.apply_graphics_to_scene(get_viewport(), env, ceiling_light, lamp_spot)
 
 
 func _build_studio_decor() -> void:
@@ -206,18 +214,52 @@ func _build_shipping_counter() -> void:
 			_add_box("Leg_%d_%d" % [int(lx * 10), int(lz * 10)], Vector3(0.045, 0.73, 0.045), Vector3(lx, 0.365, lz), metal_mat, counter)
 
 	# Cajas de envío y sobres acolchados
-	_add_box("ShippingBox1", Vector3(0.32, 0.22, 0.26), Vector3(-0.26, 0.885, -0.04), cardboard_mat, counter)
-	_add_box("ShippingBox2", Vector3(0.28, 0.16, 0.22), Vector3(-0.24, 1.075, -0.02), cardboard_mat, counter)
-	_add_box("MailerStack", Vector3(0.24, 0.09, 0.30), Vector3(0.26, 0.82, 0.02), mailer_mat, counter)
+	_add_box("ShippingBox1", Vector3(0.32, 0.22, 0.26), Vector3(-0.29, 0.885, 0.04), cardboard_mat, counter)
+	_add_box("ShippingBox2", Vector3(0.28, 0.16, 0.22), Vector3(-0.27, 1.075, 0.05), cardboard_mat, counter)
+	_add_box("MailerStack", Vector3(0.24, 0.09, 0.30), Vector3(0.30, 0.82, 0.03), mailer_mat, counter)
 
-	# Paquete físico de retorno de Slabs (se enciende cuando hay órdenes listas para abrir)
+	# Paquete físico de retorno de Slabs: 1-3 cajas blancas de seguridad con sello dorado + etiqueta
+	var slab_box_mat: StandardMaterial3D = _get_mat("return_slab_box", Color("#F4F5F7"), 0.42, 0.05)
 	var return_parcel: Node3D = Node3D.new()
 	return_parcel.name = "ReturnParcelBox"
-	return_parcel.position = Vector3(0.04, 0.865, -0.02)
+	return_parcel.position = Vector3(0.06, 0.775, -0.05)
 	return_parcel.visible = false
 	counter.add_child(return_parcel)
-	_add_box("ParcelBody", Vector3(0.26, 0.18, 0.22), Vector3.ZERO, cardboard_mat, return_parcel)
-	_add_box("ParcelSealTape", Vector3(0.266, 0.028, 0.05), Vector3(0.0, 0.08, 0.0), gold_tape_mat, return_parcel, false)
+	for bi: int in range(3):
+		var box_grp: Node3D = Node3D.new()
+		box_grp.name = "SecuritySlabBox_%d" % bi
+		box_grp.position = Vector3(float(bi % 2) * 0.012 - 0.006, 0.034 + float(bi) * 0.068, float(bi) * 0.006)
+		box_grp.rotation = Vector3(0.0, deg_to_rad(float(bi - 1) * 4.5), 0.0)
+		box_grp.visible = (bi == 0)
+		return_parcel.add_child(box_grp)
+		_add_box("SlabBoxBody", Vector3(0.24, 0.064, 0.19), Vector3.ZERO, slab_box_mat, box_grp)
+		_add_box("SlabBoxGoldSeal", Vector3(0.244, 0.014, 0.036), Vector3(0.0, 0.028, 0.0), gold_tape_mat, box_grp, false)
+
+	var ready_lbl: Label3D = Label3D.new()
+	ready_lbl.name = "ParcelReadyLabel"
+	ready_lbl.text = "SLABS LISTOS ×1"
+	ready_lbl.font_size = 24
+	ready_lbl.pixel_size = 0.0014
+	ready_lbl.modulate = Color("#FDE68A")
+	ready_lbl.outline_size = 6
+	ready_lbl.outline_modulate = Color("#1E1B18")
+	ready_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	ready_lbl.position = Vector3(0.0, 0.34, 0.0)
+	ready_lbl.visible = false
+	return_parcel.add_child(ready_lbl)
+
+	var transit_lbl: Label3D = Label3D.new()
+	transit_lbl.name = "OutgoingTransitLabel"
+	transit_lbl.text = "EN TRÁNSITO (1)"
+	transit_lbl.font_size = 20
+	transit_lbl.pixel_size = 0.0013
+	transit_lbl.modulate = Color("#7DD3FC")
+	transit_lbl.outline_size = 5
+	transit_lbl.outline_modulate = Color("#0F172A")
+	transit_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	transit_lbl.position = Vector3(0.26, 0.96, 0.02)
+	transit_lbl.visible = false
+	counter.add_child(transit_lbl)
 	counter.sync_parcel_visuals()
 
 	# Aplique de pared cálido (sin sombras) iluminando la zona de envíos y paquetes
@@ -259,6 +301,23 @@ func _build_south_door() -> void:
 	_add_box("FrameTop", Vector3(1.04, 0.07, 0.08), Vector3(0.0, 2.14, -0.01), frame_mat, door, false)
 	_add_box("HandlePlate", Vector3(0.04, 0.14, 0.015), Vector3(0.36, 1.00, -0.032), brass_mat, door, false)
 	_add_box("HandleLever", Vector3(0.11, 0.022, 0.055), Vector3(0.32, 1.00, -0.058), brass_mat, door, false)
+
+	# Placa retroiluminada de horario / Card Show en la cara interior (-Z) de la puerta
+	var plaque_frame_mat: StandardMaterial3D = _get_mat("door_plaque_frame", Color("#161B26"), 0.36, 0.45)
+	var plaque_weekday_mat: StandardMaterial3D = _get_emissive_mat("door_plaque_weekday", Color("#0B1324"), Color("#0284C7"), 0.45)
+	_add_box("SchedulePlaqueFrame", Vector3(0.56, 0.19, 0.014), Vector3(0.0, 1.54, -0.030), plaque_frame_mat, door, false)
+	_door_plaque_mesh = _add_box("SchedulePlaqueGlow", Vector3(0.52, 0.15, 0.008), Vector3(0.0, 1.54, -0.036), plaque_weekday_mat, door, false)
+	_door_schedule_label = Label3D.new()
+	_door_schedule_label.name = "SchedulePlaqueLabel"
+	_door_schedule_label.text = "DÍA 1 · CERRAR JORNADA"
+	_door_schedule_label.font_size = 22
+	_door_schedule_label.pixel_size = 0.0014
+	_door_schedule_label.modulate = Color("#E0F2FE")
+	_door_schedule_label.outline_size = 5
+	_door_schedule_label.outline_modulate = Color("#090D16")
+	_door_schedule_label.position = Vector3(0.0, 1.54, -0.044)
+	_door_schedule_label.rotation = Vector3(0.0, PI, 0.0)
+	door.add_child(_door_schedule_label)
 
 
 func _build_wall_posters() -> void:
@@ -367,6 +426,19 @@ func _build_desk_laptop() -> void:
 	_add_box("ScreenWidgetR", Vector3(0.110, 0.088, 0.002), Vector3(0.062, 0.084, 0.0072), screen_card_mat, lid, false)
 	_add_box("ScreenGoldTicker", Vector3(0.242, 0.012, 0.002), Vector3(0.0, 0.024, 0.0072), screen_gold_mat, lid, false)
 
+	var led_idle_mat: StandardMaterial3D = _get_emissive_mat("laptop_led_idle", Color("#38BDF8"), Color("#38BDF8"), 1.6)
+	_laptop_led_mesh = _add_box("LaptopStatusLed", Vector3(0.242, 0.006, 0.003), Vector3(0.0, 0.168, 0.0074), led_idle_mat, lid, false)
+	_laptop_status_label = Label3D.new()
+	_laptop_status_label.name = "LaptopStatusLabel"
+	_laptop_status_label.text = "MERCADO EN LÍNEA"
+	_laptop_status_label.font_size = 18
+	_laptop_status_label.pixel_size = 0.0011
+	_laptop_status_label.modulate = Color("#BAE6FD")
+	_laptop_status_label.outline_size = 4
+	_laptop_status_label.outline_modulate = Color("#081020")
+	_laptop_status_label.position = Vector3(0.0, 0.150, 0.010)
+	lid.add_child(_laptop_status_label)
+
 
 func _build_desk_collector_accessories() -> void:
 	var acc_root: Node3D = Node3D.new()
@@ -390,8 +462,8 @@ func _build_desk_collector_accessories() -> void:
 	acc_root.add_child(caddy)
 	_add_box("CaddyBase", Vector3(0.20, 0.012, 0.11), Vector3(0.0, 0.006, 0.0), acrylic_mat, caddy, false)
 	_add_box("CaddyBack", Vector3(0.20, 0.085, 0.008), Vector3(0.0, 0.045, -0.051), acrylic_mat, caddy, false)
-	_add_box("SleeveStack", Vector3(0.072, 0.092, 0.028), Vector3(-0.045, 0.052, 0.0), sleeve_pack_mat, caddy, false)
-	_add_box("ToploaderStack", Vector3(0.080, 0.104, 0.036), Vector3(0.045, 0.058, 0.0), toploader_pack_mat, caddy, false)
+	_sleeve_stack = _add_box("SleeveStack", Vector3(0.072, 0.092, 0.028), Vector3(-0.045, 0.058, 0.0), sleeve_pack_mat, caddy, false)
+	_toploader_stack = _add_box("ToploaderStack", Vector3(0.080, 0.104, 0.036), Vector3(0.045, 0.064, 0.0), toploader_pack_mat, caddy, false)
 
 	# Lupa de tasación 10x de latón descansando junto al tapete
 	var loupe: Node3D = Node3D.new()
@@ -499,17 +571,30 @@ func _build_upgrade_props() -> void:
 	_add_box("SprayCap", Vector3(0.022, 0.018, 0.022), Vector3(-0.075, 0.080, -0.02), metal_mat, micro_grp, false)
 	_upgrade_prop_nodes["microfiber_kit"] = micro_grp
 
-	# 2. Escáner UV Forense Pro con emisor ultravioleta junto a la lámpara
+	# 2. Escáner UV Forense Pro con emisor ultravioleta despejado del collider de la lámpara y portátil
 	var uv_grp: Node3D = Node3D.new()
 	uv_grp.name = "UpgradeProp_UvScannerRing"
-	uv_grp.position = Vector3(-0.46, 0.77, -1.04)
-	uv_grp.rotation = Vector3(0.0, deg_to_rad(28.0), 0.0)
+	uv_grp.position = Vector3(-0.78, 0.77, -0.86)
+	uv_grp.rotation = Vector3(0.0, deg_to_rad(32.0), 0.0)
 	uv_grp.visible = false
 	add_child(uv_grp)
 	_add_box("UvPodBase", Vector3(0.12, 0.018, 0.075), Vector3(0.0, 0.009, 0.0), metal_mat, uv_grp, false)
 	_add_box("UvArmPost", Vector3(0.020, 0.145, 0.020), Vector3(0.0, 0.082, -0.024), metal_mat, uv_grp, false)
 	_add_box("UvHead", Vector3(0.115, 0.024, 0.044), Vector3(0.0, 0.155, 0.006), metal_mat, uv_grp, false)
 	_add_box("UvEmitterTube", Vector3(0.095, 0.009, 0.022), Vector3(0.0, 0.141, 0.008), uv_glow_mat, uv_grp, false)
+	var uv_col_body: StaticBody3D = StaticBody3D.new()
+	uv_col_body.name = "UvScannerCollider"
+	uv_col_body.collision_layer = 2
+	uv_col_body.collision_mask = 0
+	uv_col_body.set_meta("interact_action", "toggle_uv")
+	uv_grp.add_child(uv_col_body)
+	_uv_scanner_col_shape = CollisionShape3D.new()
+	var uv_shape: BoxShape3D = BoxShape3D.new()
+	uv_shape.size = Vector3(0.14, 0.18, 0.10)
+	_uv_scanner_col_shape.shape = uv_shape
+	_uv_scanner_col_shape.position = Vector3(0.0, 0.09, 0.0)
+	_uv_scanner_col_shape.disabled = true
+	uv_col_body.add_child(_uv_scanner_col_shape)
 	_upgrade_prop_nodes["uv_pro_scanner"] = uv_grp
 
 	# 3. Cortador de Precisión de Slabs (Crack & Resubmit 0% daño)
@@ -539,6 +624,14 @@ func _build_upgrade_props() -> void:
 	for gi: int in range(3):
 		var gx: float = -0.24 + float(gi) * 0.24
 		_add_box("WallGrailSlab_%d" % gi, Vector3(0.145, 0.225, 0.014), Vector3(gx, -0.01, 0.038), grail_gold_mat, wall_grp, false)
+	_wall_grail_light = OmniLight3D.new()
+	_wall_grail_light.name = "WallGrailAccentLight"
+	_wall_grail_light.position = Vector3(0.0, 0.04, 0.24)
+	_wall_grail_light.light_color = Color("#FFE8B6")
+	_wall_grail_light.light_energy = 0.45
+	_wall_grail_light.omni_range = 1.4
+	_wall_grail_light.shadow_enabled = false
+	wall_grp.add_child(_wall_grail_light)
 	_upgrade_prop_nodes["wall_display_case"] = wall_grp
 
 
@@ -550,6 +643,81 @@ func sync_upgrade_props() -> void:
 		if node_var is Node3D and is_instance_valid(node_var):
 			var n3: Node3D = node_var
 			n3.visible = (career != null and career.profile != null and career.profile.has_upgrade(upg_id))
+
+	var has_uv: bool = career != null and career.profile != null and career.profile.has_upgrade("uv_pro_scanner")
+	if _uv_scanner_col_shape != null and is_instance_valid(_uv_scanner_col_shape):
+		_uv_scanner_col_shape.disabled = not has_uv
+	if _wall_grail_light != null and is_instance_valid(_wall_grail_light):
+		var has_wall: bool = career != null and career.profile != null and career.profile.has_upgrade("wall_display_case")
+		_wall_grail_light.visible = has_wall
+
+	_sync_diegetic_studio_props(career)
+
+
+func _sync_diegetic_studio_props(career: CareerManager) -> void:
+	# 1. SupplyCaddy: pilas proporcionales al stock real de fundas y toploaders
+	var sleeve_cnt: int = career.profile.penny_sleeves if (career != null and career.profile != null) else 20
+	var top_cnt: int = career.profile.toploaders if (career != null and career.profile != null) else 10
+	if career != null and career.profile != null and career.profile.sandbox_free_mode:
+		sleeve_cnt = 30
+		top_cnt = 30
+	if _sleeve_stack != null and is_instance_valid(_sleeve_stack):
+		_sleeve_stack.visible = sleeve_cnt > 0
+		if sleeve_cnt > 0:
+			var sy: float = clampf(float(sleeve_cnt) / 25.0, 0.22, 1.18)
+			_sleeve_stack.scale = Vector3(1.0, sy, 1.0)
+			_sleeve_stack.position.y = 0.012 + 0.092 * 0.5 * sy
+	if _toploader_stack != null and is_instance_valid(_toploader_stack):
+		_toploader_stack.visible = top_cnt > 0
+		if top_cnt > 0:
+			var ty: float = clampf(float(top_cnt) / 18.0, 0.22, 1.18)
+			_toploader_stack.scale = Vector3(1.0, ty, 1.0)
+			_toploader_stack.position.y = 0.012 + 0.104 * 0.5 * ty
+
+	# 2. DeskLaptop: estado en vivo de ofertas / encargos VIP
+	if _laptop_status_label != null and is_instance_valid(_laptop_status_label):
+		var offer_cnt: int = career.buyer_offers.size() if career != null else 0
+		var vip_ready: bool = false
+		if career != null and career.inventory != null:
+			var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+			var defs_map: Dictionary = card_db.get_cards_by_id_map() if card_db != null else {}
+			for b_dict: Dictionary in career.active_bounties:
+				if not bool(b_dict.get("fulfilled", false)):
+					var matches: Array[InventoryEntry] = BountyAuctionService.find_matching_slabs_for_bounty(b_dict, career.inventory, defs_map)
+					if not matches.is_empty():
+						vip_ready = true
+						break
+		if offer_cnt > 0:
+			_laptop_status_label.text = "● %d OFERTA(S)" % offer_cnt
+			_laptop_status_label.modulate = Color("#6EE7B7")
+			if _laptop_led_mesh != null and is_instance_valid(_laptop_led_mesh):
+				_laptop_led_mesh.set_surface_override_material(0, _get_emissive_mat("laptop_led_offer", Color("#10B981"), Color("#34D399"), 2.1))
+		elif vip_ready:
+			_laptop_status_label.text = "★ ENCARGO VIP"
+			_laptop_status_label.modulate = Color("#FDE68A")
+			if _laptop_led_mesh != null and is_instance_valid(_laptop_led_mesh):
+				_laptop_led_mesh.set_surface_override_material(0, _get_emissive_mat("laptop_led_vip", Color("#F59E0B"), Color("#FACC15"), 2.1))
+		else:
+			_laptop_status_label.text = "MERCADO EN LÍNEA"
+			_laptop_status_label.modulate = Color("#BAE6FD")
+			if _laptop_led_mesh != null and is_instance_valid(_laptop_led_mesh):
+				_laptop_led_mesh.set_surface_override_material(0, _get_emissive_mat("laptop_led_idle", Color("#38BDF8"), Color("#38BDF8"), 1.6))
+
+	# 3. StudioDoor: placa de calendario / Card Show de fin de semana
+	if _door_schedule_label != null and is_instance_valid(_door_schedule_label):
+		if career != null and career.profile != null and career.profile.is_weekend():
+			_door_schedule_label.text = "★ CARD SHOW ABIERTO\n(SIN RECARGO)"
+			_door_schedule_label.modulate = Color("#FEF08A")
+			_door_schedule_label.outline_size = 7
+			if _door_plaque_mesh != null and is_instance_valid(_door_plaque_mesh):
+				_door_plaque_mesh.set_surface_override_material(0, _get_emissive_mat("door_plaque_weekend", Color("#1C1306"), Color("#B45309"), 0.42))
+		else:
+			var cur_day: int = career.profile.current_day if (career != null and career.profile != null) else 1
+			_door_schedule_label.text = "DÍA %d · CERRAR JORNADA" % cur_day
+			_door_schedule_label.modulate = Color("#E0F2FE")
+			_door_schedule_label.outline_size = 6
+			if _door_plaque_mesh != null and is_instance_valid(_door_plaque_mesh):
+				_door_plaque_mesh.set_surface_override_material(0, _get_emissive_mat("door_plaque_weekday", Color("#0B1324"), Color("#0284C7"), 0.45))
 
 
 func _build_convention_booth() -> void:

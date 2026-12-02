@@ -40,9 +40,9 @@ func interact() -> void:
 			next_mode = LampMode.OFF
 		LampMode.OFF:
 			next_mode = LampMode.WARM_STANDARD
-	var audio: Node = get_node_or_null("/root/DeskAudio")
+	var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 	if audio != null:
-		audio.call("play_lamp_click")
+		audio.play_lamp_click()
 	set_lamp_mode(next_mode)
 
 
@@ -78,12 +78,12 @@ func set_lamp_mode(mode: LampMode) -> void:
 		_bulb_material.emission = light_color
 		_bulb_material.emission_energy_multiplier = emission_energy
 
-	var events: Node = get_node_or_null("/root/GameEvents")
+	var events: GameEventsBus = get_node_or_null("/root/GameEvents") as GameEventsBus
 	if events != null:
-		events.set("uv_blacklight_active", false)
-		if was_uv and events.has_signal("uv_mode_changed"):
-			events.emit_signal("uv_mode_changed", false)
-		events.emit_signal("lamp_mode_changed", get_mode_display_name(), energy)
+		events.uv_blacklight_active = false
+		if was_uv:
+			events.uv_mode_changed.emit(false)
+		events.lamp_mode_changed.emit(get_mode_display_name(), energy)
 
 
 func set_uv_blacklight(active: bool) -> void:
@@ -101,19 +101,18 @@ func set_uv_blacklight(active: bool) -> void:
 		_bulb_material.emission_enabled = true
 		_bulb_material.emission = Color("#8B5CF6")
 		_bulb_material.emission_energy_multiplier = 4.2
-	var events: Node = get_node_or_null("/root/GameEvents")
+	var events: GameEventsBus = get_node_or_null("/root/GameEvents") as GameEventsBus
 	if events != null:
-		events.set("uv_blacklight_active", true)
-		if events.has_signal("uv_mode_changed"):
-			events.emit_signal("uv_mode_changed", true)
-		events.emit_signal("lamp_mode_changed", get_mode_display_name(), uv_energy)
+		events.uv_blacklight_active = true
+		events.uv_mode_changed.emit(true)
+		events.lamp_mode_changed.emit(get_mode_display_name(), uv_energy)
 
 
 func toggle_uv_blacklight() -> bool:
 	var next_uv: bool = not uv_blacklight_active
-	var audio: Node = get_node_or_null("/root/DeskAudio")
-	if audio != null and audio.has_method("play_uv_toggle"):
-		audio.call("play_uv_toggle", next_uv)
+	var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
+	if audio != null:
+		audio.play_uv_toggle(next_uv)
 	set_uv_blacklight(next_uv)
 	return uv_blacklight_active
 

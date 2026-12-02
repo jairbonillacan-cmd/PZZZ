@@ -14,6 +14,8 @@ var _selected_uids: Dictionary = {}
 var _last_unbox_reports: Array[Dictionary] = []
 var _last_unbox_incidents: Array[String] = []
 var _last_unbox_order_id: String = ""
+var _reveal_stage_active: bool = false
+var _reveal_index: int = 0
 
 var _header_stats_label: Label = null
 var _feedback_label: Label = null
@@ -43,6 +45,29 @@ func _ready() -> void:
 	_build_ui()
 
 
+func _input(event: InputEvent) -> void:
+	if not visible or _active_tab != "orders" or not _reveal_stage_active or _last_unbox_reports.is_empty():
+		return
+	var hud: DeskHUD = get_parent() as DeskHUD
+	if hud != null and hud.is_phone_open():
+		return
+	var vp: Viewport = get_viewport()
+	var fo: Control = vp.gui_get_focus_owner() if vp != null else null
+	if fo is LineEdit or fo is TextEdit:
+		return
+	if event is InputEventKey:
+		var ke: InputEventKey = event
+		if ke.pressed and not ke.echo:
+			if ke.keycode == KEY_SPACE:
+				if fo is BaseButton:
+					return
+				advance_reveal_step()
+				get_viewport().set_input_as_handled()
+			elif ke.keycode == KEY_Q:
+				show_reveal_summary()
+				get_viewport().set_input_as_handled()
+
+
 func open_modal(preferred_tab: String = "") -> void:
 	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
 	if not preferred_tab.is_empty():
@@ -56,6 +81,7 @@ func open_modal(preferred_tab: String = "") -> void:
 
 
 func close_modal() -> void:
+	_reveal_stage_active = false
 	visible = false
 
 
@@ -64,8 +90,32 @@ func reset_state() -> void:
 	_last_unbox_reports.clear()
 	_last_unbox_incidents.clear()
 	_last_unbox_order_id = ""
+	_reveal_stage_active = false
+	_reveal_index = 0
 	_active_tab = "submit"
 	visible = false
+
+
+func is_reveal_stage_active() -> bool:
+	return _reveal_stage_active
+
+
+func advance_reveal_step() -> void:
+	if not _reveal_stage_active or _last_unbox_reports.is_empty():
+		return
+	if _reveal_index + 1 < _last_unbox_reports.size():
+		_reveal_index += 1
+		_play_slab_reveal_sfx(_last_unbox_reports[_reveal_index])
+	else:
+		_reveal_stage_active = false
+		_play_ui_tick()
+	refresh_view()
+
+
+func show_reveal_summary() -> void:
+	_reveal_stage_active = false
+	_play_ui_tick()
+	refresh_view()
 
 
 func set_active_tab(tab_id: String) -> void:
@@ -88,6 +138,10 @@ func select_eligible_hits_only() -> int:
 
 func select_eligible_protected_only() -> int:
 	return _bulk_select_by_mode("toploader")
+
+
+func select_gem_candidates() -> int:
+	return _bulk_select_by_mode("gem_candidates")
 
 
 func clear_selection() -> void:
@@ -268,8 +322,9 @@ func _build_ui() -> void:
 	_company_info_label.add_theme_font_size_override("font_size", 14)
 	co_row.add_child(_company_info_label)
 
-	var bulk_row: HBoxContainer = HBoxContainer.new()
-	bulk_row.add_theme_constant_override("separation", 8)
+	var bulk_row: HFlowContainer = HFlowContainer.new()
+	bulk_row.add_theme_constant_override("h_separation", 8)
+	bulk_row.add_theme_constant_override("v_separation", 6)
 	_submit_pane.add_child(bulk_row)
 
 	var lbl_bulk: Label = Label.new()
@@ -277,6 +332,16 @@ func _build_ui() -> void:
 	lbl_bulk.add_theme_font_size_override("font_size", 14)
 	lbl_bulk.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 	bulk_row.add_child(lbl_bulk)
+
+	var btn_sel_gem: Button = Button.new()
+	btn_sel_gem.name = "BtnAutoSelectGem"
+	btn_sel_gem.text = "Auto-elegir Candidatas a 10"
+	btn_sel_gem.pressed.connect(func() -> void:
+		var n: int = select_gem_candidates()
+		var lbl_msg: String = "Seleccionadas %d candidatas ideales para %s (omitiendo Favoritas ★)." % [n, _selected_company]
+		_set_feedback(lbl_msg, UiPalette.LAMP if n > 0 else UiPalette.PAPER_DIM)
+	)
+	bulk_row.add_child(btn_sel_gem)
 
 	var btn_sel_hits: Button = Button.new()
 	btn_sel_hits.text = "Seleccionar Hits (Raras+)"
@@ -448,16 +513,21 @@ func _rebuild_submit_tab(career: CareerManager) -> void:
 		empty_lbl.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 		_eligible_list_vbox.add_child(empty_lbl)
 	else:
+		var has_microfiber: bool = career.profile.has_upgrade("microfiber_kit") or career.profile.sandbox_free_mode
+		var raw_mults: Variant = comp_cfg.get("grade_multipliers", {})
+		var mults_d: Dictionary = raw_mults if raw_mults is Dictionary else {}
+		var mult_10: float = float(mults_d.get("10", 5.0))
 		for e: InventoryEntry in eligible:
 			var uid: String = e.get_uid()
 			var card: CardInstance = e.card
 			var cdef: CardDefinition = card_db.get_card_def(card.definition_id) as CardDefinition if card_db != null else null
 			# Escanear para saber: solo se muestra el precio de Coleqtr si la variante ya está en tu portafolio.
 			var app_px: float = career.get_known_app_price(card)
+			var has_dust: bool = card.condition != null and card.condition.surface_dust >= 0.01
 
 			var row_panel: PanelContainer = PanelContainer.new()
 			var rst: StyleBoxFlat = StyleBoxFlat.new()
-			rst.bg_color = UiPalette.RAISED if _selected_uids.has(uid) else UiPalette.RAISED
+			rst.bg_color = UiPalette.LAMP_TINT if _selected_uids.has(uid) else UiPalette.RAISED
 			rst.border_color = UiPalette.LAMP if _selected_uids.has(uid) else UiPalette.LINE
 			rst.set_border_width_all(1)
 			rst.set_corner_radius_all(6)
@@ -466,7 +536,7 @@ func _rebuild_submit_tab(career: CareerManager) -> void:
 			_eligible_list_vbox.add_child(row_panel)
 
 			var row: HBoxContainer = HBoxContainer.new()
-			row.add_theme_constant_override("separation", 10)
+			row.add_theme_constant_override("separation", 8)
 			row_panel.add_child(row)
 
 			var chk: CheckBox = CheckBox.new()
@@ -479,18 +549,33 @@ func _rebuild_submit_tab(career: CareerManager) -> void:
 			var mp_kind: String = card.condition.detect_misprint_kind() if card.condition != null else ""
 			var mp_tag: String = " [POSIBLE ERROR]" if not mp_kind.is_empty() else ""
 			var fav_tag: String = "★ " if e.is_favorite else ""
-			name_lbl.text = "%s%s #%s • %s%s" % [
+			var dust_tag: String = "  ⚠ Con polvo" if has_dust else ""
+			name_lbl.text = "%s%s #%s • %s%s%s" % [
 				fav_tag,
 				cdef.name if cdef != null else card.definition_id,
 				cdef.collector_number if cdef != null else "",
 				card.finish.to_upper().replace("_", " "),
 				mp_tag,
+				dust_tag,
 			]
-			name_lbl.add_theme_color_override("font_color", UiPalette.MINT if not mp_kind.is_empty() else UiPalette.PAPER)
+			name_lbl.add_theme_color_override("font_color", UiPalette.LAMP if has_dust else (UiPalette.MINT if not mp_kind.is_empty() else UiPalette.PAPER))
 			row.add_child(name_lbl)
 
+			if has_dust and has_microfiber:
+				var btn_clean: Button = Button.new()
+				btn_clean.text = "Limpiar"
+				btn_clean.custom_minimum_size = Vector2(74.0, 26.0)
+				btn_clean.pressed.connect(func() -> void:
+					var cres: Dictionary = career.clean_card_surface(card)
+					_set_feedback(str(cres.get("reason", "Superficie limpiada.")), UiPalette.MINT if bool(cres.get("ok", false)) else UiPalette.BRICK)
+					if bool(cres.get("ok", false)):
+						playmat_cards_mutated.emit()
+					refresh_view()
+				)
+				row.add_child(btn_clean)
+
 			var prot_lbl: Label = Label.new()
-			prot_lbl.custom_minimum_size = Vector2(185.0, 0.0)
+			prot_lbl.custom_minimum_size = Vector2(180.0, 0.0)
 			if card.protection == "toploader":
 				prot_lbl.text = "✓ TOPLOADER (Seguro)"
 				prot_lbl.add_theme_color_override("font_color", UiPalette.MINT)
@@ -503,12 +588,18 @@ func _rebuild_submit_tab(career: CareerManager) -> void:
 			row.add_child(prot_lbl)
 
 			var val_lbl: Label = Label.new()
-			val_lbl.custom_minimum_size = Vector2(82.0, 0.0)
+			val_lbl.custom_minimum_size = Vector2(148.0, 0.0)
 			val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			val_lbl.text = "$%.2f" % app_px if app_px >= 0.0 else "—"
+			if app_px >= 0.0:
+				var spot_q: Dictionary = career.quote_card_spot(card)
+				var raw_nm: float = float(spot_q.get("raw_nm_usd", app_px))
+				var proj_10: float = snappedf(raw_nm * mult_10, 0.01)
+				val_lbl.text = "$%.2f  (%s 10→$%.0f)" % [app_px, _selected_company, proj_10]
+			else:
+				val_lbl.text = "—"
 			val_lbl.tooltip_text = "" if app_px >= 0.0 else "Sin escanear en %s" % career.get_price_app_name()
 			val_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-			val_lbl.add_theme_color_override("font_color", UiPalette.PAPER_DIM if app_px >= 0.0 else UiPalette.PAPER_MUTED)
+			val_lbl.add_theme_color_override("font_color", UiPalette.MINT if app_px >= 0.0 else UiPalette.PAPER_MUTED)
 			row.add_child(val_lbl)
 
 	var sel_count: int = _selected_uids.size()
@@ -516,6 +607,8 @@ func _rebuild_submit_tab(career: CareerManager) -> void:
 	var total_fee: float = float(quote.get("total_fee_usd", 0.0))
 	var days: int = int(quote.get("turnaround_days", 5))
 	var disc_txt: String = " (-15%% lote aplicado: -$%.2f)" % float(quote.get("discount_usd", 0.0)) if bool(quote.get("bulk_discount_applied", false)) else ""
+	if sel_count == 4:
+		disc_txt = "  •  ¡Añade 1 más para activar -15% por lote de 5!"
 
 	var unprotected_sel: int = 0
 	for k_u: Variant in _selected_uids.keys():
@@ -532,6 +625,7 @@ func _rebuild_submit_tab(career: CareerManager) -> void:
 			career.profile.current_day + days,
 			days,
 		]
+		_quote_label.add_theme_color_override("font_color", UiPalette.LAMP if sel_count == 4 else UiPalette.PAPER)
 	if _btn_protect_selected != null:
 		_btn_protect_selected.disabled = unprotected_sel <= 0
 		_btn_protect_selected.text = "Proteger %d con Toploader" % unprotected_sel if unprotected_sel > 0 else "Todas Protegidas ✓"
@@ -603,7 +697,7 @@ func _rebuild_orders_tab(career: CareerManager) -> void:
 				status_lbl.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 			vb.add_child(status_lbl)
 
-			if not order.transit_incidents.is_empty():
+			if order.status == GradingOrder.STATUS_UNBOXED and not order.transit_incidents.is_empty():
 				var inc_lbl: Label = Label.new()
 				inc_lbl.text = "⚠ Incidencias de envío: %d carta(s) sufrieron desgaste por viajar sin Toploader." % order.transit_incidents.size()
 				inc_lbl.add_theme_font_size_override("font_size", 13)
@@ -631,7 +725,11 @@ func _rebuild_unbox_results(career: CareerManager) -> void:
 		_unbox_results_vbox.add_child(hint)
 		return
 
-	_unbox_title_label.text = "Slabs Revelados — Lote %s (%d)" % [_last_unbox_order_id, _last_unbox_reports.size()]
+	if _reveal_stage_active:
+		_rebuild_slab_reveal_stage(career)
+		return
+
+	_unbox_title_label.text = "Resumen del Lote %s (%d Slabs)" % [_last_unbox_order_id, _last_unbox_reports.size()]
 	if not _last_unbox_incidents.is_empty():
 		var inc_box: Label = Label.new()
 		inc_box.text = "⚠ Desgaste en correo: %s" % "; ".join(_last_unbox_incidents)
@@ -639,6 +737,18 @@ func _rebuild_unbox_results(career: CareerManager) -> void:
 		inc_box.add_theme_font_size_override("font_size", 13)
 		inc_box.add_theme_color_override("font_color", UiPalette.BRICK)
 		_unbox_results_vbox.add_child(inc_box)
+
+	var replay_row: HBoxContainer = HBoxContainer.new()
+	var btn_replay: Button = Button.new()
+	btn_replay.text = "Ver Ceremonia Slab por Slab"
+	btn_replay.pressed.connect(func() -> void:
+		_reveal_stage_active = true
+		_reveal_index = 0
+		_play_slab_reveal_sfx(_last_unbox_reports[0])
+		refresh_view()
+	)
+	replay_row.add_child(btn_replay)
+	_unbox_results_vbox.add_child(replay_row)
 
 	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	for rep: Dictionary in _last_unbox_reports:
@@ -694,15 +804,247 @@ func _rebuild_unbox_results(career: CareerManager) -> void:
 		btn_col.add_theme_constant_override("separation", 4)
 		hb.add_child(btn_col)
 
+		var ent_sum: InventoryEntry = career.inventory.get_entry(uid) if career.inventory != null else null
+		var locked_sum: bool = (
+			ent_sum == null
+			or ent_sum.location == InventoryEntry.LOC_IN_GRADING
+			or ent_sum.location == InventoryEntry.LOC_LISTED_FOR_SALE
+		)
 		var b_mat: Button = Button.new()
-		b_mat.text = "Al Tapete"
+		b_mat.text = "En Tapete ✓" if (ent_sum != null and ent_sum.location == InventoryEntry.LOC_PLAYMAT) else "Al Tapete"
+		b_mat.disabled = locked_sum or (ent_sum != null and ent_sum.location == InventoryEntry.LOC_PLAYMAT)
 		b_mat.pressed.connect(func() -> void: pull_to_mat_requested.emit(uid))
 		btn_col.add_child(b_mat)
 
 		var b_shelf: Button = Button.new()
-		b_shelf.text = "A Repisa"
+		b_shelf.text = "En Repisa ✓" if (ent_sum != null and ent_sum.location == InventoryEntry.LOC_TROPHY_SHELF) else "A Repisa"
+		b_shelf.disabled = locked_sum or (ent_sum != null and ent_sum.location == InventoryEntry.LOC_TROPHY_SHELF)
 		b_shelf.pressed.connect(func() -> void: pull_to_shelf_requested.emit(uid))
 		btn_col.add_child(b_shelf)
+
+
+func _rebuild_slab_reveal_stage(career: CareerManager) -> void:
+	var total: int = _last_unbox_reports.size()
+	var idx: int = clampi(_reveal_index, 0, total - 1)
+	_reveal_index = idx
+	var rep: Dictionary = _last_unbox_reports[idx]
+	var uid: String = str(rep.get("uid", ""))
+	var inst: CardInstance = career.inventory.get_card(uid)
+	var entry: InventoryEntry = career.inventory.get_entry(uid)
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var cdef: CardDefinition = card_db.get_card_def(inst.definition_id) as CardDefinition if (card_db != null and inst != null) else null
+
+	var co_code: String = str(rep.get("company_code", "PCA")).to_upper()
+	var is_black: bool = bool(rep.get("is_black_label", false))
+	var is_pristine: bool = bool(rep.get("is_pristine", false))
+	var is_err: bool = bool(rep.get("is_error_certified", false))
+	var is_rej: bool = bool(rep.get("rejected_authenticity", false))
+	var grade_num: int = int(rep.get("grade", 0))
+
+	_unbox_title_label.text = "REVELACIÓN DE SLAB — Lote %s  •  Carta %d / %d" % [_last_unbox_order_id, idx + 1, total]
+
+	var hdr_col: Color = Color("#B91C1C")
+	match co_code:
+		"VGS":
+			hdr_col = Color("#0F1117") if is_black else Color("#B45309")
+		"CGA":
+			hdr_col = Color("#065F46")
+		"LGA":
+			hdr_col = Color("#0284C7")
+	if is_rej:
+		hdr_col = Color("#7F1D1D")
+
+	var stage_panel: PanelContainer = PanelContainer.new()
+	stage_panel.name = "SlabRevealStageCard"
+	var sst: StyleBoxFlat = StyleBoxFlat.new()
+	sst.bg_color = Color("#111622") if is_black else UiPalette.PANEL
+	sst.border_color = UiPalette.LAMP if (is_black or is_pristine or is_err or grade_num >= 10) else hdr_col
+	sst.set_border_width_all(2)
+	sst.set_corner_radius_all(10)
+	sst.set_content_margin_all(14)
+	stage_panel.add_theme_stylebox_override("panel", sst)
+	_unbox_results_vbox.add_child(stage_panel)
+
+	var svb: VBoxContainer = VBoxContainer.new()
+	svb.add_theme_constant_override("separation", 10)
+	stage_panel.add_child(svb)
+
+	# Encabezado oficial del Slab con color de certificadora + número de certificado
+	var hdr_bar: PanelContainer = PanelContainer.new()
+	var hst: StyleBoxFlat = StyleBoxFlat.new()
+	hst.bg_color = hdr_col
+	hst.border_color = UiPalette.LAMP if (is_black or grade_num >= 10) else Color(1.0, 1.0, 1.0, 0.25)
+	hst.set_border_width_all(1)
+	hst.set_corner_radius_all(6)
+	hst.set_content_margin_all(8)
+	hdr_bar.add_theme_stylebox_override("panel", hst)
+	svb.add_child(hdr_bar)
+
+	var hdr_h: HBoxContainer = HBoxContainer.new()
+	hdr_bar.add_child(hdr_h)
+	var co_lbl: Label = Label.new()
+	co_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	co_lbl.text = "%s CERTIFIED  •  CERT #%s" % [co_code, str(rep.get("cert_number", "--------"))]
+	co_lbl.add_theme_font_size_override("font_size", 13)
+	co_lbl.add_theme_font_override("font", UiPalette.font_bold())
+	co_lbl.add_theme_color_override("font_color", UiPalette.LAMP if is_black else Color("#FFFDF7"))
+	hdr_h.add_child(co_lbl)
+
+	var badge_lbl: Label = Label.new()
+	badge_lbl.text = str(rep.get("label", "SIN NOTA"))
+	badge_lbl.add_theme_font_size_override("font_size", 16)
+	badge_lbl.add_theme_font_override("font", UiPalette.font_bold())
+	badge_lbl.add_theme_color_override("font_color", UiPalette.LAMP if (is_black or is_pristine or grade_num >= 10) else Color("#FFFDF7"))
+	hdr_h.add_child(badge_lbl)
+
+	# Cuerpo central: Arte frontal procedural + Subnotas + Valor Coleqtr
+	var mid_h: HBoxContainer = HBoxContainer.new()
+	mid_h.add_theme_constant_override("separation", 16)
+	svb.add_child(mid_h)
+
+	var art_rect: TextureRect = TextureRect.new()
+	art_rect.custom_minimum_size = Vector2(138.0, 192.0)
+	art_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	if cdef != null and inst != null:
+		CardFaceRenderer.apply_front_to_texture_rect(self, cdef, inst, art_rect)
+	mid_h.add_child(art_rect)
+
+	var det_vb: VBoxContainer = VBoxContainer.new()
+	det_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	det_vb.add_theme_constant_override("separation", 6)
+	mid_h.add_child(det_vb)
+
+	var card_ttl: Label = Label.new()
+	card_ttl.text = "%s #%s" % [str(rep.get("card_name", "Carta")), str(rep.get("collector_number", ""))]
+	card_ttl.add_theme_font_size_override("font_size", 19)
+	card_ttl.add_theme_font_override("font", UiPalette.font_bold())
+	card_ttl.add_theme_color_override("font_color", UiPalette.PAPER)
+	det_vb.add_child(card_ttl)
+
+	var grade_big: Label = Label.new()
+	var grade_score_txt: String = str(rep.get("label", ""))
+	if is_black:
+		grade_big.text = "★ %s BLACK LABEL 10 ★" % co_code
+		grade_big.add_theme_color_override("font_color", UiPalette.LAMP)
+	elif is_err:
+		grade_big.text = "✦ %s ERROR %s" % [co_code, grade_score_txt]
+		grade_big.add_theme_color_override("font_color", UiPalette.MINT)
+	elif is_rej:
+		grade_big.text = "✕ RECHAZADA (Falsificación)"
+		grade_big.add_theme_color_override("font_color", UiPalette.BRICK)
+	else:
+		grade_big.text = "%s  %s" % [co_code, grade_score_txt]
+		grade_big.add_theme_color_override("font_color", UiPalette.LAMP if grade_num >= 10 else UiPalette.SKY)
+	grade_big.add_theme_font_size_override("font_size", 22)
+	grade_big.add_theme_font_override("font", UiPalette.font_bold())
+	det_vb.add_child(grade_big)
+
+	var raw_subs: Variant = rep.get("subgrades", {})
+	if raw_subs is Dictionary and not (raw_subs as Dictionary).is_empty():
+		var sg: Dictionary = raw_subs as Dictionary
+		var sub_lbl: Label = Label.new()
+		sub_lbl.text = "Subnotas — Centrado %.1f  •  Esquinas %.1f  •  Bordes %.1f  •  Superficie %.1f" % [
+			float(sg.get("centering", 0.0)),
+			float(sg.get("corners", 0.0)),
+			float(sg.get("edges", 0.0)),
+			float(sg.get("surface", 0.0)),
+		]
+		sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sub_lbl.add_theme_font_size_override("font_size", 13)
+		sub_lbl.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
+		det_vb.add_child(sub_lbl)
+
+	var live_val: float = float(rep.get("estimated_value_usd", 0.0))
+	if inst != null and inst.is_graded:
+		var spot: Dictionary = career.quote_card_spot(inst)
+		live_val = float(spot.get("market_usd", live_val))
+	var val_lbl: Label = Label.new()
+	val_lbl.text = "Valor Coleqtr:  Raw $%.2f  →  Slab $%.2f" % [float(rep.get("raw_value_usd", 0.0)), live_val]
+	val_lbl.add_theme_font_size_override("font_size", 16)
+	val_lbl.add_theme_font_override("font", UiPalette.font_bold())
+	val_lbl.add_theme_color_override("font_color", UiPalette.MINT)
+	det_vb.add_child(val_lbl)
+
+	var lim_factor: String = str(rep.get("limiting_factor", ""))
+	if not lim_factor.is_empty():
+		var lim_lbl: Label = Label.new()
+		lim_lbl.text = "Nota del tasador: %s" % lim_factor
+		lim_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lim_lbl.add_theme_font_size_override("font_size", 12)
+		lim_lbl.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
+		det_vb.add_child(lim_lbl)
+
+	# Acciones rápidas sobre el slab recién revelado
+	var quick_h: HBoxContainer = HBoxContainer.new()
+	quick_h.add_theme_constant_override("separation", 8)
+	det_vb.add_child(quick_h)
+
+	if entry != null:
+		var btn_fav: Button = Button.new()
+		btn_fav.text = "★ Favorita" if entry.is_favorite else "☆ Marcar Favorita"
+		btn_fav.pressed.connect(func() -> void:
+			career.toggle_card_favorite(uid)
+			refresh_view()
+		)
+		quick_h.add_child(btn_fav)
+
+	var locked_rev: bool = (
+		entry == null
+		or entry.location == InventoryEntry.LOC_IN_GRADING
+		or entry.location == InventoryEntry.LOC_LISTED_FOR_SALE
+	)
+	var b_mat: Button = Button.new()
+	b_mat.text = "En Tapete ✓" if (entry != null and entry.location == InventoryEntry.LOC_PLAYMAT) else "Al Tapete"
+	b_mat.disabled = locked_rev or (entry != null and entry.location == InventoryEntry.LOC_PLAYMAT)
+	b_mat.pressed.connect(func() -> void: pull_to_mat_requested.emit(uid))
+	quick_h.add_child(b_mat)
+
+	var b_shelf: Button = Button.new()
+	b_shelf.text = "En Repisa ✓" if (entry != null and entry.location == InventoryEntry.LOC_TROPHY_SHELF) else "A Repisa"
+	b_shelf.disabled = locked_rev or (entry != null and entry.location == InventoryEntry.LOC_TROPHY_SHELF)
+	b_shelf.pressed.connect(func() -> void: pull_to_shelf_requested.emit(uid))
+	quick_h.add_child(b_shelf)
+
+	# Navegación de ceremonia
+	var nav_h: HBoxContainer = HBoxContainer.new()
+	nav_h.add_theme_constant_override("separation", 10)
+	svb.add_child(nav_h)
+
+	var btn_next: Button = Button.new()
+	btn_next.name = "BtnNextSlabReveal"
+	btn_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_next.custom_minimum_size = Vector2(0.0, 40.0)
+	btn_next.text = "Siguiente Slab [Espacio] (%d/%d) →" % [idx + 2, total] if idx + 1 < total else "Finalizar y Ver Resumen [Espacio]"
+	btn_next.pressed.connect(advance_reveal_step)
+	nav_h.add_child(btn_next)
+
+	var btn_sum: Button = Button.new()
+	btn_sum.name = "BtnShowRevealSummary"
+	btn_sum.custom_minimum_size = Vector2(200.0, 40.0)
+	btn_sum.text = "Ver Resumen Completo [Q]"
+	btn_sum.pressed.connect(show_reveal_summary)
+	nav_h.add_child(btn_sum)
+
+
+func _play_slab_reveal_sfx(rep: Dictionary) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
+	if audio == null:
+		return
+	if bool(rep.get("rejected_authenticity", false)):
+		if audio.has_method("play_error_buzz"):
+			audio.play_error_buzz()
+		return
+	var g: int = int(rep.get("grade", 8))
+	if bool(rep.get("is_black_label", false)) or bool(rep.get("is_pristine", false)) or bool(rep.get("is_error_certified", false)) or g >= 10:
+		if audio.has_method("play_chase_reveal"):
+			audio.play_chase_reveal()
+		elif audio.has_method("play_grade_fanfare"):
+			audio.play_grade_fanfare(10)
+	elif audio.has_method("play_grade_fanfare"):
+		audio.play_grade_fanfare(g)
 
 
 func _on_company_selected(code: String) -> void:
@@ -767,6 +1109,54 @@ func _bulk_select_by_mode(mode: String) -> int:
 	if career == null:
 		return 0
 	var raw_entries: Array[InventoryEntry] = career.query_collection({"tab": "raw", "sort_by": "value_desc"})
+	if mode == "gem_candidates":
+		var scored: Array[Dictionary] = []
+		var want_cga_error: bool = (_selected_company == "CGA")
+		for e: InventoryEntry in raw_entries:
+			if e == null or e.card == null or e.is_favorite:
+				continue
+			if e.card.is_graded or e.card.protection == "slabbed":
+				continue
+			if e.location == InventoryEntry.LOC_IN_GRADING or e.location == InventoryEntry.LOC_LISTED_FOR_SALE:
+				continue
+			var cond: CardCondition = e.card.condition
+			if cond != null and not cond.is_authentic():
+				continue
+			var mp_k: String = cond.detect_misprint_kind() if cond != null else ""
+			if want_cga_error and not mp_k.is_empty():
+				scored.append({"uid": e.get_uid(), "score": 10000.0 + career.estimate_entry_value(e)})
+				continue
+			if not mp_k.is_empty():
+				continue
+			var cent_dev: float = 0.0
+			var wear_sum: float = 0.0
+			var scratch_cnt: int = 0
+			if cond != null:
+				cent_dev = maxf(absf(cond.centering_x - 0.5), absf(cond.centering_y - 0.5))
+				var max_c: float = cond.corner_wear
+				for cw: float in cond.corner_wear_per_corner:
+					max_c = maxf(max_c, cw)
+				wear_sum = max_c + cond.edge_wear + cond.surface_wear
+				scratch_cnt = cond.scratches.size()
+			# Candidatas reales a 10: bien centradas (<= 55/45), sin rayones y desgaste mínimo
+			if cent_dev <= 0.055 and wear_sum <= 0.032 and scratch_cnt == 0:
+				var cdef_g: CardDefinition = card_db.get_card_def(e.card.definition_id) as CardDefinition if card_db != null else null
+				var val_w: float = cdef_g.get_base_price(e.card.finish) if cdef_g != null else 1.0
+				var q_score: float = val_w * 10.0 - wear_sum * 200.0 - cent_dev * 100.0
+				scored.append({"uid": e.get_uid(), "score": q_score})
+		scored.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return float(a["score"]) > float(b["score"])
+		)
+		var picked: int = 0
+		for item: Dictionary in scored:
+			if picked >= 10:
+				break
+			_selected_uids[str(item["uid"])] = true
+			picked += 1
+		_play_ui_tick()
+		refresh_view()
+		return picked
+
 	var count: int = 0
 	for e: InventoryEntry in raw_entries:
 		if e == null or e.card == null or e.is_favorite:
@@ -820,7 +1210,16 @@ func _on_unbox_order_pressed(order_id: String) -> void:
 		_last_unbox_reports = reports
 		_last_unbox_incidents = incidents
 		_last_unbox_order_id = order_id
-		_set_feedback("¡Paquete %s abierto! %d Slabs guardados en tu Bóveda." % [order_id, reports.size()], UiPalette.LAMP)
+		_reveal_stage_active = true
+		_reveal_index = 0
+		_set_feedback("¡Paquete %s abierto! %d Slabs listos para revelar." % [order_id, reports.size()], UiPalette.LAMP)
+	else:
+		_last_unbox_reports.clear()
+		_last_unbox_incidents.clear()
+		_last_unbox_order_id = ""
+		_reveal_stage_active = false
+		_reveal_index = 0
+		_set_feedback("El paquete %s no contenía cartas válidas para revelar." % order_id, UiPalette.PAPER_DIM)
 	refresh_view()
 
 

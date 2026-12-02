@@ -31,6 +31,10 @@ static func clear_cached_mesh() -> void:
 	_cached_mesh = null
 
 
+static func clear_caches() -> void:
+	clear_cached_mesh()
+
+
 static func _build_rounded_rect_perimeter() -> PackedVector2Array:
 	var pts: PackedVector2Array = PackedVector2Array()
 	var hw: float = CARD_WIDTH * 0.5

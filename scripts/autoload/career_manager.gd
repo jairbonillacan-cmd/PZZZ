@@ -6,6 +6,7 @@ var profile: PlayerProfile = null
 var inventory: InventoryService = InventoryService.new()
 var grading_orders: Array[GradingOrder] = []
 var active_listings: Dictionary = {}
+var market_cooldown_day_by_uid: Dictionary = {}
 var buyer_offers: Array[Dictionary] = []
 var daily_prospects: Array[Dictionary] = []
 var active_convention: Dictionary = {}
@@ -37,6 +38,21 @@ func _ready() -> void:
 		return
 
 	auto_persist_enabled = true
+	active_slot = SaveService.load_active_slot()
+	_active_save_path = SaveService.get_slot_path(active_slot)
+	if not SaveService.has_save(_active_save_path):
+		var best_slot: int = active_slot
+		var best_unix: int = -1
+		for sum_s: Dictionary in SaveService.list_slot_summaries(career_cfg):
+			if bool(sum_s.get("exists", false)):
+				var s_unix: int = int(sum_s.get("saved_at_unix", 0))
+				if s_unix > best_unix:
+					best_unix = s_unix
+					best_slot = int(sum_s.get("slot", 1))
+		if best_unix >= 0:
+			active_slot = best_slot
+			_active_save_path = SaveService.get_slot_path(active_slot)
+			SaveService.save_active_slot(active_slot)
 	if SaveService.has_save(_active_save_path):
 		load_from_path(_active_save_path)
 	ensure_daily_prospects()
@@ -44,7 +60,7 @@ func _ready() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and auto_persist_enabled:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and auto_persist_enabled and _has_restorable_session:
 		save_now()
 
 
@@ -200,6 +216,17 @@ func clean_card_surface(card: CardInstance) -> Dictionary:
 	return res
 
 
+func is_card_in_active_convention(uid: String) -> bool:
+	if uid.is_empty() or active_convention.is_empty() or not bool(active_convention.get("active", false)):
+		return false
+	var raw_uids: Variant = active_convention.get("showcase_uids", [])
+	if raw_uids is Array:
+		for u_v: Variant in (raw_uids as Array):
+			if str(u_v) == uid:
+				return true
+	return false
+
+
 func crack_card_slab(card_uid: String) -> Dictionary:
 	if profile == null or inventory == null or card_uid.is_empty():
 		return {"ok": false, "damaged": false, "reason": "Slab no encontrado."}
@@ -208,6 +235,10 @@ func crack_card_slab(card_uid: String) -> Dictionary:
 		return {"ok": false, "damaged": false, "reason": "Slab no encontrado en inventario."}
 	if entry.location == InventoryEntry.LOC_IN_GRADING or entry.location == InventoryEntry.LOC_LISTED_FOR_SALE:
 		return {"ok": false, "damaged": false, "reason": "Retira la carta del mercado o envío antes de abrir el Slab."}
+	if is_card_in_active_convention(card_uid):
+		return {"ok": false, "damaged": false, "reason": "Esta carta está en tu vitrina de Convención activa."}
+	if entry.is_favorite:
+		return {"ok": false, "damaged": false, "reason": "Carta protegida (★ Favorita): quita la estrella antes de romper el Slab."}
 
 	var has_tool: bool = profile.has_upgrade("slab_cracker_pro")
 	var seed_val: int = absi(card_uid.hash()) ^ (profile.current_day * 1013 + entry.card.psa_grade * 71)
@@ -382,8 +413,12 @@ func toggle_card_favorite(uid: String) -> bool:
 # =============================================================================
 
 func submit_grading_batch(card_uids: Array[String], company_code: String) -> Dictionary:
+	for uid_chk: String in card_uids:
+		if is_card_in_active_convention(uid_chk):
+			return {"ok": false, "order": null, "reason": "Termina la convención antes de enviar cartas de tu vitrina."}
 	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	var comp_cfg: Dictionary = card_db.get_grading_config(company_code) if card_db != null else {}
+	var defs_map: Dictionary = card_db.get_cards_by_id_map() if card_db != null else {}
 	var res: Dictionary = GradingSubmissionService.submit_batch(
 		profile,
 		inventory,
@@ -391,7 +426,8 @@ func submit_grading_batch(card_uids: Array[String], company_code: String) -> Dic
 		card_uids,
 		comp_cfg,
 		_get_economy_config(),
-		_order_seq
+		_order_seq,
+		defs_map
 	)
 	if bool(res.get("ok", false)):
 		_order_seq += 1
@@ -448,6 +484,15 @@ func unbox_grading_order(order_id: String) -> Array[Dictionary]:
 		defs_map
 	)
 	if not reports.is_empty():
+		if profile != null and inventory != null:
+			for rep_s: Dictionary in reports:
+				if bool(rep_s.get("rejected_authenticity", false)):
+					continue
+				var u_s: String = str(rep_s.get("uid", ""))
+				if not u_s.is_empty():
+					var c_s: CardInstance = inventory.get_card(u_s)
+					if c_s != null and c_s.is_graded:
+						profile.record_price_scan(PriceGuideService.variant_key(c_s))
 		if DisplayServer.get_name() != "headless":
 			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 			if audio != null:
@@ -475,6 +520,12 @@ func advance_day() -> Dictionary:
 	if profile == null:
 		return {}
 	profile.current_day += 1
+	var stale_cd_keys: Array[String] = []
+	for cd_k: Variant in market_cooldown_day_by_uid.keys():
+		if int(market_cooldown_day_by_uid[cd_k]) < profile.current_day:
+			stale_cd_keys.append(str(cd_k))
+	for sk: String in stale_cd_keys:
+		market_cooldown_day_by_uid.erase(sk)
 	var arrived: Array[GradingOrder] = GradingSubmissionService.process_arrivals_for_day(profile.current_day, grading_orders)
 
 	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
@@ -489,7 +540,9 @@ func advance_day() -> Dictionary:
 		companies,
 		_get_market_config(),
 		false,
-		profile.has_upgrade("wall_display_case")
+		profile.has_upgrade("wall_display_case"),
+		get_price_guide_config(),
+		market_cooldown_day_by_uid
 	)
 
 	daily_prospects = _build_prospects_for_day(profile.current_day)
@@ -523,6 +576,8 @@ func get_daily_market_trend() -> Dictionary:
 
 
 func list_card_for_sale(uid: String, asking_price_usd: float) -> bool:
+	if is_card_in_active_convention(uid):
+		return false
 	var ok: bool = MarketService.list_card_for_sale(inventory, active_listings, uid, asking_price_usd, profile.current_day)
 	if not ok:
 		return false
@@ -542,7 +597,9 @@ func list_card_for_sale(uid: String, asking_price_usd: float) -> bool:
 			companies,
 			_get_market_config(),
 			false,
-			profile.has_upgrade("wall_display_case")
+			profile.has_upgrade("wall_display_case"),
+			get_price_guide_config(),
+			market_cooldown_day_by_uid
 		)
 
 	_emit_career_changed()
@@ -588,13 +645,32 @@ func reject_buyer_offer(offer_id: String) -> bool:
 		if str(buyer_offers[i].get("offer_id", "")) == offer_id:
 			var rej_uid: String = str(buyer_offers[i].get("uid", ""))
 			buyer_offers.remove_at(i)
-			if not rej_uid.is_empty() and active_listings.has(rej_uid) and active_listings[rej_uid] is Dictionary:
-				var l_dict: Dictionary = active_listings[rej_uid]
-				l_dict["rejected_day"] = profile.current_day if profile != null else 1
+			var cur_day: int = profile.current_day if profile != null else 1
+			if not rej_uid.is_empty():
+				market_cooldown_day_by_uid[rej_uid] = cur_day
+				if active_listings.has(rej_uid) and active_listings[rej_uid] is Dictionary:
+					var l_dict: Dictionary = active_listings[rej_uid]
+					l_dict["rejected_day"] = cur_day
 			_emit_career_changed()
 			_auto_save_if_enabled()
 			return true
 	return false
+
+
+func counter_buyer_offer(offer_id: String) -> Dictionary:
+	var cur_day: int = profile.current_day if profile != null else 1
+	var res: Dictionary = MarketService.counter_buyer_offer(offer_id, buyer_offers, active_listings, cur_day, market_cooldown_day_by_uid)
+	if bool(res.get("ok", false)):
+		if DisplayServer.get_name() != "headless":
+			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
+			if audio != null:
+				if bool(res.get("accepted", false)) and audio.has_method("play_ui_tick"):
+					audio.play_ui_tick()
+				elif audio.has_method("play_error_buzz"):
+					audio.play_error_buzz()
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return res
 
 
 func ensure_daily_prospects() -> Array[Dictionary]:
@@ -776,9 +852,31 @@ func mark_convention_phone_checked() -> void:
 	_emit_career_changed()
 
 
+func refill_convention_showcase(add_uids: Array[String]) -> Dictionary:
+	if active_convention.is_empty() or not bool(active_convention.get("active", false)):
+		return {"ok": false, "added": 0, "reason": "No hay convención en curso."}
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var defs_map: Dictionary = card_db.get_cards_by_id_map() if card_db != null else {}
+	var companies: Dictionary = card_db.get_all_grading_companies() if card_db != null else {}
+	var res: Dictionary = ConventionService.refill_showcase(
+		active_convention,
+		inventory,
+		add_uids,
+		defs_map,
+		companies,
+		_get_convention_config(),
+		profile != null and profile.has_upgrade("wall_display_case")
+	)
+	if bool(res.get("ok", false)):
+		_emit_career_changed()
+		_auto_save_if_enabled()
+	return res
+
+
 func resolve_convention_haggle(action: String) -> Dictionary:
 	var res: Dictionary = ConventionService.resolve_haggle_action(active_convention, action, profile, inventory)
 	if bool(res.get("sold", false)):
+		_refresh_active_convention_hype()
 		var rem_uid: String = str(res.get("removed_uid", ""))
 		if not rem_uid.is_empty():
 			_emit_card_removed_from_world(rem_uid)
@@ -805,6 +903,7 @@ func resolve_convention_walkup(action: String) -> Dictionary:
 func resolve_convention_trade(accept: bool) -> Dictionary:
 	var res: Dictionary = ConventionService.resolve_live_trade(active_convention, accept, profile, inventory)
 	if bool(res.get("traded", false)):
+		_refresh_active_convention_hype()
 		var rem_uid: String = str(res.get("removed_uid", ""))
 		if not rem_uid.is_empty():
 			_emit_card_removed_from_world(rem_uid)
@@ -815,6 +914,22 @@ func resolve_convention_trade(accept: bool) -> Dictionary:
 	_emit_career_changed()
 	_auto_save_if_enabled()
 	return res
+
+
+func _refresh_active_convention_hype() -> void:
+	if active_convention.is_empty() or not bool(active_convention.get("active", false)):
+		return
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var defs_map: Dictionary = card_db.get_cards_by_id_map() if card_db != null else {}
+	var companies: Dictionary = card_db.get_all_grading_companies() if card_db != null else {}
+	ConventionService.recompute_session_hype(
+		active_convention,
+		inventory,
+		defs_map,
+		companies,
+		_get_convention_config(),
+		profile != null and profile.has_upgrade("wall_display_case")
+	)
 
 
 func finish_convention(advance_next_day: bool = true) -> Dictionary:
@@ -838,14 +953,19 @@ func get_slot_summaries() -> Array[Dictionary]:
 
 
 func switch_save_slot(slot_index: int, start_fresh: bool = false) -> bool:
+	var can_persist: bool = auto_persist_enabled and DisplayServer.get_name() != "headless"
+	if _auto_save_pending and can_persist and _has_restorable_session:
+		save_now()
 	var clamped: int = clampi(slot_index, 1, SaveService.MAX_SLOTS)
 	var target_path: String = SaveService.get_slot_path(clamped)
 	if start_fresh or not SaveService.has_save(target_path):
 		active_slot = clamped
 		_active_save_path = target_path
 		reset_career(start_fresh)
-		if auto_persist_enabled:
+		if can_persist:
+			_has_restorable_session = true
 			save_now()
+			SaveService.save_active_slot(active_slot)
 		return true
 	var prev_slot: int = active_slot
 	var prev_path: String = _active_save_path
@@ -855,12 +975,15 @@ func switch_save_slot(slot_index: int, start_fresh: bool = false) -> bool:
 		active_slot = prev_slot
 		_active_save_path = prev_path
 		return false
+	if can_persist:
+		SaveService.save_active_slot(active_slot)
 	return true
 
 
 ## Herramientas de desarrollo (capturas, demos): aísla la sesión para que nunca escriba sobre las ranuras del jugador.
 func isolate_from_player_saves(scratch_path: String = "user://_dev_isolated_session.json") -> void:
 	auto_persist_enabled = false
+	_auto_save_pending = false
 	_has_restorable_session = false
 	_active_save_path = scratch_path
 
@@ -868,9 +991,27 @@ func isolate_from_player_saves(scratch_path: String = "user://_dev_isolated_sess
 func delete_save_slot(slot_index: int) -> bool:
 	var clamped: int = clampi(slot_index, 1, SaveService.MAX_SLOTS)
 	var path: String = SaveService.get_slot_path(clamped)
+	_auto_save_pending = false
 	var removed: bool = SaveService.delete_save(path)
 	if clamped == active_slot:
-		reset_career(false)
+		var best_slot: int = -1
+		var best_unix: int = -1
+		for sum_s: Dictionary in SaveService.list_slot_summaries(_get_career_config()):
+			if bool(sum_s.get("exists", false)):
+				var s_unix: int = int(sum_s.get("saved_at_unix", 0))
+				if s_unix > best_unix:
+					best_unix = s_unix
+					best_slot = int(sum_s.get("slot", 1))
+		if best_slot >= 1:
+			active_slot = best_slot
+			_active_save_path = SaveService.get_slot_path(active_slot)
+			load_from_path(_active_save_path)
+		else:
+			active_slot = 1
+			_active_save_path = SaveService.get_slot_path(active_slot)
+			reset_career(false)
+		if auto_persist_enabled and DisplayServer.get_name() != "headless":
+			SaveService.save_active_slot(active_slot)
 	return removed
 
 
@@ -891,6 +1032,7 @@ func save_to_path(path: String) -> bool:
 		"order_seq": _order_seq,
 		"grading_orders": orders_arr,
 		"active_listings": active_listings,
+		"market_cooldown_day_by_uid": market_cooldown_day_by_uid,
 		"buyer_offers": buyer_offers,
 		"daily_prospects": daily_prospects,
 		"prospects_day": _prospects_day,
@@ -908,6 +1050,7 @@ func load_from_path(path: String) -> bool:
 	var res: Dictionary = SaveService.load_career(path, career_cfg)
 	if not bool(res.get("ok", false)):
 		return false
+	_auto_save_pending = false
 	var raw_prof: Variant = res.get("profile", null)
 	var raw_inv: Variant = res.get("inventory", null)
 	if raw_prof is PlayerProfile:
@@ -929,6 +1072,9 @@ func load_from_path(path: String) -> bool:
 		var raw_list: Variant = extra.get("active_listings", {})
 		if raw_list is Dictionary:
 			active_listings = (raw_list as Dictionary).duplicate(true)
+		var raw_cd: Variant = extra.get("market_cooldown_day_by_uid", {})
+		if raw_cd is Dictionary:
+			market_cooldown_day_by_uid = (raw_cd as Dictionary).duplicate(true)
 		var raw_off: Variant = extra.get("buyer_offers", [])
 		if raw_off is Array:
 			var arr_off: Array = raw_off
@@ -970,6 +1116,7 @@ func load_from_path(path: String) -> bool:
 
 
 func reset_career(delete_disk_save: bool = false) -> void:
+	_auto_save_pending = false
 	var career_cfg: Dictionary = _get_career_config()
 	profile = PlayerProfile.create_default(career_cfg)
 	inventory.clear()
@@ -1090,7 +1237,21 @@ func preview_duplicate_bulk(max_unit_value_usd: float = 8.0, only_uids: Array[St
 	var defs_map: Dictionary = card_db.get_cards_by_id_map()
 	var companies: Dictionary = card_db.get_all_grading_companies()
 	var rate: float = 0.87 if profile.has_upgrade("wall_display_case") else 0.82
-	return inventory.preview_duplicate_bulk_sale(defs_map, companies, max_unit_value_usd, rate, only_uids, "PCA")
+	var filtered_uids: Array[String] = only_uids
+	if not active_convention.is_empty() and bool(active_convention.get("active", false)):
+		var allowed: Array[String] = []
+		if only_uids.is_empty():
+			for e: InventoryEntry in inventory.get_all_entries():
+				if e != null and not is_card_in_active_convention(e.get_uid()):
+					allowed.append(e.get_uid())
+		else:
+			for u: String in only_uids:
+				if not is_card_in_active_convention(u):
+					allowed.append(u)
+		if allowed.is_empty():
+			return {"count": 0, "sellable_uids": [], "raw_total_usd": 0.0, "payout_usd": 0.0, "payout_rate": rate}
+		filtered_uids = allowed
+	return inventory.preview_duplicate_bulk_sale(defs_map, companies, max_unit_value_usd, rate, filtered_uids, "PCA")
 
 
 func sell_duplicate_bulk(max_unit_value_usd: float = 8.0, only_uids: Array[String] = []) -> Dictionary:
@@ -1141,6 +1302,10 @@ func quick_sell_card_direct(uid: String) -> Dictionary:
 		return {"ok": false, "payout_usd": 0.0, "reason": "No puedes vender una carta en tránsito de gradeo."}
 	if entry.location == InventoryEntry.LOC_LISTED_FOR_SALE:
 		return {"ok": false, "payout_usd": 0.0, "reason": "Retira la publicación del mercado primero."}
+	if is_card_in_active_convention(uid):
+		return {"ok": false, "payout_usd": 0.0, "reason": "Esta carta está en tu vitrina de Convención activa."}
+	if entry.is_favorite:
+		return {"ok": false, "payout_usd": 0.0, "reason": "Carta protegida (★ Favorita): quita la estrella antes de venderla."}
 	if entry.card.condition != null and not entry.card.condition.is_authentic():
 		return {"ok": false, "payout_usd": 0.0, "reason": "Mayorista rechazó la carta tras revisión UV (no auténtica)."}
 
@@ -1316,6 +1481,7 @@ func _get_set_cards(set_id: String) -> Array[CardDefinition]:
 func _clear_dynamic_career_tables() -> void:
 	grading_orders.clear()
 	active_listings.clear()
+	market_cooldown_day_by_uid.clear()
 	buyer_offers.clear()
 	daily_prospects.clear()
 	active_convention.clear()
@@ -1413,12 +1579,13 @@ func scan_card_price(card: CardInstance) -> Dictionary:
 		return q
 	var key: String = str(q.get("variant_key", ""))
 	var first_time: bool = profile.record_price_scan(key)
+	var prev_checks: int = profile.price_checks_total
 	profile.price_checks_total += 1
 	q["first_scan"] = first_time
-	var events: Node = get_node_or_null("/root/GameEvents")
-	if events != null and events.has_signal("price_scanned"):
-		events.emit_signal("price_scanned", key, q)
-	if first_time:
+	var events: GameEventsBus = get_node_or_null("/root/GameEvents") as GameEventsBus
+	if events != null:
+		events.price_scanned.emit(key, q)
+	if first_time or prev_checks == 0:
 		_emit_career_changed()
 		_auto_save_if_enabled()
 	return q

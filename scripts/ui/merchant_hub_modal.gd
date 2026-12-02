@@ -7,8 +7,12 @@ signal inspect_prospect_requested(prospect_id: String)
 signal inspect_auction_card_requested(card_dict: Dictionary, label_text: String, bid_price: float)
 signal advance_day_requested()
 signal milestone_claimed_feedback(message: String)
+signal playmat_cards_mutated()
 
 var _active_tab: String = "shop"
+var _sell_search_text: String = ""
+var _sell_kind_filter: String = "all"
+var _bounty_selected_uid_by_id: Dictionary = {}
 
 var _header_stats_label: Label = null
 var _trend_label: Label = null
@@ -24,6 +28,8 @@ var _shop_grid: GridContainer = null
 var _upgrades_grid: GridContainer = null
 
 var _sell_pane: HBoxContainer = null
+var _sell_search_edit: LineEdit = null
+var _sell_filter_opt: OptionButton = null
 var _owned_sell_vbox: VBoxContainer = null
 var _offers_vbox: VBoxContainer = null
 var _btn_accept_all_offers: Button = null
@@ -59,6 +65,20 @@ func open_modal(preferred_tab: String = "") -> void:
 
 
 func close_modal() -> void:
+	visible = false
+
+
+func reset_state() -> void:
+	_active_tab = "shop"
+	_sell_search_text = ""
+	_sell_kind_filter = "all"
+	_bounty_selected_uid_by_id.clear()
+	if _sell_search_edit != null:
+		_sell_search_edit.text = ""
+	if _sell_filter_opt != null and _sell_filter_opt.item_count > 0:
+		_sell_filter_opt.selected = 0
+	if _feedback_label != null:
+		_feedback_label.text = ""
 	visible = false
 
 
@@ -103,6 +123,8 @@ func refresh_view() -> void:
 		_btn_tab_career.text = "4. Metas y Finanzas (%d ★)" % claimable_cnt if claimable_cnt > 0 else "4. Metas y Finanzas"
 	if _btn_tab_vip != null:
 		_btn_tab_vip.set_pressed_no_signal(_active_tab == "vip")
+		var vip_ready_cnt: int = _count_fulfillable_bounties(career)
+		_btn_tab_vip.text = "5. VIP & Subastas (%d ★)" % vip_ready_cnt if vip_ready_cnt > 0 else "5. Encargos VIP y Subastas"
 
 	if _shop_pane != null:
 		_shop_pane.visible = (_active_tab == "shop")
@@ -135,10 +157,10 @@ func _build_ui() -> void:
 
 	var margin_outer: MarginContainer = MarginContainer.new()
 	margin_outer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin_outer.add_theme_constant_override("margin_left", 40)
-	margin_outer.add_theme_constant_override("margin_top", 28)
-	margin_outer.add_theme_constant_override("margin_right", 40)
-	margin_outer.add_theme_constant_override("margin_bottom", 28)
+	margin_outer.add_theme_constant_override("margin_left", 28)
+	margin_outer.add_theme_constant_override("margin_top", 20)
+	margin_outer.add_theme_constant_override("margin_right", 28)
+	margin_outer.add_theme_constant_override("margin_bottom", 20)
 	add_child(margin_outer)
 
 	var panel: PanelContainer = PanelContainer.new()
@@ -149,7 +171,7 @@ func _build_ui() -> void:
 	st.set_corner_radius_all(8)
 	st.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
 	st.shadow_size = 18
-	st.set_content_margin_all(18)
+	st.set_content_margin_all(14)
 	panel.add_theme_stylebox_override("panel", st)
 	margin_outer.add_child(panel)
 
@@ -193,36 +215,37 @@ func _build_ui() -> void:
 	btn_close.pressed.connect(func() -> void: close_requested.emit())
 	header_row.add_child(btn_close)
 
-	# Sub-header: tabs + trend
-	var tabs_row: HBoxContainer = HBoxContainer.new()
-	tabs_row.add_theme_constant_override("separation", 8)
+	# Sub-header: tabs + trend (flujo adaptable para 1280x720 + ui_scale 1.25)
+	var tabs_row: HFlowContainer = HFlowContainer.new()
+	tabs_row.add_theme_constant_override("h_separation", 6)
+	tabs_row.add_theme_constant_override("v_separation", 6)
 	root_vbox.add_child(tabs_row)
 
 	_btn_tab_shop = Button.new()
 	_btn_tab_shop.text = "1. Tienda y Taller"
 	_btn_tab_shop.toggle_mode = true
-	_btn_tab_shop.custom_minimum_size = Vector2(158.0, 34.0)
+	_btn_tab_shop.custom_minimum_size = Vector2(142.0, 32.0)
 	_btn_tab_shop.pressed.connect(func() -> void: set_active_tab("shop"))
 	tabs_row.add_child(_btn_tab_shop)
 
 	_btn_tab_sell = Button.new()
 	_btn_tab_sell.text = "2. Vender y Ofertas"
 	_btn_tab_sell.toggle_mode = true
-	_btn_tab_sell.custom_minimum_size = Vector2(175.0, 34.0)
+	_btn_tab_sell.custom_minimum_size = Vector2(160.0, 32.0)
 	_btn_tab_sell.pressed.connect(func() -> void: set_active_tab("sell"))
 	tabs_row.add_child(_btn_tab_sell)
 
 	_btn_tab_hunt = Button.new()
 	_btn_tab_hunt.text = "3. Caza Raw (360°)"
 	_btn_tab_hunt.toggle_mode = true
-	_btn_tab_hunt.custom_minimum_size = Vector2(160.0, 34.0)
+	_btn_tab_hunt.custom_minimum_size = Vector2(148.0, 32.0)
 	_btn_tab_hunt.pressed.connect(func() -> void: set_active_tab("hunt"))
 	tabs_row.add_child(_btn_tab_hunt)
 
 	_btn_tab_career = Button.new()
 	_btn_tab_career.text = "4. Metas y Finanzas"
 	_btn_tab_career.toggle_mode = true
-	_btn_tab_career.custom_minimum_size = Vector2(172.0, 34.0)
+	_btn_tab_career.custom_minimum_size = Vector2(158.0, 32.0)
 	_btn_tab_career.pressed.connect(func() -> void: set_active_tab("career"))
 	tabs_row.add_child(_btn_tab_career)
 
@@ -230,14 +253,12 @@ func _build_ui() -> void:
 	_btn_tab_vip.name = "BtnTabVipAuctions"
 	_btn_tab_vip.text = "5. Encargos VIP y Subastas"
 	_btn_tab_vip.toggle_mode = true
-	_btn_tab_vip.custom_minimum_size = Vector2(205.0, 34.0)
+	_btn_tab_vip.custom_minimum_size = Vector2(186.0, 32.0)
 	_btn_tab_vip.pressed.connect(func() -> void: set_active_tab("vip"))
 	tabs_row.add_child(_btn_tab_vip)
 
 	_trend_label = Label.new()
-	_trend_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_trend_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_trend_label.add_theme_font_size_override("font_size", 14)
+	_trend_label.add_theme_font_size_override("font_size", 13)
 	_trend_label.add_theme_color_override("font_color", UiPalette.LAMP)
 	tabs_row.add_child(_trend_label)
 
@@ -306,6 +327,33 @@ func _build_ui() -> void:
 	l_title.add_theme_font_size_override("font_size", 15)
 	l_title.add_theme_color_override("font_color", UiPalette.LAMP)
 	left_sell.add_child(l_title)
+
+	var sell_filter_row: HBoxContainer = HBoxContainer.new()
+	sell_filter_row.add_theme_constant_override("separation", 6)
+	left_sell.add_child(sell_filter_row)
+
+	_sell_search_edit = LineEdit.new()
+	_sell_search_edit.placeholder_text = "Buscar carta o cert..."
+	_sell_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sell_search_edit.text_changed.connect(func(txt: String) -> void:
+		_sell_search_text = txt
+		var c_s: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+		if c_s != null:
+			_rebuild_sell_and_offers(c_s)
+	)
+	sell_filter_row.add_child(_sell_search_edit)
+
+	_sell_filter_opt = OptionButton.new()
+	_sell_filter_opt.custom_minimum_size = Vector2(118.0, 0.0)
+	_sell_filter_opt.add_item("Todas", 0)
+	_sell_filter_opt.add_item("Slabs", 1)
+	_sell_filter_opt.add_item("Raw", 2)
+	_sell_filter_opt.item_selected.connect(func(idx: int) -> void:
+		var map_f: Array[String] = ["all", "slab_vault", "raw"]
+		_sell_kind_filter = map_f[idx] if idx >= 0 and idx < map_f.size() else "all"
+		refresh_view()
+	)
+	sell_filter_row.add_child(_sell_filter_opt)
 
 	var bulk_row: HBoxContainer = HBoxContainer.new()
 	bulk_row.add_theme_constant_override("separation", 6)
@@ -545,6 +593,23 @@ func _rebuild_shop(career: CareerManager) -> void:
 		desc_lbl.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 		vb.add_child(desc_lbl)
 
+		var stock_lbl: Label = Label.new()
+		var item_kind: String = str(item.get("kind", ""))
+		if item_kind == "packs":
+			var sid_s: String = str(item.get("set_id", PlayerProfile.DEFAULT_SET_ID))
+			var set_have: int = career.profile.get_packs_for_set(sid_s)
+			stock_lbl.text = "En caja: %d sobre(s) de este set" % set_have
+		elif item_kind == "sleeves":
+			stock_lbl.text = "En estudio: %d Penny Sleeves" % career.profile.penny_sleeves
+		elif item_kind == "toploaders":
+			stock_lbl.text = "En estudio: %d Toploaders" % career.profile.toploaders
+		else:
+			stock_lbl.text = ""
+		stock_lbl.add_theme_font_size_override("font_size", 12)
+		stock_lbl.add_theme_color_override("font_color", UiPalette.SKY)
+		stock_lbl.visible = not stock_lbl.text.is_empty()
+		vb.add_child(stock_lbl)
+
 		var btn_buy: Button = Button.new()
 		btn_buy.text = "Comprar (+%d)" % int(item.get("amount", 1))
 		btn_buy.custom_minimum_size = Vector2(0.0, 34.0)
@@ -625,11 +690,15 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 		_btn_bulk_dupes_25.text = "Repes <$25 (+$%.2f • %d)" % [pay25, c25] if c25 > 0 else "Sin Repes <$25"
 
 	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
-	var entries: Array[InventoryEntry] = career.query_collection({"tab": "all", "sort_by": "value_desc"})
+	var entries: Array[InventoryEntry] = career.query_collection({
+		"tab": _sell_kind_filter,
+		"search": _sell_search_text,
+		"sort_by": "value_desc",
+	})
 
 	if entries.is_empty():
 		var e_lbl: Label = Label.new()
-		e_lbl.text = "Tu inventario está vacío."
+		e_lbl.text = "Sin cartas que coincidan con el filtro." if not _sell_search_text.is_empty() or _sell_kind_filter != "all" else "Tu inventario está vacío."
 		e_lbl.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 		_owned_sell_vbox.add_child(e_lbl)
 	else:
@@ -642,6 +711,7 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 			# Como un vendedor real: el precio de referencia es el de Coleqtr, y solo si ya la escaneaste.
 			var val_usd: float = career.get_known_app_price(card)
 			var is_listed: bool = career.active_listings.has(uid)
+			var needs_sleeve: bool = (not card.is_graded) and (card.protection == "raw")
 
 			var rp: PanelContainer = PanelContainer.new()
 			var rst: StyleBoxFlat = StyleBoxFlat.new()
@@ -658,22 +728,39 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 			rp.add_child(vb)
 
 			var top: HBoxContainer = HBoxContainer.new()
+			top.add_theme_constant_override("separation", 6)
 			vb.add_child(top)
 
 			var badge: String = "%s %s" % [card.grading_company, card.grade_label] if card.is_graded else card.protection.to_upper()
+			var warn_slv: String = "  ⚠ Sin funda" if needs_sleeve else ""
 			var lbl_n: Label = Label.new()
 			lbl_n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			lbl_n.text = "%s • %s" % [cdef.name if cdef != null else card.definition_id, badge]
-			lbl_n.add_theme_color_override("font_color", UiPalette.PAPER)
+			lbl_n.text = "%s • %s%s" % [cdef.name if cdef != null else card.definition_id, badge, warn_slv]
+			lbl_n.add_theme_color_override("font_color", UiPalette.LAMP if needs_sleeve else UiPalette.PAPER)
 			top.add_child(lbl_n)
+
+			if needs_sleeve and not is_listed:
+				var btn_slv: Button = Button.new()
+				btn_slv.text = "+Funda"
+				btn_slv.custom_minimum_size = Vector2(68.0, 24.0)
+				btn_slv.pressed.connect(func() -> void:
+					var s_res: Dictionary = career.try_change_card_protection(card, "sleeved")
+					var ok_s: bool = bool(s_res.get("ok", false))
+					_set_feedback(str(s_res.get("reason", "Funda aplicada.")), UiPalette.MINT if ok_s else UiPalette.BRICK)
+					if ok_s:
+						playmat_cards_mutated.emit()
+					refresh_view()
+				)
+				top.add_child(btn_slv)
 
 			var lbl_v: Label = Label.new()
 			lbl_v.text = "%s $%.2f" % [career.get_price_app_name(), val_usd] if val_usd >= 0.0 else "Sin escanear"
 			lbl_v.add_theme_color_override("font_color", UiPalette.MINT if val_usd >= 0.0 else UiPalette.PAPER_MUTED)
 			top.add_child(lbl_v)
 
-			var act_row: HBoxContainer = HBoxContainer.new()
-			act_row.add_theme_constant_override("separation", 6)
+			var act_row: HFlowContainer = HFlowContainer.new()
+			act_row.add_theme_constant_override("h_separation", 6)
+			act_row.add_theme_constant_override("v_separation", 4)
 			vb.add_child(act_row)
 
 			if is_listed:
@@ -690,6 +777,12 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 				btn_un.text = "Retirar"
 				btn_un.pressed.connect(_on_unlist_pressed.bind(uid))
 				act_row.add_child(btn_un)
+			elif entry.is_favorite:
+				var tag_fav: Label = Label.new()
+				tag_fav.text = "★ Favorita protegida (quita ★ en el Álbum para publicar)"
+				tag_fav.add_theme_font_size_override("font_size", 13)
+				tag_fav.add_theme_color_override("font_color", UiPalette.LAMP)
+				act_row.add_child(tag_fav)
 			elif val_usd < 0.0:
 				var b_scan: Button = Button.new()
 				b_scan.text = "Escanear con %s para ponerle precio" % career.get_price_app_name()
@@ -717,6 +810,22 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 				b115.text = "Premium $%.2f" % p115
 				b115.pressed.connect(_on_list_pressed.bind(uid, p115))
 				act_row.add_child(b115)
+
+				var custom_spin: SpinBox = SpinBox.new()
+				custom_spin.prefix = "$"
+				custom_spin.min_value = 0.25
+				custom_spin.max_value = 99999.0
+				custom_spin.step = 0.25
+				custom_spin.value = p100
+				custom_spin.custom_minimum_size = Vector2(96.0, 26.0)
+				act_row.add_child(custom_spin)
+
+				var btn_custom: Button = Button.new()
+				btn_custom.text = "Publicar"
+				btn_custom.pressed.connect(func() -> void:
+					_on_list_pressed(uid, snappedf(custom_spin.value, 0.01))
+				)
+				act_row.add_child(btn_custom)
 
 	if _btn_accept_all_offers != null:
 		_btn_accept_all_offers.visible = career.buyer_offers.size() >= 2
@@ -793,6 +902,13 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 			b_acc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b_acc.pressed.connect(_on_accept_offer_pressed.bind(offer_id))
 			b_row.add_child(b_acc)
+
+			if not bool(off.get("countered", false)):
+				var b_cnt: Button = Button.new()
+				b_cnt.text = "Contraofertar +10%"
+				b_cnt.tooltip_text = "1 solo intento: ~65% sube +10%, ~35% se retira."
+				b_cnt.pressed.connect(_on_counter_offer_pressed.bind(offer_id))
+				b_row.add_child(b_cnt)
 
 			var b_rej: Button = Button.new()
 			b_rej.text = "Rechazar"
@@ -935,6 +1051,16 @@ func _on_reject_offer_pressed(offer_id: String) -> void:
 		return
 	if career.reject_buyer_offer(offer_id):
 		_set_feedback("Oferta rechazada. La carta sigue publicada para nuevos compradores.", UiPalette.PAPER_DIM)
+	refresh_view()
+
+
+func _on_counter_offer_pressed(offer_id: String) -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	var res: Dictionary = career.counter_buyer_offer(offer_id)
+	var col: Color = UiPalette.MINT if bool(res.get("accepted", false)) else UiPalette.BRICK
+	_set_feedback(str(res.get("reason", "")), col)
 	refresh_view()
 
 
@@ -1152,7 +1278,6 @@ func _rebuild_vip_and_auctions(career: CareerManager) -> void:
 	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	var defs_map: Dictionary = card_db.get_cards_by_id_map() if card_db != null else {}
 	var companies: Dictionary = card_db.get_all_grading_companies() if card_db != null else {}
-	var all_entries: Array[InventoryEntry] = career.inventory.get_all_entries()
 
 	for b: Dictionary in career.active_bounties:
 		var bid: String = str(b.get("bounty_id", ""))
@@ -1196,48 +1321,71 @@ func _rebuild_vip_and_auctions(career: CareerManager) -> void:
 		vb.add_child(d_lbl)
 
 		if not done:
-			var matched_entry: InventoryEntry = null
-			var matched_def: CardDefinition = null
-			var best_val_usd: float = INF
-			var fav_only_match: bool = false
-			for e: InventoryEntry in all_entries:
-				if e == null or e.card == null:
-					continue
-				if e.location == InventoryEntry.LOC_IN_GRADING or e.location == InventoryEntry.LOC_LISTED_FOR_SALE:
-					continue
-				var raw_d: Variant = defs_map.get(e.card.definition_id, null)
-				var cdef: CardDefinition = raw_d if raw_d is CardDefinition else null
-				if BountyAuctionService.card_matches_bounty(e.card, cdef, b):
-					if e.is_favorite:
-						fav_only_match = true
-						continue
-					var cand_val: float = career.estimate_entry_value(e)
-					if matched_entry == null or cand_val < best_val_usd:
-						best_val_usd = cand_val
-						matched_entry = e
-						matched_def = cdef
+			var matches: Array[InventoryEntry] = BountyAuctionService.find_matching_slabs_for_bounty(b, career.inventory, defs_map, false)
+			matches.sort_custom(func(a: InventoryEntry, b_e: InventoryEntry) -> bool:
+				return career.estimate_entry_value(a) < career.estimate_entry_value(b_e)
+			)
+			if not matches.is_empty():
+				var sel_uid: String = str(_bounty_selected_uid_by_id.get(bid, ""))
+				var chosen_idx: int = 0
+				for mi: int in range(matches.size()):
+					if matches[mi].get_uid() == sel_uid:
+						chosen_idx = mi
+						break
+				var chosen_entry: InventoryEntry = matches[chosen_idx]
+				var raw_cd_c: Variant = defs_map.get(chosen_entry.card.definition_id, null)
+				var chosen_def: CardDefinition = raw_cd_c if raw_cd_c is CardDefinition else null
+				_bounty_selected_uid_by_id[bid] = chosen_entry.get_uid()
 
-			if matched_entry != null and matched_def != null:
+				if matches.size() > 1:
+					var pick_opt: OptionButton = OptionButton.new()
+					for mi2: int in range(matches.size()):
+						var me: InventoryEntry = matches[mi2]
+						var raw_md: Variant = defs_map.get(me.card.definition_id, null)
+						var mdef: CardDefinition = raw_md if raw_md is CardDefinition else null
+						var mpay: float = BountyAuctionService.estimate_bounty_payout(
+							me.card,
+							mdef,
+							b,
+							companies,
+							career.profile.has_upgrade("wall_display_case")
+						)
+						pick_opt.add_item("%s (%s %s · Cert #%s) → $%.2f" % [
+							mdef.name if mdef != null else me.card.definition_id,
+							me.card.grading_company,
+							me.card.grade_label,
+							me.card.cert_number,
+							mpay,
+						], mi2)
+					pick_opt.selected = chosen_idx
+					pick_opt.item_selected.connect(func(sel_i: int) -> void:
+						if sel_i >= 0 and sel_i < matches.size():
+							_bounty_selected_uid_by_id[bid] = matches[sel_i].get_uid()
+							refresh_view()
+					)
+					vb.add_child(pick_opt)
+
 				var pay_est: float = BountyAuctionService.estimate_bounty_payout(
-					matched_entry.card,
-					matched_def,
+					chosen_entry.card,
+					chosen_def,
 					b,
 					companies,
 					career.profile.has_upgrade("wall_display_case")
 				)
 				var btn_ful: Button = Button.new()
 				btn_ful.text = "Entregar %s (%s %s) → +$%.2f (+%d Rep)" % [
-					matched_def.name,
-					matched_entry.card.grading_company,
-					matched_entry.card.grade_label,
+					chosen_def.name if chosen_def != null else chosen_entry.card.definition_id,
+					chosen_entry.card.grading_company,
+					chosen_entry.card.grade_label,
 					pay_est,
 					int(b.get("rep_reward", 5)),
 				]
-				btn_ful.pressed.connect(_on_fulfill_bounty_pressed.bind(bid, matched_entry.get_uid()))
+				btn_ful.pressed.connect(_on_fulfill_bounty_pressed.bind(bid, chosen_entry.get_uid()))
 				vb.add_child(btn_ful)
 			else:
+				var fav_matches: Array[InventoryEntry] = BountyAuctionService.find_matching_slabs_for_bounty(b, career.inventory, defs_map, true)
 				var none_l: Label = Label.new()
-				if fav_only_match:
+				if not fav_matches.is_empty():
 					none_l.text = "Tienes un Slab ★ Favorito compatible (quítale ★ en el Álbum [B] si deseas entregarlo)."
 				else:
 					none_l.text = "Ningún Slab disponible cumple todavía • Grado mínimo %.1f+" % float(b.get("min_grade_score", 9.0))
@@ -1325,6 +1473,21 @@ func _rebuild_vip_and_auctions(career: CareerManager) -> void:
 			btn_bid.text = "Adjudicado al Rival"
 			btn_bid.disabled = true
 		a_row.add_child(btn_bid)
+
+
+func _count_fulfillable_bounties(career: CareerManager) -> int:
+	if career == null or career.inventory == null:
+		return 0
+	career.ensure_bounties_and_auctions()
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var defs_map: Dictionary = card_db.get_cards_by_id_map() if card_db != null else {}
+	var cnt: int = 0
+	for b: Dictionary in career.active_bounties:
+		if bool(b.get("fulfilled", false)):
+			continue
+		if not BountyAuctionService.find_matching_slabs_for_bounty(b, career.inventory, defs_map, false).is_empty():
+			cnt += 1
+	return cnt
 
 
 func _on_fulfill_bounty_pressed(bounty_id: String, card_uid: String) -> void:

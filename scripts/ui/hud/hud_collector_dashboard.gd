@@ -3,6 +3,8 @@ extends PanelContainer
 ## "Libreta" superior izquierda: efectivo grande, día, reputación, sobres, tendencia y meta fijada.
 
 signal claim_feedback(message: String, ok: bool)
+signal open_shipping_requested()
+signal open_market_offers_requested()
 
 var _cash_label: Label = null
 var _day_chip: PanelContainer = null
@@ -15,6 +17,9 @@ var _goal_label: Label = null
 var _goal_bar: ProgressBar = null
 var _goal_hint: Label = null
 var _claim_btn: HudKeyButton = null
+var _alerts_row: HFlowContainer = null
+var _btn_alert_shipping: HudKeyButton = null
+var _btn_alert_offers: HudKeyButton = null
 var _delta_root: Control = null
 var _pinned_milestone_id: String = ""
 var _last_seen_cash_usd: float = -1.0
@@ -114,6 +119,26 @@ func _build() -> void:
 	_goal_hint.visible = false
 	vb.add_child(_goal_hint)
 
+	# Píldoras de alerta accionables (lotes de slabs listos / ofertas pendientes)
+	_alerts_row = HFlowContainer.new()
+	_alerts_row.name = "CollectorAlertsRow"
+	_alerts_row.add_theme_constant_override("h_separation", 6)
+	_alerts_row.add_theme_constant_override("v_separation", 4)
+	_alerts_row.visible = false
+	vb.add_child(_alerts_row)
+
+	_btn_alert_shipping = HudKeyButton.new("N", "📦 1 lote listo", "primary")
+	_btn_alert_shipping.name = "BtnAlertReadyOrders"
+	_btn_alert_shipping.visible = false
+	_btn_alert_shipping.pressed.connect(func() -> void: open_shipping_requested.emit())
+	_alerts_row.add_child(_btn_alert_shipping)
+
+	_btn_alert_offers = HudKeyButton.new("M", "💬 1 oferta")
+	_btn_alert_offers.name = "BtnAlertPendingOffers"
+	_btn_alert_offers.visible = false
+	_btn_alert_offers.pressed.connect(func() -> void: open_market_offers_requested.emit())
+	_alerts_row.add_child(_btn_alert_offers)
+
 
 ## Capa de popups +/- efectivo como hermana del panel (sigue visible aunque el panel se oculte).
 func create_delta_popup_root() -> Control:
@@ -159,6 +184,19 @@ func sync_from_career(career: CareerManager) -> void:
 	var elem: String = HudStyle.translate_element_name(str(trend.get("hot_element", "fire")))
 	var pct: int = roundi((float(trend.get("hot_bonus_mult", 1.12)) - 1.0) * 100.0)
 	HudStyle.set_stat_chip_value(_trend_chip, "%s +%d%%" % [elem, pct], UiPalette.LAMP)
+
+	var ready_ord: int = career.get_ready_grading_orders_count()
+	var offers_cnt: int = career.buyer_offers.size()
+	if _btn_alert_shipping != null:
+		_btn_alert_shipping.visible = ready_ord > 0
+		if ready_ord > 0:
+			_btn_alert_shipping.set_label("📦 %d lote%s listo%s" % [ready_ord, "" if ready_ord == 1 else "s", "" if ready_ord == 1 else "s"])
+	if _btn_alert_offers != null:
+		_btn_alert_offers.visible = offers_cnt > 0
+		if offers_cnt > 0:
+			_btn_alert_offers.set_label("💬 %d oferta%s" % [offers_cnt, "" if offers_cnt == 1 else "s"])
+	if _alerts_row != null:
+		_alerts_row.visible = (ready_ord > 0 or offers_cnt > 0)
 
 	var pinned: Dictionary = career.get_next_pinned_milestone()
 	_pinned_milestone_id = str(pinned.get("id", ""))
@@ -228,12 +266,14 @@ func _spawn_cash_delta_popup(delta_usd: float) -> void:
 	var lbl: Label = HudStyle.make_label(txt, 20, UiPalette.MINT if is_pos else UiPalette.BRICK, true, UiPalette.font_bold())
 	lbl.add_theme_color_override("font_outline_color", UiPalette.INK)
 	lbl.add_theme_constant_override("outline_size", 6)
-	lbl.position = Vector2(_cash_label.get_combined_minimum_size().x + 16.0, 14.0)
+	var stack_idx: int = mini(_delta_root.get_child_count(), 3)
+	var base_y: float = 14.0 + float(stack_idx) * 24.0
+	lbl.position = Vector2(_cash_label.get_combined_minimum_size().x + 16.0, base_y)
 	_delta_root.add_child(lbl)
 
 	var tw: Tween = lbl.create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(lbl, "position:y", -10.0, 1.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "position:y", base_y - 24.0, 1.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(lbl, "modulate:a", 0.0, 0.9).set_delay(0.45)
 	tw.chain().tween_callback(func() -> void:
 		if is_instance_valid(lbl):

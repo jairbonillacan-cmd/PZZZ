@@ -14,7 +14,7 @@ const STRATEGIES: Array[String] = ["idle", "ripper", "blind", "dealer"]
 const RESERVE_USD: float = 25.0
 
 var _career: CareerManager = null
-var _card_db: Node = null
+var _card_db: CardDatabaseManager = null
 var _days: int = 45
 var _seeds: int = 6
 var _csv_path: String = "user://balance_sim.csv"
@@ -34,7 +34,7 @@ func _initialize() -> void:
 		_csv_path = args[2]
 
 	_career = root.get_node_or_null("CareerData") as CareerManager
-	_card_db = root.get_node_or_null("CardDatabase")
+	_card_db = root.get_node_or_null("CardDatabase") as CardDatabaseManager
 	if _career == null or _card_db == null:
 		push_error("balance_sim: autoloads no disponibles")
 		quit(1)
@@ -119,12 +119,12 @@ func _run(strat: String, seed_idx: int, csv: PackedStringArray) -> Dictionary:
 func _net_worth() -> Dictionary:
 	var coll: float = 0.0
 	var price_cfg: Dictionary = _career.get_price_guide_config()
-	var mkt_cfg: Dictionary = _career.call("_get_market_config")
+	var mkt_cfg: Dictionary = _card_db.get_market_config()
 	var day: int = _career.profile.current_day
 	for e: InventoryEntry in _career.inventory.get_all_entries():
 		if e == null or e.card == null:
 			continue
-		var cdef: CardDefinition = _card_db.call("get_card_def", e.card.definition_id) as CardDefinition
+		var cdef: CardDefinition = _card_db.get_card_def(e.card.definition_id)
 		coll += _career.estimate_entry_value(e) * PriceGuideService.market_index(cdef, e.card.finish, day, price_cfg, mkt_cfg)
 	return {"collection": snappedf(coll, 0.01), "total": snappedf(coll + _career.profile.cash_usd, 0.01)}
 
@@ -162,7 +162,7 @@ func _day_blind() -> void:
 			break
 		if e.location == InventoryEntry.LOC_LISTED_FOR_SALE or e.location == InventoryEntry.LOC_IN_GRADING:
 			continue
-		var cdef: CardDefinition = _card_db.call("get_card_def", e.card.definition_id) as CardDefinition
+		var cdef: CardDefinition = _card_db.get_card_def(e.card.definition_id)
 		_career.list_card_for_sale(e.get_uid(), maxf(1.0, cdef.get_base_price(e.card.finish)))
 		listed += 1
 	_accept_all_offers(0.0)
@@ -186,7 +186,7 @@ func _day_dealer() -> void:
 			break
 		if e.location == InventoryEntry.LOC_LISTED_FOR_SALE or e.location == InventoryEntry.LOC_IN_GRADING:
 			continue
-		var cfg: Dictionary = _card_db.call("get_grading_config", "PCA")
+		var cfg: Dictionary = _card_db.get_grading_config("PCA")
 		var report: Dictionary = GradingService.evaluate_condition(e.card.condition, cfg)
 		var est_grade: int = int(report.get("grade", 0))
 		var q: Dictionary = _career.scan_card_price(e.card)
@@ -230,8 +230,8 @@ func _day_dealer() -> void:
 
 ## Caza Raw del mercado: el dealer revisa con lupa/UV y solo compra si gradeada deja margen tras tarifa y comisión.
 func _hunt_raw_prospects() -> void:
-	var pca_cfg: Dictionary = _card_db.call("get_grading_config", "PCA")
-	var econ_cfg: Dictionary = _card_db.call("get_economy_config")
+	var pca_cfg: Dictionary = _card_db.get_grading_config("PCA")
+	var econ_cfg: Dictionary = _card_db.get_economy_config()
 	var fee_pct: float = float(econ_cfg.get("marketplace_fee_pct", 0.0))
 	for pr: Dictionary in _career.ensure_daily_prospects():
 		if bool(pr.get("purchased", false)):
@@ -239,7 +239,7 @@ func _hunt_raw_prospects() -> void:
 		var inst: CardInstance = CardInstance.from_dict(pr.get("card_dict", {}) as Dictionary)
 		if inst.condition != null and not inst.condition.is_authentic():
 			continue
-		var cdef: CardDefinition = _card_db.call("get_card_def", inst.definition_id) as CardDefinition
+		var cdef: CardDefinition = _card_db.get_card_def(inst.definition_id)
 		var probe: CardInstance = CardInstance.from_dict(inst.to_dict())
 		GradingService.apply_grade_to_card(probe, pca_cfg)
 		var graded_val: float = GradingService.estimate_value_usd(probe, cdef, pca_cfg)
@@ -376,8 +376,8 @@ func _open_all_packs() -> void:
 		if not _career.should_enforce_costs() or _career.profile.sealed_packs < 0:
 			return
 		var set_id: String = str(res.get("set_id", "set_01_origins"))
-		var set_cards: Array[CardDefinition] = _card_db.call("get_all_set_cards", set_id)
-		var pack_cfg: Dictionary = _card_db.call("get_set_pack_config", set_id)
+		var set_cards: Array[CardDefinition] = _card_db.get_all_set_cards(set_id)
+		var pack_cfg: Dictionary = _card_db.get_set_pack_config(set_id)
 		_pack_seq += 1
 		_career.register_opened_pack(PackGenerator.open_pack(set_cards, _pack_seq, pack_cfg))
 		_career.stow_all_playmat_cards()
@@ -486,8 +486,8 @@ func _print_report(finals: Dictionary) -> void:
 func _print_pack_ev() -> void:
 	_career.reset_career(false)
 	for set_id: String in ["set_01_origins", "set_02_abyss", "set_vintage_1999"]:
-		var set_cards: Array[CardDefinition] = _card_db.call("get_all_set_cards", set_id)
-		var pack_cfg: Dictionary = _card_db.call("get_set_pack_config", set_id)
+		var set_cards: Array[CardDefinition] = _card_db.get_all_set_cards(set_id)
+		var pack_cfg: Dictionary = _card_db.get_set_pack_config(set_id)
 		var vals: Array[float] = []
 		for i: int in range(400):
 			var total: float = 0.0

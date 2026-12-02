@@ -3,6 +3,7 @@ extends PanelContainer
 ## Etiqueta de precio crema (estilo slab label) que sigue en pantalla a la carta bajo el cursor.
 
 const WORLD_Y_OFFSET: float = 0.055
+const WORLD_Y_OFFSET_SHELF: float = 0.105
 const SCREEN_GAP: float = 18.0
 const EDGE_MARGIN: float = 16.0
 const BOTTOM_RESERVED: float = 110.0
@@ -10,6 +11,7 @@ const BOTTOM_RESERVED: float = 110.0
 var hover_active: bool = false
 var hud_allowed: bool = false
 var hover_world_pos: Vector3 = Vector3.ZERO
+var _hover_on_shelf: bool = false
 
 var _style: StyleBoxFlat = null
 var _meta_top: Label = null
@@ -80,6 +82,7 @@ func apply_hover(is_hovering: bool, payload: Dictionary) -> bool:
 	var is_hot: bool = bool(payload.get("is_hot_trend", false))
 	var is_graded: bool = bool(payload.get("is_graded", false))
 	var on_shelf: bool = bool(payload.get("on_shelf", false))
+	_hover_on_shelf = on_shelf
 
 	_style.border_color = UiPalette.rarity_color(rarity)
 	_meta_top.text = ("%s #%s · %s" % [
@@ -132,7 +135,8 @@ func update_screen_position() -> void:
 	var cam: Camera3D = vp.get_camera_3d()
 	if cam == null:
 		return
-	var anchor_world: Vector3 = hover_world_pos + Vector3(0.0, WORLD_Y_OFFSET, 0.0)
+	var y_off: float = WORLD_Y_OFFSET_SHELF if _hover_on_shelf else WORLD_Y_OFFSET
+	var anchor_world: Vector3 = hover_world_pos + Vector3(0.0, y_off, 0.0)
 	if cam.is_position_behind(anchor_world):
 		visible = false
 		return

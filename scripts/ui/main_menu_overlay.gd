@@ -11,6 +11,7 @@ var _slots_hbox: HBoxContainer = null
 var _status_label: Label = null
 var _delete_armed_slot: int = -1
 var _overwrite_armed_slot: int = -1
+var _has_entered_session: bool = false
 
 
 func _ready() -> void:
@@ -21,23 +22,54 @@ func _ready() -> void:
 	_build_ui()
 
 
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event is InputEventKey:
+		var kev: InputEventKey = event
+		if not kev.pressed or kev.echo:
+			return
+		var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+		if kev.keycode == KEY_1 or kev.keycode == KEY_2 or kev.keycode == KEY_3:
+			var idx: int = 1 if kev.keycode == KEY_1 else (2 if kev.keycode == KEY_2 else 3)
+			var summaries: Array[Dictionary] = career.get_slot_summaries() if career != null else SaveService.list_slot_summaries()
+			if idx - 1 < summaries.size() and bool(summaries[idx - 1].get("exists", false)):
+				slot_selected.emit(idx, false, false)
+				get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("station_exit") or event.is_action_pressed("ui_cancel"):
+			if _has_entered_session:
+				close_menu()
+				get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("ui_accept"):
+			var focused: Control = get_viewport().gui_get_focus_owner()
+			if focused is BaseButton:
+				return
+			if _has_entered_session:
+				close_menu()
+				get_viewport().set_input_as_handled()
+			elif career != null and career.has_restorable_session():
+				slot_selected.emit(career.active_slot, false, false)
+				get_viewport().set_input_as_handled()
+
+
 func open_menu() -> void:
 	_delete_armed_slot = -1
 	_overwrite_armed_slot = -1
 	visible = true
 	refresh_slots()
-	var events: Node = get_node_or_null("/root/GameEvents")
-	if events != null and events.has_signal("main_menu_toggled"):
-		events.emit_signal("main_menu_toggled", true)
+	var events: GameEventsBus = get_node_or_null("/root/GameEvents") as GameEventsBus
+	if events != null:
+		events.main_menu_toggled.emit(true)
 
 
 func close_menu() -> void:
 	if not visible:
 		return
+	_has_entered_session = true
 	visible = false
-	var events: Node = get_node_or_null("/root/GameEvents")
-	if events != null and events.has_signal("main_menu_toggled"):
-		events.emit_signal("main_menu_toggled", false)
+	var events: GameEventsBus = get_node_or_null("/root/GameEvents") as GameEventsBus
+	if events != null:
+		events.main_menu_toggled.emit(false)
 	menu_closed.emit()
 
 
@@ -53,7 +85,7 @@ func refresh_slots() -> void:
 	for sum: Dictionary in summaries:
 		var slot_idx: int = int(sum.get("slot", 1))
 		var exists: bool = bool(sum.get("exists", false))
-		var is_active: bool = (slot_idx == cur_active)
+		var is_active: bool = (slot_idx == cur_active) and (exists or _has_entered_session)
 
 		var card: PanelContainer = PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL

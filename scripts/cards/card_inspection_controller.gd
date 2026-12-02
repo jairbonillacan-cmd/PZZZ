@@ -37,6 +37,7 @@ var prospect_asking_price: float = 0.0
 var prospect_context_tag: String = ""
 
 var _mat_anchor: Marker3D = null
+var _anchor_override: Marker3D = null
 var _trophy_shelf: TrophyShelfController = null
 var _card_showcase: DeskCardShowcase = null
 var _hold_pivot: Node3D = null
@@ -49,11 +50,13 @@ var _is_dragging_rotate: bool = false
 var _is_dragging_pan: bool = false
 var _uv_active: bool = false
 var _inspected_uid: String = ""
+var _last_emitted_back_side: bool = false
 
 
 func _exit_tree() -> void:
 	_kill_card_tween()
 	_kill_flip_tween()
+	_anchor_override = null
 	var events: Node = get_node_or_null("/root/GameEvents")
 	if events != null:
 		if events.has_signal("card_removed_from_world_requested") and events.is_connected("card_removed_from_world_requested", _on_card_removed_from_world):
@@ -91,13 +94,22 @@ func _process(delta: float) -> void:
 
 	var pan_input: Vector2 = Input.get_vector("move_left", "move_right", "move_back", "move_forward")
 	if pan_input.length_squared() > 0.001:
-		pan_offset.x = clampf(pan_offset.x + pan_input.x * PAN_SPEED * delta, -MAX_PAN_X, MAX_PAN_X)
-		pan_offset.y = clampf(pan_offset.y + pan_input.y * PAN_SPEED * delta, -MAX_PAN_Y, MAX_PAN_Y)
+		var is_slb: bool = _is_inspected_slabbed()
+		var max_x: float = 0.048 if is_slb else MAX_PAN_X
+		var max_y: float = 0.088 if is_slb else MAX_PAN_Y
+		pan_offset.x = clampf(pan_offset.x + pan_input.x * PAN_SPEED * delta, -max_x, max_x)
+		pan_offset.y = clampf(pan_offset.y + pan_input.y * PAN_SPEED * delta, -max_y, max_y)
 		_update_pivot_transform()
 
 
 func is_active() -> bool:
 	return inspected_card != null and is_instance_valid(inspected_card)
+
+
+func set_anchor_override(anchor: Marker3D) -> void:
+	_anchor_override = anchor
+	if is_active():
+		_update_pivot_transform()
 
 
 func begin_inspection(card: Card3D, instant: bool = false) -> void:
@@ -141,9 +153,9 @@ func begin_inspection(card: Card3D, instant: bool = false) -> void:
 	if instant or DisplayServer.get_name() == "headless" or not is_inside_tree():
 		card.transform = Transform3D.IDENTITY
 	else:
-		var audio: Node = get_node_or_null("/root/DeskAudio")
+		var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 		if audio != null:
-			audio.call("play_card_slide", 1.1)
+			audio.play_card_slide(1.1)
 		_card_tween = TransformAnimator.tween_local_transform(self, card, Transform3D.IDENTITY, 0.22)
 
 	_emit_inspection_state()
@@ -151,9 +163,9 @@ func begin_inspection(card: Card3D, instant: bool = false) -> void:
 	_emit_grader_selection()
 	_emit_help_summary()
 	if card.card_inst != null and card.card_inst.is_graded:
-		var card_db: Node = get_node_or_null("/root/CardDatabase")
+		var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 		var existing_co: String = card.card_inst.grading_company if not card.card_inst.grading_company.is_empty() else "PCA"
-		var cfg: Dictionary = card_db.call("get_grading_config", existing_co) if card_db != null else {}
+		var cfg: Dictionary = card_db.get_grading_config(existing_co) if card_db != null else {}
 		var existing_report: Dictionary = card.encapsulate_in_slab(cfg, true)
 		_emit_grading_report(existing_report)
 
@@ -203,9 +215,9 @@ func begin_prospect_preview(
 	_kill_card_tween()
 	_kill_flip_tween()
 	if not instant and DisplayServer.get_name() != "headless" and is_inside_tree():
-		var audio: Node = get_node_or_null("/root/DeskAudio")
+		var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 		if audio != null:
-			audio.call("play_card_slide", 1.05)
+			audio.play_card_slide(1.05)
 
 	_emit_inspection_state()
 	set_process(true)
@@ -299,7 +311,8 @@ func rotate_card(delta_yaw: float, delta_pitch: float) -> void:
 		return
 	yaw_angle += delta_yaw
 	pitch_angle = clampf(pitch_angle + delta_pitch, -MAX_PITCH_RAD, MAX_PITCH_RAD)
-	_update_pivot_transform()
+	var is_back_now: bool = cos(yaw_angle) < 0.0
+	_update_pivot_transform(is_back_now != _last_emitted_back_side)
 
 
 func flip_180(instant: bool = false) -> void:
@@ -430,10 +443,10 @@ func grade_inspected_card(instant: bool = false, company_override: String = "") 
 	var target_co: String = company_override.strip_edges().to_upper()
 	if target_co.is_empty():
 		target_co = selected_company_code
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	if inspected_card.card_inst != null and inspected_card.card_inst.is_graded:
 		var existing_co: String = inspected_card.card_inst.grading_company if not inspected_card.card_inst.grading_company.is_empty() else "PCA"
-		var existing_cfg: Dictionary = card_db.call("get_grading_config", existing_co) if card_db != null else {}
+		var existing_cfg: Dictionary = card_db.get_grading_config(existing_co) if card_db != null else {}
 		var existing_rep: Dictionary = inspected_card.encapsulate_in_slab(existing_cfg, true)
 		_emit_grading_report(existing_rep)
 		_emit_summary(inspected_card.get_summary_text())
@@ -445,7 +458,7 @@ func grade_inspected_card(instant: bool = false, company_override: String = "") 
 			if not bool(charge_res.get("ok", true)):
 				_emit_summary(str(charge_res.get("reason", "Fondos insuficientes para Gradeo Express.")))
 				return {}
-	var cfg: Dictionary = card_db.call("get_grading_config", target_co) if card_db != null else {}
+	var cfg: Dictionary = card_db.get_grading_config(target_co) if card_db != null else {}
 	var report: Dictionary = inspected_card.encapsulate_in_slab(cfg, instant)
 	var rejected_auth: bool = bool(report.get("rejected_authenticity", false))
 	var grade: int = int(report.get("grade", 0))
@@ -463,12 +476,12 @@ func grade_inspected_card(instant: bool = false, company_override: String = "") 
 		_flip_tween.tween_method(_set_pitch_animated, pitch_angle, 0.0, 0.35)
 		_flip_tween.chain().tween_callback(func() -> void: yaw_angle = 0.0)
 
-		var audio: Node = get_node_or_null("/root/DeskAudio")
+		var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
 		if audio != null:
-			if rejected_auth and audio.has_method("play_error_buzz"):
-				audio.call("play_error_buzz")
+			if rejected_auth:
+				audio.play_error_buzz()
 			else:
-				audio.call("play_grade_fanfare", 10 if is_jackpot else grade)
+				audio.play_grade_fanfare(10 if is_jackpot else grade)
 
 		if is_jackpot:
 			_spawn_gem_mint_sparks()
@@ -499,9 +512,9 @@ func clean_inspected_card_surface() -> Dictionary:
 	if bool(res.get("ok", false)):
 		inspected_card.refresh_condition_uniforms()
 		if DisplayServer.get_name() != "headless":
-			var audio: Node = get_node_or_null("/root/DeskAudio")
-			if audio != null and audio.has_method("play_cloth_wipe"):
-				audio.call("play_cloth_wipe")
+			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
+			if audio != null:
+				audio.play_cloth_wipe()
 		_emit_inspection_state()
 	_emit_summary(str(res.get("reason", "")))
 	return res
@@ -528,9 +541,9 @@ func crack_inspected_slab(instant: bool = false) -> Dictionary:
 		_update_pivot_transform()
 		_emit_inspection_state()
 		if not instant and DisplayServer.get_name() != "headless":
-			var audio: Node = get_node_or_null("/root/DeskAudio")
-			if audio != null and audio.has_method("play_slab_crack"):
-				audio.call("play_slab_crack")
+			var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
+			if audio != null:
+				audio.play_slab_crack()
 			var events: Node = get_node_or_null("/root/GameEvents")
 			if events != null:
 				events.emit_signal("camera_shake_requested", 0.0055, 0.18)
@@ -624,9 +637,9 @@ func stow_inspected_card_to_collection(instant: bool = false) -> bool:
 			card.queue_free()
 
 	if not instant and DisplayServer.get_name() != "headless":
-		var audio: Node = get_node_or_null("/root/DeskAudio")
-		if audio != null and audio.has_method("play_binder_page"):
-			audio.call("play_binder_page")
+		var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
+		if audio != null:
+			audio.play_binder_page()
 
 	var dest_name: String = "Bóveda de Slabs" if dest_loc == InventoryEntry.LOC_SLAB_VAULT else "Álbum"
 	_emit_grading_closed()
@@ -672,20 +685,31 @@ func handle_inspection_input(event: InputEvent) -> bool:
 			rotate_card(motion.relative.x * ROTATE_SENSITIVITY, motion.relative.y * ROTATE_SENSITIVITY)
 			return true
 		if _is_dragging_pan and zoom_ratio > 0.04:
-			pan_offset.x = clampf(pan_offset.x - motion.relative.x * 0.00018, -MAX_PAN_X, MAX_PAN_X)
-			pan_offset.y = clampf(pan_offset.y + motion.relative.y * 0.00018, -MAX_PAN_Y, MAX_PAN_Y)
+			var is_slb_p: bool = _is_inspected_slabbed()
+			var max_px: float = 0.048 if is_slb_p else MAX_PAN_X
+			var max_py: float = 0.088 if is_slb_p else MAX_PAN_Y
+			pan_offset.x = clampf(pan_offset.x - motion.relative.x * 0.00018, -max_px, max_px)
+			pan_offset.y = clampf(pan_offset.y + motion.relative.y * 0.00018, -max_py, max_py)
 			_update_pivot_transform()
 			return true
 
 	return false
 
 
-func _update_pivot_transform() -> void:
+func _is_inspected_slabbed() -> bool:
+	return is_active() and inspected_card.card_inst != null and (inspected_card.card_inst.is_graded or inspected_card.card_inst.protection == "slabbed")
+
+
+func _get_current_inspection_dist() -> float:
+	var start_dist: float = DIST_SLAB_DEFAULT if _is_inspected_slabbed() else DIST_DEFAULT
+	return lerpf(start_dist, DIST_MACRO, zoom_ratio)
+
+
+func _update_pivot_transform(emit_telemetry: bool = true) -> void:
 	_ensure_hold_pivot()
-	var cam_tf: Transform3D = _mat_anchor.global_transform if _mat_anchor != null else Transform3D(Basis.IDENTITY, Vector3(0.0, 1.16, -0.50))
-	var is_slabbed: bool = is_active() and inspected_card.card_inst != null and (inspected_card.card_inst.is_graded or inspected_card.card_inst.protection == "slabbed")
-	var start_dist: float = DIST_SLAB_DEFAULT if is_slabbed else DIST_DEFAULT
-	var dist: float = lerpf(start_dist, DIST_MACRO, zoom_ratio)
+	var active_anchor: Marker3D = _anchor_override if (_anchor_override != null and is_instance_valid(_anchor_override)) else _mat_anchor
+	var cam_tf: Transform3D = active_anchor.global_transform if active_anchor != null else Transform3D(Basis.IDENTITY, Vector3(0.0, 1.16, -0.50))
+	var dist: float = _get_current_inspection_dist()
 	var pan_scale: float = clampf(zoom_ratio / 0.4, 0.0, 1.0)
 	var cam_forward: Vector3 = -cam_tf.basis.z
 	var cam_right: Vector3 = cam_tf.basis.x
@@ -697,9 +721,11 @@ func _update_pivot_transform() -> void:
 		- cam_right * (pan_offset.x * pan_scale)
 		- cam_up * (pan_offset.y * pan_scale)
 	)
-	var local_rot: Basis = Basis.from_euler(Vector3(pitch_angle, yaw_angle, 0.0))
+	# Pitch en eje horizontal de cámara para no invertir el arrastre vertical al voltear la carta al reverso.
+	var local_rot: Basis = Basis(Vector3.RIGHT, pitch_angle) * Basis(Vector3.UP, yaw_angle)
 	_hold_pivot.global_transform = Transform3D(cam_tf.basis * local_rot, pivot_pos)
-	_emit_loupe_telemetry()
+	if emit_telemetry:
+		_emit_loupe_telemetry()
 
 
 func _ensure_hold_pivot() -> void:
@@ -712,12 +738,12 @@ func _ensure_hold_pivot() -> void:
 
 func _set_yaw_animated(val: float) -> void:
 	yaw_angle = val
-	_update_pivot_transform()
+	_update_pivot_transform((cos(yaw_angle) < 0.0) != _last_emitted_back_side)
 
 
 func _set_pitch_animated(val: float) -> void:
 	pitch_angle = val
-	_update_pivot_transform()
+	_update_pivot_transform(false)
 
 
 func _kill_card_tween() -> void:
@@ -755,24 +781,52 @@ func _emit_loupe_telemetry() -> void:
 	var has_micro: bool = career_u != null and career_u.profile != null and career_u.profile.has_upgrade("microfiber_kit")
 	var has_cracker: bool = career_u != null and career_u.profile != null and career_u.profile.has_upgrade("slab_cracker_pro")
 	var obs: Dictionary = GradingService.build_loupe_observation(inspected_card.card_inst, _uv_active, has_uv_pro)
-	var card_db_v: Node = get_node_or_null("/root/CardDatabase")
+	var card_db_v: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	var inst_l: CardInstance = inspected_card.card_inst
 	var def_l: CardDefinition = inspected_card.card_def
 	var cur_val_usd: float = 0.0
 	var proj_pca10: float = 0.0
+	var proj_selected10: float = 0.0
 	var proj_vgs_bl: float = 0.0
+	var sel_mult_10: float = 5.0
+	var pca_mult_10: float = 5.0
+	var vgs_bl_mult: float = 12.0
+	if selected_company_code == "VGS":
+		sel_mult_10 = 6.5
+	elif selected_company_code == "CGA":
+		sel_mult_10 = 4.0
+	elif selected_company_code == "LGA":
+		sel_mult_10 = 4.8
+	if card_db_v != null:
+		var sel_cfg: Dictionary = card_db_v.get_grading_config(selected_company_code)
+		var raw_mults: Variant = sel_cfg.get("grade_multipliers", {})
+		if raw_mults is Dictionary and (raw_mults as Dictionary).has("10"):
+			sel_mult_10 = float((raw_mults as Dictionary)["10"])
+		var pca_cfg_m: Dictionary = card_db_v.get_grading_config("PCA")
+		var raw_pca_m: Variant = pca_cfg_m.get("grade_multipliers", {})
+		if raw_pca_m is Dictionary and (raw_pca_m as Dictionary).has("10"):
+			pca_mult_10 = float((raw_pca_m as Dictionary)["10"])
+		var vgs_cfg_m: Dictionary = card_db_v.get_grading_config("VGS")
+		if vgs_cfg_m.has("black_label_multiplier"):
+			vgs_bl_mult = float(vgs_cfg_m.get("black_label_multiplier", 12.0))
 	if inst_l != null and def_l != null:
 		var co_c: String = inst_l.grading_company.to_upper() if (inst_l.is_graded and not inst_l.grading_company.is_empty()) else "PCA"
-		var co_cfg: Dictionary = card_db_v.call("get_grading_config", co_c) if card_db_v != null else {}
+		var co_cfg: Dictionary = card_db_v.get_grading_config(co_c) if card_db_v != null else {}
 		cur_val_usd = GradingService.estimate_value_usd(inst_l, def_l, co_cfg)
 		var base_p: float = def_l.get_base_price(inst_l.finish)
-		proj_pca10 = snappedf(base_p * 5.0, 0.01)
-		proj_vgs_bl = snappedf(base_p * 12.0, 0.01)
+		proj_pca10 = snappedf(base_p * pca_mult_10, 0.01)
+		proj_selected10 = snappedf(base_p * sel_mult_10, 0.01)
+		proj_vgs_bl = snappedf(base_p * vgs_bl_mult, 0.01)
 
+	var is_back_side: bool = cos(yaw_angle) < 0.0
+	_last_emitted_back_side = is_back_side
 	obs["company_code"] = selected_company_code
 	obs["zoom_ratio"] = zoom_ratio
 	obs["pan_offset"] = pan_offset
-	obs["is_back_side"] = cos(yaw_angle) < 0.0
+	obs["is_back_side"] = is_back_side
+	obs["is_slabbed"] = _is_inspected_slabbed()
+	obs["is_full_art"] = def_l != null and def_l.art_layout.begins_with("full_art")
+	obs["current_dist"] = _get_current_inspection_dist()
 	obs["guide_enabled"] = centering_guide_enabled
 	obs["is_graded"] = inspected_card.card_inst.is_graded
 	obs["uv_active"] = _uv_active
@@ -785,12 +839,14 @@ func _emit_loupe_telemetry() -> void:
 		var q: Dictionary = career_u.quote_card(inst_l)
 		var idx: float = float(q.get("index", 1.0))
 		cur_val_usd = float(q.get("market_usd", cur_val_usd))
-		proj_pca10 = snappedf(def_l.get_base_price(inst_l.finish) * 5.0 * idx, 0.01) if def_l != null else proj_pca10
-		proj_vgs_bl = snappedf(def_l.get_base_price(inst_l.finish) * 12.0 * idx, 0.01) if def_l != null else proj_vgs_bl
+		proj_pca10 = snappedf(def_l.get_base_price(inst_l.finish) * pca_mult_10 * idx, 0.01) if def_l != null else proj_pca10
+		proj_selected10 = snappedf(def_l.get_base_price(inst_l.finish) * sel_mult_10 * idx, 0.01) if def_l != null else proj_selected10
+		proj_vgs_bl = snappedf(def_l.get_base_price(inst_l.finish) * vgs_bl_mult * idx, 0.01) if def_l != null else proj_vgs_bl
 	obs["price_known"] = price_known
 	obs["app_name"] = career_u.get_price_app_name() if career_u != null else "Coleqtr"
 	obs["current_value_usd"] = cur_val_usd if price_known else -1.0
 	obs["projected_pca10_usd"] = proj_pca10 if price_known else -1.0
+	obs["projected_selected_10_usd"] = proj_selected10 if price_known else -1.0
 	obs["projected_vgs_bl_usd"] = proj_vgs_bl if price_known else -1.0
 	events.emit_signal("loupe_telemetry_changed", true, obs)
 
@@ -813,6 +869,10 @@ func quick_list_inspected_card() -> Dictionary:
 	if entry == null:
 		career.notify_card_mutated(inst, false)
 		entry = career.inventory.get_entry(uid)
+	if entry != null and entry.is_favorite:
+		return {"ok": false, "price_usd": 0.0, "reason": "Carta protegida (★ Favorita): quita la estrella antes de publicarla."}
+	if career.is_card_in_active_convention(uid):
+		return {"ok": false, "price_usd": 0.0, "reason": "Termina la convención antes de publicar cartas de tu vitrina."}
 	# Sin escanear no sabes qué precio ponerle: publicar exige consultar Coleqtr primero.
 	var app_px: float = career.get_known_app_price(inst)
 	if app_px < 0.0:
@@ -839,14 +899,14 @@ func _emit_grading_closed() -> void:
 
 
 func _emit_grader_selection() -> void:
-	var events: Node = get_node_or_null("/root/GameEvents")
+	var events: GameEventsBus = get_node_or_null("/root/GameEvents") as GameEventsBus
 	if events == null:
 		return
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var cfg: Dictionary = card_db.call("get_grading_config", selected_company_code) if card_db != null else {}
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var cfg: Dictionary = card_db.get_grading_config(selected_company_code) if card_db != null else {}
 	var fee: float = float(cfg.get("submission_fee_usd", 15.0))
 	var tag: String = str(cfg.get("tagline", ""))
-	events.emit_signal("grader_selection_changed", selected_company_code, fee, tag)
+	events.grader_selection_changed.emit(selected_company_code, fee, tag)
 	_emit_loupe_telemetry()
 
 
@@ -861,9 +921,9 @@ func _resolve_deps() -> void:
 
 func _spawn_gem_mint_sparks() -> void:
 	var scale_mult: float = 1.0
-	var app_settings: Node = get_node_or_null("/root/AppSettings")
-	if app_settings != null and app_settings.has_method("get_particle_scale"):
-		scale_mult = float(app_settings.call("get_particle_scale"))
+	var app_settings: AppSettingsManager = get_node_or_null("/root/AppSettings") as AppSettingsManager
+	if app_settings != null:
+		scale_mult = app_settings.get_particle_scale()
 
 	if _shared_gem_spark_mesh == null:
 		_shared_gem_spark_mesh = BoxMesh.new()

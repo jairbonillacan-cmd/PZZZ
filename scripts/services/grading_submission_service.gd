@@ -33,7 +33,8 @@ static func submit_batch(
 	card_uids: Array[String],
 	company_cfg: Dictionary,
 	economy_cfg: Dictionary,
-	next_seq: int = 1
+	next_seq: int = 1,
+	defs_by_id: Dictionary = {}
 ) -> Dictionary:
 	if profile == null or inventory == null or card_uids.is_empty():
 		return {"ok": false, "order": null, "reason": "Selecciona al menos 1 carta sin gradear."}
@@ -88,7 +89,9 @@ static func submit_batch(
 			economy_cfg
 		)
 		if bool(wear_res.get("damaged", false)):
-			order.transit_incidents.append("%s: %s" % [entry.card.definition_id, str(wear_res.get("summary", ""))])
+			var raw_def: Variant = defs_by_id.get(entry.card.definition_id, null)
+			var card_name_lbl: String = (raw_def as CardDefinition).name if raw_def is CardDefinition else entry.card.definition_id
+			order.transit_incidents.append("%s: %s" % [card_name_lbl, str(wear_res.get("summary", ""))])
 
 		entry.location = InventoryEntry.LOC_IN_GRADING
 		entry.slot_index = -1

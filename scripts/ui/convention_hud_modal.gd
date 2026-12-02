@@ -8,9 +8,14 @@ signal convention_card_removed(card_uid: String)
 signal convention_ended()
 signal showcase_target_highlighted(card_uid: String)
 signal inspect_convention_card_requested(card_dict: Dictionary, label_text: String, ask_price: float)
+signal neighbor_card_inspect_requested(booth_idx: int, item_id: String, card_dict: Dictionary, label_text: String, ask_price: float)
+signal showcase_refilled(showcase_uids: Array[String], hype_score: int)
 signal neighbor_booth_focus_requested(booth_idx: int)
 signal advance_day_only_requested()
 signal check_price_requested(card: CardInstance, context_label: String)
+signal forum_roam_toggled(enable_roam: bool)
+signal encounter_changed(encounter: Dictionary, animate: bool)
+signal neighbor_item_purchased(booth_idx: int, booth_data: Dictionary)
 
 enum Phase { SETUP, LIVE_SHOW, SUMMARY }
 
@@ -34,13 +39,22 @@ var _btn_open_booth: Button = null
 
 # Live show phase widgets (center transparent so 3D acrylic display case shines!)
 var _live_root: Control = null
+var _bot_panel: PanelContainer = null
 var _live_top_label: Label = null
+var _btn_refill_showcase: Button = null
+var _btn_walk_forum: Button = null
 var _btn_toggle_aisle: Button = null
+var _is_forum_roaming: bool = false
+var _refill_panel: PanelContainer = null
+var _refill_list_vbox: VBoxContainer = null
+var _refill_info_label: Label = null
+var _refill_selected_uids: Dictionary = {}
+var _refill_picker_open: bool = false
 var _live_visitor_label: Label = null
 var _live_patience_bar: ProgressBar = null
 var _live_speech_label: Label = null
 var _live_status_label: Label = null
-var _live_actions_hbox: HBoxContainer = null
+var _live_actions_hbox: HFlowContainer = null
 
 # Summary phase widgets
 var _summary_center: CenterContainer = null
@@ -81,6 +95,9 @@ func reset_state() -> void:
 	_last_summary.clear()
 	_last_action_msg = ""
 	_exploring_neighbor_idx = -1
+	_is_forum_roaming = false
+	_refill_picker_open = false
+	_refill_selected_uids.clear()
 	visible = false
 
 
@@ -90,6 +107,20 @@ func is_live_show_active() -> bool:
 
 func get_exploring_neighbor_idx() -> int:
 	return _exploring_neighbor_idx
+
+
+func set_forum_roaming(roaming: bool) -> void:
+	_is_forum_roaming = roaming
+	refresh_view()
+
+
+func is_forum_roaming() -> bool:
+	return _is_forum_roaming
+
+
+func trigger_finish_show() -> void:
+	_is_forum_roaming = false
+	_on_finish_show_pressed()
 
 
 func refresh_view() -> void:
@@ -110,7 +141,12 @@ func refresh_view() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		_rebuild_setup(career)
 	elif current_phase == Phase.LIVE_SHOW:
-		mouse_filter = Control.MOUSE_FILTER_PASS
+		var live_filter: Control.MouseFilter = Control.MOUSE_FILTER_IGNORE if _is_forum_roaming else Control.MOUSE_FILTER_PASS
+		mouse_filter = live_filter
+		if _live_root != null:
+			_live_root.mouse_filter = live_filter
+		if _bot_panel != null:
+			_bot_panel.visible = not _is_forum_roaming
 		_rebuild_live_show(career)
 	else:
 		mouse_filter = Control.MOUSE_FILTER_STOP
@@ -299,6 +335,22 @@ func _build_live_ui() -> void:
 	_live_top_label.add_theme_color_override("font_color", UiPalette.LAMP)
 	top_h.add_child(_live_top_label)
 
+	_btn_refill_showcase = Button.new()
+	_btn_refill_showcase.name = "BtnRefillShowcase"
+	_btn_refill_showcase.text = "Rellenar Vitrina (0/8)"
+	_btn_refill_showcase.visible = false
+	_btn_refill_showcase.pressed.connect(_on_toggle_refill_picker_pressed)
+	top_h.add_child(_btn_refill_showcase)
+
+	_btn_walk_forum = Button.new()
+	_btn_walk_forum.name = "BtnWalkForum"
+	_btn_walk_forum.text = "Caminar por el Foro [Q]"
+	_btn_walk_forum.pressed.connect(func() -> void:
+		_refill_picker_open = false
+		forum_roam_toggled.emit(not _is_forum_roaming)
+	)
+	top_h.add_child(_btn_walk_forum)
+
 	_btn_toggle_aisle = Button.new()
 	_btn_toggle_aisle.name = "BtnExploreNeighbors"
 	_btn_toggle_aisle.text = "Explorar Mesas Vecinas (3 Stands)"
@@ -310,13 +362,78 @@ func _build_live_ui() -> void:
 	btn_early_end.pressed.connect(_on_finish_show_pressed)
 	top_h.add_child(btn_early_end)
 
-	# Bottom Vendor Interaction Dock
+	# Inline Mid-Show Showcase Refill Picker (añadido al final de _live_root para quedar siempre sobre bot_panel)
+	_refill_panel = PanelContainer.new()
+	_refill_panel.name = "MidShowRefillPanel"
+	_refill_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_refill_panel.offset_left = -460.0
+	_refill_panel.offset_top = 74.0
+	_refill_panel.offset_right = -24.0
+	_refill_panel.offset_bottom = 360.0
+	_refill_panel.visible = false
+	var rf_st: StyleBoxFlat = StyleBoxFlat.new()
+	rf_st.bg_color = Color(UiPalette.PANEL, 0.97)
+	rf_st.border_color = UiPalette.LAMP
+	rf_st.set_border_width_all(2)
+	rf_st.set_corner_radius_all(8)
+	rf_st.set_content_margin_all(12)
+	_refill_panel.add_theme_stylebox_override("panel", rf_st)
+
+	var rf_vb: VBoxContainer = VBoxContainer.new()
+	rf_vb.add_theme_constant_override("separation", 8)
+	_refill_panel.add_child(rf_vb)
+
+	var rf_hdr: HBoxContainer = HBoxContainer.new()
+	rf_hdr.add_theme_constant_override("separation", 8)
+	rf_vb.add_child(rf_hdr)
+	_refill_info_label = Label.new()
+	_refill_info_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_refill_info_label.add_theme_font_size_override("font_size", 14)
+	_refill_info_label.add_theme_color_override("font_color", UiPalette.LAMP)
+	_refill_info_label.text = "Rellenar Vitrina"
+	rf_hdr.add_child(_refill_info_label)
+
+	var btn_rf_auto: Button = Button.new()
+	btn_rf_auto.text = "Auto-rellenar"
+	btn_rf_auto.pressed.connect(_on_refill_auto_pressed)
+	rf_hdr.add_child(btn_rf_auto)
+
+	var rf_scroll: ScrollContainer = ScrollContainer.new()
+	rf_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rf_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rf_vb.add_child(rf_scroll)
+
+	_refill_list_vbox = VBoxContainer.new()
+	_refill_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_refill_list_vbox.add_theme_constant_override("separation", 4)
+	rf_scroll.add_child(_refill_list_vbox)
+
+	var rf_foot: HBoxContainer = HBoxContainer.new()
+	rf_foot.add_theme_constant_override("separation", 8)
+	rf_vb.add_child(rf_foot)
+	var btn_rf_confirm: Button = Button.new()
+	btn_rf_confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_rf_confirm.text = "Colocar en Vitrina"
+	btn_rf_confirm.pressed.connect(_on_refill_confirm_pressed)
+	rf_foot.add_child(btn_rf_confirm)
+	var btn_rf_cancel: Button = Button.new()
+	btn_rf_cancel.text = "Cerrar"
+	btn_rf_cancel.pressed.connect(func() -> void:
+		_refill_picker_open = false
+		_refill_selected_uids.clear()
+		refresh_view()
+	)
+	rf_foot.add_child(btn_rf_cancel)
+
+	# Bottom Vendor Interaction Dock (self-sizes upward so wrapped HFlowContainer rows never clip at 1280x720)
 	var bot_panel: PanelContainer = PanelContainer.new()
+	_bot_panel = bot_panel
 	bot_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bot_panel.offset_left = 48.0
-	bot_panel.offset_top = -222.0
-	bot_panel.offset_right = -48.0
-	bot_panel.offset_bottom = -18.0
+	bot_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bot_panel.offset_left = 36.0
+	bot_panel.offset_top = -196.0
+	bot_panel.offset_right = -36.0
+	bot_panel.offset_bottom = -16.0
 	var bst: StyleBoxFlat = StyleBoxFlat.new()
 	bst.bg_color = UiPalette.PANEL
 	bst.border_color = UiPalette.LINE
@@ -327,6 +444,7 @@ func _build_live_ui() -> void:
 	bst.set_content_margin_all(14)
 	bot_panel.add_theme_stylebox_override("panel", bst)
 	_live_root.add_child(bot_panel)
+	_live_root.add_child(_refill_panel)
 
 	var bvb: VBoxContainer = VBoxContainer.new()
 	bvb.add_theme_constant_override("separation", 8)
@@ -362,13 +480,16 @@ func _build_live_ui() -> void:
 	bvb.add_child(_live_speech_label)
 
 	_live_status_label = Label.new()
+	_live_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_live_status_label.add_theme_font_size_override("font_size", 13)
 	_live_status_label.add_theme_color_override("font_color", UiPalette.MINT)
 	bvb.add_child(_live_status_label)
 
-	_live_actions_hbox = HBoxContainer.new()
-	_live_actions_hbox.add_theme_constant_override("separation", 10)
-	_live_actions_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	_live_actions_hbox = HFlowContainer.new()
+	_live_actions_hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_live_actions_hbox.alignment = FlowContainer.ALIGNMENT_CENTER
+	_live_actions_hbox.add_theme_constant_override("h_separation", 8)
+	_live_actions_hbox.add_theme_constant_override("v_separation", 6)
 	bvb.add_child(_live_actions_hbox)
 
 
@@ -418,10 +539,10 @@ func _build_summary_ui() -> void:
 
 
 func _rebuild_setup(career: CareerManager) -> void:
-	var card_db: Node = get_node_or_null("/root/CardDatabase")
-	var conv_cfg: Dictionary = card_db.call("get_convention_config") if (card_db != null and card_db.has_method("get_convention_config")) else {}
-	var defs_map: Dictionary = card_db.call("get_cards_by_id_map") if card_db != null else {}
-	var companies: Dictionary = card_db.call("get_all_grading_companies") if card_db != null else {}
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	var conv_cfg: Dictionary = card_db.get_convention_config() if card_db != null else {}
+	var defs_map: Dictionary = card_db.get_cards_by_id_map() if card_db != null else {}
+	var companies: Dictionary = card_db.get_all_grading_companies() if card_db != null else {}
 
 	var wk_note: String = "¡FIN DE SEMANA (Sin recargo)!" if career.profile.is_weekend() else "Entre semana (Pase rápido +$20)"
 	_setup_header_label.text = "Día %d (%s) — %s  •  Efectivo: $%.2f  •  Reputación: %d pts" % [
@@ -457,7 +578,7 @@ func _rebuild_setup(career: CareerManager) -> void:
 			continue
 		var uid: String = e.get_uid()
 		var card: CardInstance = e.card
-		var cdef: CardDefinition = card_db.call("get_card_def", card.definition_id) as CardDefinition if card_db != null else null
+		var cdef: CardDefinition = card_db.get_card_def(card.definition_id) if card_db != null else null
 		var is_sel: bool = _selected_uids.has(uid)
 		if is_sel:
 			selected_entries.append(e)
@@ -532,7 +653,7 @@ func _rebuild_live_show(career: CareerManager) -> void:
 	var turn_cur: int = int(sess.get("current_turn", 0))
 	var turn_tot: int = int(sess.get("total_encounters", 6))
 
-	_live_top_label.text = "%s  •  Turno %d/%d  •  Efectivo: $%.2f  •  Ventas: $%.2f (%d)  •  Hype: %d/100" % [
+	var top_text: String = "%s  •  Turno %d/%d  •  Efectivo: $%.2f  •  Ventas: $%.2f (%d)  •  Hype: %d/100" % [
 		str(sess.get("tier_name", "Convención")),
 		mini(turn_cur + 1, turn_tot),
 		turn_tot,
@@ -541,9 +662,25 @@ func _rebuild_live_show(career: CareerManager) -> void:
 		int(sess.get("sales_count", 0)),
 		hype_score,
 	]
+	if _is_forum_roaming:
+		top_text += "  •  [WASD] Caminar  [E/Clic] Interactuar"
+	_live_top_label.text = top_text
 
+	if _btn_walk_forum != null:
+		_btn_walk_forum.text = "← Atender Mi Mesa [Q]" if _is_forum_roaming else "Caminar por el Foro [Q]"
 	if _btn_toggle_aisle != null:
+		_btn_toggle_aisle.visible = not _is_forum_roaming
 		_btn_toggle_aisle.text = "← Volver a Mi Mesa" if _exploring_neighbor_idx >= 0 else "Explorar Mesas Vecinas (3)"
+
+	var live_sc_cnt: int = _count_live_showcase_uids(career)
+	if _btn_refill_showcase != null:
+		_btn_refill_showcase.visible = (not _is_forum_roaming) and (live_sc_cnt < 8)
+		_btn_refill_showcase.text = "Rellenar Vitrina (%d/8)" % live_sc_cnt
+	if _refill_panel != null:
+		var show_rf: bool = _refill_picker_open and (not _is_forum_roaming) and (live_sc_cnt < 8)
+		_refill_panel.visible = show_rf
+		if show_rf:
+			_rebuild_refill_picker(career, live_sc_cnt)
 
 	_clear_children(_live_actions_hbox)
 	if _exploring_neighbor_idx >= 0:
@@ -719,6 +856,7 @@ func _is_entry_eligible_for_booth(e: InventoryEntry) -> bool:
 	return (
 		e != null
 		and e.card != null
+		and not e.is_favorite
 		and e.location != InventoryEntry.LOC_IN_GRADING
 		and e.location != InventoryEntry.LOC_LISTED_FOR_SALE
 		and (e.card.condition == null or e.card.condition.is_authentic())
@@ -765,6 +903,7 @@ func _on_open_booth_pressed() -> void:
 	if bool(res.get("ok", false)):
 		_last_action_msg = str(res.get("reason", "¡Mesa abierta!"))
 		_exploring_neighbor_idx = -1
+		_is_forum_roaming = false
 		current_phase = Phase.LIVE_SHOW
 		var validated_uids: Array[String] = []
 		var raw_s: Variant = career.active_convention.get("showcase_uids", uids)
@@ -772,6 +911,8 @@ func _on_open_booth_pressed() -> void:
 			for u_v: Variant in (raw_s as Array):
 				validated_uids.append(str(u_v))
 		convention_started.emit(validated_uids)
+		var raw_e0: Variant = career.active_convention.get("current_encounter", {})
+		encounter_changed.emit(raw_e0 if raw_e0 is Dictionary else {}, true)
 		refresh_view()
 	else:
 		_setup_feedback_label.text = str(res.get("reason", "No se pudo abrir mesa."))
@@ -779,6 +920,7 @@ func _on_open_booth_pressed() -> void:
 
 
 func set_neighbor_booth_index(idx: int) -> void:
+	_is_forum_roaming = false
 	_exploring_neighbor_idx = idx
 	neighbor_booth_focus_requested.emit(idx)
 	refresh_view()
@@ -854,7 +996,7 @@ func _rebuild_neighbor_explorer(career: CareerManager) -> void:
 			btn_in.text = "360° %s" % badge
 			btn_in.custom_minimum_size = Vector2(115.0, 36.0)
 			btn_in.pressed.connect(func() -> void:
-				inspect_convention_card_requested.emit(cd_copy, str(it.get("title", badge)), ask_p)
+				neighbor_card_inspect_requested.emit(clamped_idx, item_id, cd_copy, str(it.get("title", badge)), ask_p)
 			)
 			_live_actions_hbox.add_child(btn_in)
 
@@ -878,8 +1020,12 @@ func _on_neighbor_buy_pressed(booth_idx: int, item_id: String, is_haggle: bool) 
 		return
 	var res: Dictionary = career.buy_from_neighbor_booth(booth_idx, item_id, is_haggle)
 	_last_action_msg = str(res.get("reason", ""))
-	if bool(res.get("bought", false)):
-		neighbor_booth_focus_requested.emit(booth_idx)
+	if bool(res.get("bought", false)) or bool(res.get("haggled", false)):
+		var booths_n: Array[Dictionary] = career.get_neighbor_booths()
+		if booth_idx >= 0 and booth_idx < booths_n.size():
+			neighbor_item_purchased.emit(booth_idx, booths_n[booth_idx])
+		else:
+			neighbor_booth_focus_requested.emit(booth_idx)
 	refresh_view()
 
 
@@ -894,9 +1040,11 @@ func _handle_haggle(action: String) -> void:
 		if not rem.is_empty():
 			convention_card_removed.emit(rem)
 	elif DisplayServer.get_name() != "headless":
-		var audio: Node = get_node_or_null("/root/DeskAudio")
-		if audio != null and audio.has_method("play_ui_tick"):
-			audio.call("play_ui_tick")
+		var audio: DeskAudioManager = get_node_or_null("/root/DeskAudio") as DeskAudioManager
+		if audio != null:
+			audio.play_ui_tick()
+	var raw_eh: Variant = career.active_convention.get("current_encounter", {})
+	encounter_changed.emit(raw_eh if raw_eh is Dictionary else {}, false)
 	refresh_view()
 
 
@@ -906,6 +1054,8 @@ func _handle_walkup(action: String) -> void:
 		return
 	var res: Dictionary = career.resolve_convention_walkup(action)
 	_last_action_msg = str(res.get("message", ""))
+	var raw_ew: Variant = career.active_convention.get("current_encounter", {})
+	encounter_changed.emit(raw_ew if raw_ew is Dictionary else {}, false)
 	refresh_view()
 
 
@@ -919,6 +1069,8 @@ func _handle_trade(accept: bool) -> void:
 		var rem: String = str(res.get("removed_uid", ""))
 		if not rem.is_empty():
 			convention_card_removed.emit(rem)
+	var raw_et: Variant = career.active_convention.get("current_encounter", {})
+	encounter_changed.emit(raw_et if raw_et is Dictionary else {}, false)
 	refresh_view()
 
 
@@ -931,6 +1083,7 @@ func _on_next_visitor_pressed() -> void:
 	if next_e.is_empty():
 		_on_finish_show_pressed()
 		return
+	encounter_changed.emit(next_e, true)
 	refresh_view()
 
 
@@ -939,15 +1092,139 @@ func _on_finish_show_pressed() -> void:
 	if career == null:
 		return
 	_exploring_neighbor_idx = -1
-	_last_summary = career.finish_convention(false)
+	_is_forum_roaming = false
+	_refill_picker_open = false
+	_refill_selected_uids.clear()
+	_last_summary = career.finish_convention(true)
 	current_phase = Phase.SUMMARY
+	encounter_changed.emit({}, false)
+	refresh_view()
+
+
+func _count_live_showcase_uids(career: CareerManager) -> int:
+	if career == null or career.inventory == null:
+		return 0
+	var raw_u: Variant = career.active_convention.get("showcase_uids", [])
+	if not (raw_u is Array):
+		return 0
+	var cnt: int = 0
+	for u_v: Variant in (raw_u as Array):
+		if career.inventory.has_uid(str(u_v)):
+			cnt += 1
+	return cnt
+
+
+func _get_refill_candidates(career: CareerManager) -> Array[InventoryEntry]:
+	var result: Array[InventoryEntry] = []
+	if career == null:
+		return result
+	var in_case: Dictionary = {}
+	var raw_u: Variant = career.active_convention.get("showcase_uids", [])
+	if raw_u is Array:
+		for u_v: Variant in (raw_u as Array):
+			in_case[str(u_v)] = true
+	var entries: Array[InventoryEntry] = career.query_collection({"tab": "all", "sort_by": "value_desc"})
+	for e: InventoryEntry in entries:
+		if _is_entry_eligible_for_booth(e) and not in_case.has(e.get_uid()):
+			result.append(e)
+	return result
+
+
+func _on_toggle_refill_picker_pressed() -> void:
+	_refill_picker_open = not _refill_picker_open
+	if not _refill_picker_open:
+		_refill_selected_uids.clear()
+	refresh_view()
+
+
+func _rebuild_refill_picker(career: CareerManager, current_cnt: int) -> void:
+	_clear_children(_refill_list_vbox)
+	var free_slots: int = maxi(0, 8 - current_cnt)
+	var cands: Array[InventoryEntry] = _get_refill_candidates(career)
+	var valid_map: Dictionary = {}
+	for e: InventoryEntry in cands:
+		valid_map[e.get_uid()] = true
+	for k: Variant in _refill_selected_uids.keys().duplicate():
+		if not valid_map.has(str(k)):
+			_refill_selected_uids.erase(k)
+	_refill_info_label.text = "Rellenar Vitrina · %d libres (%d selec.)" % [free_slots, _refill_selected_uids.size()]
+	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
+	if cands.is_empty():
+		var empty_l: Label = Label.new()
+		empty_l.text = "No hay más cartas elegibles en tu inventario."
+		empty_l.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
+		_refill_list_vbox.add_child(empty_l)
+		return
+	for e: InventoryEntry in cands:
+		var uid: String = e.get_uid()
+		var card: CardInstance = e.card
+		var cdef: CardDefinition = card_db.get_card_def(card.definition_id) if card_db != null else null
+		var is_sel: bool = _refill_selected_uids.has(uid)
+		var hb: HBoxContainer = HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 6)
+		_refill_list_vbox.add_child(hb)
+		var chk: CheckBox = CheckBox.new()
+		chk.button_pressed = is_sel
+		chk.disabled = (not is_sel) and (_refill_selected_uids.size() >= free_slots)
+		chk.toggled.connect(func(pressed: bool) -> void:
+			if pressed and _refill_selected_uids.size() < free_slots:
+				_refill_selected_uids[uid] = true
+			else:
+				_refill_selected_uids.erase(uid)
+			refresh_view()
+		)
+		hb.add_child(chk)
+		var badge: String = "%s %s" % [card.grading_company, card.grade_label] if card.is_graded else card.finish.to_upper().replace("_", " ")
+		var lbl: Label = Label.new()
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.text = "%s (%s)" % [cdef.name if cdef != null else card.definition_id, badge]
+		lbl.add_theme_font_size_override("font_size", 12)
+		lbl.add_theme_color_override("font_color", UiPalette.LAMP if card.is_graded else UiPalette.PAPER)
+		hb.add_child(lbl)
+		var vl: Label = Label.new()
+		vl.text = "$%.2f" % career.estimate_entry_value(e)
+		vl.add_theme_font_size_override("font_size", 12)
+		vl.add_theme_color_override("font_color", UiPalette.MINT)
+		hb.add_child(vl)
+
+
+func _on_refill_auto_pressed() -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	var free_slots: int = maxi(0, 8 - _count_live_showcase_uids(career))
+	_refill_selected_uids.clear()
+	for e: InventoryEntry in _get_refill_candidates(career):
+		if _refill_selected_uids.size() >= free_slots:
+			break
+		_refill_selected_uids[e.get_uid()] = true
+	refresh_view()
+
+
+func _on_refill_confirm_pressed() -> void:
+	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career == null:
+		return
+	var add_uids: Array[String] = []
+	for k: Variant in _refill_selected_uids.keys():
+		add_uids.append(str(k))
+	var res: Dictionary = career.refill_convention_showcase(add_uids)
+	_last_action_msg = str(res.get("reason", ""))
+	if bool(res.get("ok", false)):
+		_refill_picker_open = false
+		_refill_selected_uids.clear()
+		var live_uids: Array[String] = []
+		var raw_u: Variant = res.get("showcase_uids", [])
+		if raw_u is Array:
+			for u_v: Variant in (raw_u as Array):
+				live_uids.append(str(u_v))
+		var raw_h: Variant = res.get("hype", {})
+		var hype_s: int = int((raw_h as Dictionary).get("hype_score", 0)) if raw_h is Dictionary else 0
+		showcase_refilled.emit(live_uids, hype_s)
 	refresh_view()
 
 
 func _on_summary_return_pressed() -> void:
-	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
-	if career != null:
-		career.advance_day()
 	current_phase = Phase.SETUP
 	_selected_uids.clear()
 	convention_ended.emit()
