@@ -103,12 +103,13 @@ static func estimate_value_usd(card: CardInstance, definition: CardDefinition, c
 			var cond_factor: float = clampf(score_basis / 9.0, 0.72, 1.15)
 			mult = err_base * cond_factor
 		elif scale_type == "tag_1000" and card.score_1000 >= 950:
+			var lga10_base: float = float(mults.get("10", 4.8))
 			if card.score_1000 >= 990:
 				var t_p: float = clampf(float(card.score_1000 - 990) / 10.0, 0.0, 1.0)
 				mult = lerpf(6.8, float(config.get("pristine_990_multiplier", 7.5)), t_p)
 			else:
 				var t_g: float = clampf(float(card.score_1000 - 950) / 39.0, 0.0, 1.0)
-				mult = lerpf(4.6, 5.6, t_g)
+				mult = lerpf(lga10_base, maxf(lga10_base + 0.8, 5.6), t_g)
 		elif card.is_pristine:
 			mult = float(config.get("pristine_10_multiplier", float(mults.get("10", 5.8))))
 		else:
@@ -604,24 +605,7 @@ static func _evaluate_lga(condition: CardCondition, config: Dictionary) -> Dicti
 	var capped_exact: float = minf(weighted_exact, lowest_exact + 0.85)
 	var score_1000: int = clampi(roundi(capped_exact * 100.0), 100, 1000)
 
-	if worst_front > p990_f or worst_back > p990_b or max_scratch_sev > 0.02 or lowest_exact < 9.85 or misprint_pen > 0.0:
-		score_1000 = mini(score_1000, 989)
-	if worst_front > g10_f or worst_back > g10_b or max_scratch_sev >= 0.18 or lowest_exact < 9.48 or misprint_pen > 0.0:
-		score_1000 = mini(score_1000, 949)
-	if worst_front > g9_f or worst_back > g9_b or misprint_pen > 0.0:
-		score_1000 = mini(score_1000, 889)
-	if worst_front > g85_f:
-		score_1000 = mini(score_1000, 839)
-	if worst_front > g8_f:
-		score_1000 = mini(score_1000, 789)
-	if worst_front > g75_f:
-		score_1000 = mini(score_1000, 739)
-	if worst_front > g7_f:
-		score_1000 = mini(score_1000, 689)
-	if worst_front > g6_f:
-		score_1000 = mini(score_1000, 589)
-
-	# Tabla oficial de conversión 1000 pts -> nota TAG (sin 9.5; medias notas desde 8.5 hacia abajo)
+	# Tabla oficial de conversión 1000 pts -> nota LGA (sin 9.5; medias notas desde 8.5 hacia abajo)
 	var b_prist: int = int(bands.get("pristine_10", 990))
 	var b_gem: int = int(bands.get("gem_mint_10", 950))
 	var b_mint: int = int(bands.get("mint_9", 890))
@@ -629,6 +613,24 @@ static func _evaluate_lga(condition: CardCondition, config: Dictionary) -> Dicti
 	var b_8: int = int(bands.get("nm_mt_8", 790))
 	var b_75: int = int(bands.get("nm_plus_7_5", 740))
 	var b_7: int = int(bands.get("nm_7", 690))
+	var b_6: int = int(bands.get("ex_mt_6", 590))
+
+	if worst_front > p990_f or worst_back > p990_b or max_scratch_sev > 0.02 or lowest_exact < 9.85 or misprint_pen > 0.0:
+		score_1000 = mini(score_1000, b_prist - 1)
+	if worst_front > g10_f or worst_back > g10_b or max_scratch_sev >= 0.18 or lowest_exact < 9.48 or misprint_pen > 0.0:
+		score_1000 = mini(score_1000, b_gem - 1)
+	if worst_front > g9_f or worst_back > g9_b or misprint_pen > 0.0:
+		score_1000 = mini(score_1000, b_mint - 1)
+	if worst_front > g85_f:
+		score_1000 = mini(score_1000, b_85 - 1)
+	if worst_front > g8_f:
+		score_1000 = mini(score_1000, b_8 - 1)
+	if worst_front > g75_f:
+		score_1000 = mini(score_1000, b_75 - 1)
+	if worst_front > g7_f:
+		score_1000 = mini(score_1000, b_7 - 1)
+	if worst_front > g6_f:
+		score_1000 = mini(score_1000, b_6 - 1)
 
 	var int_grade: int = 1
 	var grade_score: float = 1.0

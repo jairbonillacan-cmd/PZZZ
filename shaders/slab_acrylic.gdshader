@@ -81,9 +81,9 @@ void light() {
 		// Conservación PBR en Godot 4 Forward+ (LIGHT_COLOR incluye factor PI)
 		vec3 radiance = LIGHT_COLOR * INV_PI * ATTENUATION;
 
-		// Difuso casi nulo en la cara óptica plana (PMMA transparente); visible en biseles, cantos y soldadura
+		// Difuso casi nulo en la cara óptica plana (PMMA transparente); Godot aplica ALBEDO tras light()
 		float diff_gain = mix(0.04, 0.56, clamp(v_side_factor + v_seam_factor * 0.85, 0.0, 1.0));
-		vec3 diff_raw = ALBEDO * radiance * ndl * diff_gain;
+		vec3 diff_raw = radiance * ndl * diff_gain;
 		DIFFUSE_LIGHT += diff_raw / (vec3(1.0) + diff_raw * 0.75);
 
 		// Reflejo especular clearcoat con Fresnel de PMMA (F0 = 0.04):

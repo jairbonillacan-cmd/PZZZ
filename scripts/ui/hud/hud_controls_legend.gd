@@ -15,9 +15,13 @@ func _init() -> void:
 
 
 func set_entries(entries: Array[Array]) -> void:
+	var is_hl: bool = HudStyle.is_headless()
 	for c: Node in get_children():
 		remove_child(c)
-		c.queue_free()
+		if is_hl:
+			c.free()
+		else:
+			c.queue_free()
 	for entry: Array in entries:
 		var item: HBoxContainer = HBoxContainer.new()
 		item.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -12,6 +12,8 @@ var _streak_label: Label = null
 var _btn_next: HudKeyButton = null
 var _btn_fast_rip: HudKeyButton = null
 var _btn_auto_sleeve: HudKeyButton = null
+var _pip_done_style: StyleBoxFlat = null
+var _pip_idle_style: StyleBoxFlat = null
 
 
 func _init() -> void:
@@ -23,6 +25,12 @@ func _init() -> void:
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_theme_stylebox_override("panel", HudStyle.make_panel_style(UiPalette.PANEL, UiPalette.LINE, 1, 8, 12))
+	_pip_done_style = StyleBoxFlat.new()
+	_pip_done_style.set_corner_radius_all(2)
+	_pip_done_style.bg_color = UiPalette.LAMP
+	_pip_idle_style = StyleBoxFlat.new()
+	_pip_idle_style.set_corner_radius_all(2)
+	_pip_idle_style.bg_color = UiPalette.LINE
 
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 18)
@@ -144,10 +152,7 @@ func _set_pips(done: int, total: int) -> void:
 	for i: int in range(_pips.get_child_count()):
 		var pip: Panel = _pips.get_child(i) as Panel
 		pip.visible = i < total
-		var st: StyleBoxFlat = StyleBoxFlat.new()
-		st.set_corner_radius_all(2)
-		st.bg_color = UiPalette.LAMP if i < done else UiPalette.LINE
-		pip.add_theme_stylebox_override("panel", st)
+		pip.add_theme_stylebox_override("panel", _pip_done_style if i < done else _pip_idle_style)
 
 
 func _on_next_pressed() -> void:

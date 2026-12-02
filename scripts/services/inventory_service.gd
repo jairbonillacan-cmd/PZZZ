@@ -63,7 +63,17 @@ func upsert_card(
 			existing.location = location
 		elif existing.is_in_storage():
 			existing.location = existing.get_default_storage_location()
-		existing.slot_index = slot_index if (existing.location == InventoryEntry.LOC_PLAYMAT or existing.location == InventoryEntry.LOC_TROPHY_SHELF) else -1
+		var is_desk_loc: bool = (existing.location == InventoryEntry.LOC_PLAYMAT or existing.location == InventoryEntry.LOC_TROPHY_SHELF)
+		if is_desk_loc:
+			var next_slot: int = slot_index if (not location.is_empty() or slot_index >= 0) else existing.slot_index
+			if next_slot >= 0:
+				var occupant: InventoryEntry = find_slot_occupant(existing.location, next_slot)
+				if occupant != null and occupant != existing:
+					occupant.location = occupant.get_default_storage_location()
+					occupant.slot_index = -1
+			existing.slot_index = next_slot
+		else:
+			existing.slot_index = -1
 		return existing
 
 	var target_loc: String = location

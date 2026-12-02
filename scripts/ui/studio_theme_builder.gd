@@ -38,6 +38,7 @@ static func get_theme() -> Theme:
 	var btn_pressed: StyleBoxFlat = _make_key_box(UiPalette.LAMP_TINT, UiPalette.LAMP)
 	btn_pressed.border_width_bottom = 1
 	btn_pressed.content_margin_top += 1.0
+	btn_pressed.content_margin_bottom -= 1.0
 	var btn_disabled: StyleBoxFlat = _make_key_box(Color(UiPalette.RAISED, 0.45), Color(UiPalette.LINE, 0.5))
 	var btn_focus: StyleBoxFlat = make_box(Color(0.0, 0.0, 0.0, 0.0), UiPalette.LAMP, 1, UiPalette.RADIUS, 12, 7)
 	btn_focus.draw_center = false
@@ -73,6 +74,8 @@ static func get_theme() -> Theme:
 	var prim_hover: StyleBoxFlat = _make_key_box(UiPalette.LAMP.lightened(0.12), UiPalette.LAMP_DEEP)
 	var prim_pressed: StyleBoxFlat = _make_key_box(UiPalette.LAMP_DEEP, UiPalette.LAMP_DEEP)
 	prim_pressed.border_width_bottom = 1
+	prim_pressed.content_margin_top += 1.0
+	prim_pressed.content_margin_bottom -= 1.0
 	t.set_stylebox("normal", "PrimaryButton", prim_normal)
 	t.set_stylebox("hover", "PrimaryButton", prim_hover)
 	t.set_stylebox("pressed", "PrimaryButton", prim_pressed)
@@ -81,12 +84,24 @@ static func get_theme() -> Theme:
 	for c_name: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 		t.set_color(c_name, "PrimaryButton", UiPalette.INK)
 
-	# Variación "QuietButton": acciones secundarias sin caja hasta el hover.
+	# Variación "QuietButton": acciones secundarias sin caja hasta el hover (mismo pad_x=14 para evitar salto de ancho).
 	t.add_type("QuietButton")
 	t.set_type_variation("QuietButton", "Button")
-	var quiet_normal: StyleBoxFlat = make_box(Color(0.0, 0.0, 0.0, 0.0), Color(0.0, 0.0, 0.0, 0.0), 0, UiPalette.RADIUS, 10, 7)
+	var quiet_normal: StyleBoxFlat = make_box(Color(0.0, 0.0, 0.0, 0.0), Color(0.0, 0.0, 0.0, 0.0), 0, UiPalette.RADIUS, 14, 7)
 	t.set_stylebox("normal", "QuietButton", quiet_normal)
 	t.set_color("font_color", "QuietButton", UiPalette.PAPER_DIM)
+
+	# PopupMenu (listas desplegables de OptionButton)
+	var popup_panel: StyleBoxFlat = make_box(UiPalette.PANEL, UiPalette.LINE_STRONG, 1, UiPalette.RADIUS, 6, 6)
+	popup_panel.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	popup_panel.shadow_size = 10
+	t.set_stylebox("panel", "PopupMenu", popup_panel)
+	t.set_stylebox("hover", "PopupMenu", make_box(UiPalette.RAISED_HOVER, UiPalette.LAMP, 1, 4, 8, 5))
+	t.set_font("font", "PopupMenu", UiPalette.font_semibold())
+	t.set_font_size("font_size", "PopupMenu", UiPalette.FS_BUTTON)
+	t.set_color("font_color", "PopupMenu", UiPalette.PAPER)
+	t.set_color("font_hover_color", "PopupMenu", Color.WHITE)
+	t.set_color("font_disabled_color", "PopupMenu", UiPalette.PAPER_MUTED)
 
 	# Pestañas
 	t.set_stylebox("tab_selected", "TabContainer", make_box(UiPalette.RAISED, UiPalette.LAMP, 0, 0, 14, 8))

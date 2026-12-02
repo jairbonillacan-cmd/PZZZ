@@ -268,11 +268,15 @@ static func generate_daily_auctions(
 		"card_dict": {},
 	})
 
-	# Lote 1: Oportunidad real de Cross-Grade (VGS 9.0 con frente 51/49 y reverso 62/38 → candidato PCA 10!)
+	# Lote 1: Oportunidad real de Cross-Grade (VGS 9.0 con frente 51/49 y reverso 71/29 → candidato PCA 10!)
 	var cg_pool: Array[CardDefinition] = []
 	for cdef: CardDefinition in all_cards:
-		if cdef != null and (cdef.rarity == "holo_rare" or cdef.rarity == "double_rare_ex" or cdef.rarity == "illustration_rare"):
+		if cdef != null and (cdef.rarity == "double_rare_ex" or cdef.rarity == "illustration_rare" or cdef.rarity == "hyper_rare_gold"):
 			cg_pool.append(cdef)
+	if cg_pool.is_empty():
+		for cdef_h: CardDefinition in all_cards:
+			if cdef_h != null and cdef_h.rarity == "holo_rare":
+				cg_pool.append(cdef_h)
 	if cg_pool.is_empty():
 		cg_pool = all_cards.duplicate()
 	if not cg_pool.is_empty():
@@ -285,10 +289,10 @@ static func generate_daily_auctions(
 		var raw_vgs: Variant = grading_companies.get("VGS", {})
 		var vgs_cfg: Dictionary = raw_vgs if raw_vgs is Dictionary else {}
 		GradingService.apply_grade_to_card(cg_inst, vgs_cfg)
-		var vgs_val: float = maxf(18.0, GradingService.estimate_value_usd(cg_inst, cg_def, vgs_cfg))
-		var cg_start: float = snappedf(maxf(12.0, vgs_val * 0.72), 1.0)
-		var cg_max: float = snappedf(maxf(cg_start + 8.0, vgs_val * 0.96), 1.0)
-		var cg_step: float = maxf(2.0, snappedf(vgs_val * 0.08, 1.0))
+		var vgs_val: float = maxf(2.0, GradingService.estimate_value_usd(cg_inst, cg_def, vgs_cfg))
+		var cg_start: float = snappedf(maxf(2.0, vgs_val * 0.72), 1.0)
+		var cg_max: float = snappedf(maxf(cg_start + 3.0, vgs_val * 0.96), 1.0)
+		var cg_step: float = maxf(1.0, snappedf(vgs_val * 0.08, 1.0))
 		lots.append({
 			"lot_id": "auc_d%d_1" % day,
 			"day": day,
@@ -308,13 +312,13 @@ static func generate_daily_auctions(
 			"card_dict": cg_inst.to_dict(),
 		})
 
-	# Lote 2: Carta Raw de Archivo (Vintage 1999 o Eclipse Abisal Cosmos Holo, a veces con polvo limpiable)
+	# Lote 2: Carta Raw de Archivo (Vintage 1999 o Eclipse Abisal Cosmos Holo de alto valor, a veces con polvo limpiable)
 	var chase_pool: Array[CardDefinition] = []
 	for vdef: CardDefinition in vintage_cards:
-		if vdef != null and vdef.rarity != "common":
+		if vdef != null and (vdef.rarity == "holo_rare" or vdef.rarity == "double_rare_ex" or vdef.rarity == "illustration_rare" or vdef.rarity == "hyper_rare_gold"):
 			chase_pool.append(vdef)
 	for cdef: CardDefinition in all_cards:
-		if cdef != null and cdef.set_id == "set_02_abyss" and cdef.supports_finish("cosmos_holo"):
+		if cdef != null and cdef.set_id == "set_02_abyss" and cdef.supports_finish("cosmos_holo") and cdef.get_base_price("cosmos_holo") >= 3.0:
 			chase_pool.append(cdef)
 	if chase_pool.is_empty():
 		chase_pool = all_cards.duplicate()
@@ -325,10 +329,10 @@ static func generate_daily_auctions(
 		var ch_cond: CardCondition = CardCondition.create_from_params(ch_seed, 0.515, 0.508, 0.012, 0.012, 0.010, [], "", 0.54, 0.51)
 		ch_cond.surface_dust = 0.075
 		var ch_inst: CardInstance = CardInstance.create_new("auc_raw_d%d_%s" % [day, ch_def.id], ch_def.id, ch_def.set_id, ch_fin, ch_cond)
-		var base_raw: float = maxf(14.0, ch_def.get_base_price(ch_fin))
-		var ch_start: float = snappedf(maxf(8.0, base_raw * 0.65), 1.0)
-		var ch_max: float = snappedf(maxf(ch_start + 6.0, base_raw * 0.92), 1.0)
-		var ch_step: float = maxf(2.0, snappedf(base_raw * 0.07, 1.0))
+		var base_raw: float = maxf(2.0, ch_def.get_base_price(ch_fin))
+		var ch_start: float = snappedf(maxf(2.0, base_raw * 0.65), 1.0)
+		var ch_max: float = snappedf(maxf(ch_start + 3.0, base_raw * 0.92), 1.0)
+		var ch_step: float = maxf(1.0, snappedf(base_raw * 0.07, 1.0))
 		lots.append({
 			"lot_id": "auc_d%d_2" % day,
 			"day": day,

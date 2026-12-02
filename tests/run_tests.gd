@@ -47,6 +47,7 @@ func _initialize() -> void:
 	await _test_3d_convention_forum_walk_actors_and_inspection()
 	await _test_gameplay_ux_3d_polish_and_audit_wave2()
 	await _test_audit_wave3_forum_colliders_protections_and_ui_regressions()
+	_test_audit_wave4_economy_shaders_audio_and_saves()
 
 	CardMeshBuilder.clear_cached_mesh()
 	SlabMeshBuilder.clear_caches()
@@ -4233,5 +4234,149 @@ func _test_audit_wave3_forum_colliders_protections_and_ui_regressions() -> void:
 			str(conv_open.get("ok")), str(conv_crack.get("ok")), str(conv_qs.get("ok")),
 			str(conv_list), float(bid_res.get("next_bid_usd", 0.0)), str(cer_closed),
 		]
+	)
+	career.reset_career(false)
+
+
+func _test_audit_wave4_economy_shaders_audio_and_saves() -> void:
+	var card_db: CardDatabaseManager = root.get_node_or_null("CardDatabase") as CardDatabaseManager
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if card_db == null or career == null:
+		return
+
+	# 1. live_trade con común $0.05 nunca regala chases y lowballer nunca oferta > claimed_app_usd
+	career.reset_career(false)
+	career.profile.cash_usd = 200.0
+	var cheap_c: CardInstance = CardInstance.create_new("w4_com", "gpr_001", "set_01_origins", "standard", CardCondition.create_from_params(91, 0.50, 0.50, 0.0, 0.0, 0.0))
+	career.inventory.register_new_card(cheap_c, InventoryEntry.LOC_BINDER, -1, 1)
+	var st_w4: Dictionary = career.start_convention("local_meetup", ["w4_com"], true)
+	career.active_convention["current_turn"] = 4 # turno garantizado de live_trade
+	var trade_enc: Dictionary = career.next_convention_encounter()
+	var trade_ok: bool = (
+		bool(st_w4.get("ok", false))
+		and str(trade_enc.get("type", "")) == "live_trade"
+		and float(trade_enc.get("offered_card_base_usd", 99.0)) <= 0.25
+	)
+	# Verificar coherencia de lowballer en 20 días distintos
+	var lowball_coherent: bool = true
+	var defs_m: Dictionary = card_db.get_cards_by_id_map()
+	var comps_m: Dictionary = card_db.get_all_grading_companies()
+	var set_m: Array[CardDefinition] = []
+	for item_m: Variant in card_db.get_all_set_cards("set_01_origins"):
+		if item_m is CardDefinition:
+			set_m.append(item_m)
+	for d_lb: int in range(1, 21):
+		career.active_convention["day"] = d_lb
+		career.active_convention["current_turn"] = 0
+		var enc_lb: Dictionary = ConventionService.generate_next_encounter(
+			career.active_convention, career.inventory, defs_m, comps_m, set_m,
+			card_db.get_market_config(), career.get_price_guide_config()
+		)
+		var cl_app: float = float(enc_lb.get("claimed_app_usd", 0.0))
+		var r_app: float = float(enc_lb.get("app_price_usd", 0.0))
+		var cur_o: float = float(enc_lb.get("current_offer_usd", 0.0))
+		if cl_app < r_app - 0.005 and cur_o > cl_app + 0.005:
+			lowball_coherent = false
+			break
+	_assert_true(
+		trade_ok and lowball_coherent,
+		"Wave 4: live_trade proporcional en comunes (sin exploit chase) y lowballer coherente (oferta <= claimed_app)",
+		"trade_base=%.2f lowball_ok=%s" % [float(trade_enc.get("offered_card_base_usd", -1.0)), str(lowball_coherent)]
+	)
+
+	# 2. Stands vecinos y subastas filtran pools de hits reales (Stand 1 EAB es cosmos_holo real, sin inflación artificial)
+	var modern_all: Array[CardDefinition] = []
+	for sid_a: String in ["set_01_origins", "set_02_abyss"]:
+		for c_a: Variant in card_db.get_all_set_cards(sid_a):
+			if c_a is CardDefinition:
+				modern_all.append(c_a)
+	var vintage_all: Array[CardDefinition] = []
+	for c_v: Variant in card_db.get_all_set_cards("set_vintage_1999"):
+		if c_v is CardDefinition:
+			vintage_all.append(c_v)
+	var nb_ok: bool = true
+	for d_nb: int in range(1, 10):
+		var nb_list: Array[Dictionary] = ConventionService.generate_neighbor_booths(d_nb, "local_meetup", modern_all, vintage_all, comps_m)
+		if nb_list.size() < 3:
+			nb_ok = false
+			break
+		var b1_items: Array = nb_list[1].get("items", []) as Array
+		for it_b1: Variant in b1_items:
+			if it_b1 is Dictionary and str((it_b1 as Dictionary).get("item_id", "")) == "nb1_eab_raw":
+				var cd_b1: Dictionary = (it_b1 as Dictionary).get("card_dict", {}) as Dictionary
+				if str(cd_b1.get("finish", "")) != "cosmos_holo":
+					nb_ok = false
+	var auc_lots: Array[Dictionary] = BountyAuctionService.generate_daily_auctions(7, modern_all, vintage_all, comps_m)
+	var auc_real_val: bool = auc_lots.size() == 3
+	for lot_v: Dictionary in auc_lots:
+		var raw_cd_a: Variant = lot_v.get("card_dict", {})
+		if raw_cd_a is Dictionary and not (raw_cd_a as Dictionary).is_empty():
+			var l_inst: CardInstance = CardInstance.from_dict(raw_cd_a as Dictionary)
+			var l_def: CardDefinition = card_db.get_card_def(l_inst.definition_id)
+			if l_def != null:
+				var est_v: float = float(lot_v.get("estimated_value_usd", 0.0))
+				var true_v: float = GradingService.estimate_value_usd(l_inst, l_def, comps_m.get(l_inst.grading_company.to_upper(), {}) if l_inst.is_graded else {})
+				if est_v > maxf(2.5, true_v * 1.15):
+					auc_real_val = false
+	_assert_true(
+		nb_ok and auc_real_val,
+		"Wave 4: Stands vecinos (EAB cosmos_holo real) y subastas nocturnas usan pools de hits y valuaciones reales",
+		"nb_ok=%s auc_real=%s" % [str(nb_ok), str(auc_real_val)]
+	)
+
+	# 3. MilestoneService sin extra_sets no hereda GPR, InventoryService.upsert_card desaloja duplicados, SaveService valida versión
+	career.reset_career(false)
+	for gpr_c: CardDefinition in set_m:
+		career.profile.record_card_discovered(gpr_c.id, "standard")
+	var ms_empty_extra: Array[Dictionary] = MilestoneService.evaluate_milestones(career.profile, career.inventory, set_m, card_db.get_milestones_config(), {})
+	var abyss_zero: bool = true
+	for m_it: Dictionary in ms_empty_extra:
+		var mid_s: String = str(m_it.get("id", ""))
+		if (mid_s == "dex_abyss_14" or mid_s == "dex_vintage_12") and int(m_it.get("current_value", -1)) != 0:
+			abyss_zero = false
+
+	var inv_u: InventoryService = InventoryService.new()
+	var c_u1: CardInstance = CardInstance.create_new("w4_u1", "gpr_001", "set_01_origins", "standard", CardCondition.create_from_params(1, 0.5, 0.5, 0.0, 0.0, 0.0))
+	var c_u2: CardInstance = CardInstance.create_new("w4_u2", "gpr_002", "set_01_origins", "standard", CardCondition.create_from_params(2, 0.5, 0.5, 0.0, 0.0, 0.0))
+	inv_u.upsert_card(c_u1, InventoryEntry.LOC_PLAYMAT, 0, 1)
+	inv_u.upsert_card(c_u2, InventoryEntry.LOC_BINDER, -1, 1)
+	inv_u.upsert_card(c_u2, InventoryEntry.LOC_PLAYMAT, 0, 1)
+	var e_u1: InventoryEntry = inv_u.get_entry("w4_u1")
+	var e_u2: InventoryEntry = inv_u.get_entry("w4_u2")
+	inv_u.upsert_card(c_u2) # location vacío preserva slot_index 0
+	var upsert_ok: bool = (
+		e_u1 != null and e_u1.location == InventoryEntry.LOC_BINDER and e_u1.slot_index == -1
+		and e_u2 != null and e_u2.location == InventoryEntry.LOC_PLAYMAT and e_u2.slot_index == 0
+	)
+
+	var fut_path: String = "user://_test_future_save.json"
+	var ff: FileAccess = FileAccess.open(fut_path, FileAccess.WRITE)
+	if ff != null:
+		ff.store_string(JSON.stringify({"schema_version": 999, "profile": {}, "inventory": {}}))
+		ff.close()
+	var fut_res: Dictionary = SaveService.load_career(fut_path, card_db.get_career_config())
+	SaveService.delete_save(fut_path)
+	var empty_vk: String = PriceGuideService.variant_key(CardInstance.create_new("bad", "", "set_01_origins", "standard", null))
+	_assert_true(
+		abyss_zero and upsert_ok and not bool(fut_res.get("ok", true)) and empty_vk.is_empty(),
+		"Wave 4: Metas Set Dex aisladas, upsert_card desaloja slots, SaveService rechaza v999 y variant_key filtra vacíos",
+		"abyss0=%s upsert=%s fut_ok=%s vk='%s'" % [str(abyss_zero), str(upsert_ok), str(fut_res.get("ok")), empty_vk]
+	)
+
+	# 4. Audio sin pop al final (fade-out a 0) y StudioThemeBuilder incluye PopupMenu + margen estable en botones
+	var wav_chase: AudioStreamWAV = DeskAudioManager.synthesize_clip("chase_reveal", 1.10, 523.25)
+	var last_s16: int = wav_chase.data.decode_s16(wav_chase.data.size() - 2) if wav_chase != null and wav_chase.data.size() >= 2 else 9999
+	var theme_st: Theme = StudioThemeBuilder.get_theme()
+	var bn_s: StyleBoxFlat = theme_st.get_stylebox("normal", "Button") as StyleBoxFlat
+	var bp_s: StyleBoxFlat = theme_st.get_stylebox("pressed", "Button") as StyleBoxFlat
+	var same_v_pad: bool = (
+		bn_s != null and bp_s != null
+		and is_equal_approx(bn_s.content_margin_top + bn_s.content_margin_bottom, bp_s.content_margin_top + bp_s.content_margin_bottom)
+	)
+	var has_popup_theme: bool = theme_st.has_stylebox("panel", "PopupMenu")
+	_assert_true(
+		absi(last_s16) <= 2 and same_v_pad and has_popup_theme,
+		"Wave 4: Audio chase_reveal termina en silencio (sin pop), botones sin salto 1px y PopupMenu estilizado",
+		"last_s16=%d same_pad=%s popup=%s" % [last_s16, str(same_v_pad), str(has_popup_theme)]
 	)
 	career.reset_career(false)

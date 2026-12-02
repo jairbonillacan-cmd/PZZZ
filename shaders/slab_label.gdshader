@@ -18,7 +18,6 @@ uniform float base_roughness : hint_range(0.05, 0.95) = 0.50;
 varying vec3 v_tangent_vs;
 varying vec3 v_binormal_vs;
 varying float v_lga_etch;
-varying float v_lga_shadow;
 varying vec3 v_foil_mask;
 
 const float INV_PI = 0.318309886;
@@ -95,7 +94,6 @@ void fragment() {
 		NORMAL = normalize(NORMAL + t_vs * bump_g + b_vs * bump_g * 0.65);
 
 		v_lga_etch = etch_mix;
-		v_lga_shadow = 1.0 - etch_mix;
 		v_foil_mask = vec3(0.0);
 	} else {
 		vec4 mask = texture(foil_mask_tex, UV);
@@ -140,7 +138,6 @@ void fragment() {
 		ROUGHNESS = clamp(rough, 0.10, 0.92);
 		METALLIC = clamp(metal, 0.0, 0.95);
 		v_lga_etch = 0.0;
-		v_lga_shadow = 0.0;
 	}
 }
 
@@ -152,12 +149,12 @@ void light() {
 		vec3 t_vs = normalize(v_tangent_vs);
 		vec3 b_vs = normalize(v_binormal_vs);
 
-		// Conservación PBR en Godot 4 Forward+ (LIGHT_COLOR incluye factor PI)
+		// Conservación PBR en Godot 4 Forward+ (LIGHT_COLOR incluye factor PI; ALBEDO y 1-METALLIC se aplican tras light())
 		vec3 radiance = LIGHT_COLOR * INV_PI * ATTENUATION;
 
 		if (label_mode == 3) {
 			// Grabado láser LGA: difuso limpio + destello esmerilado dirigido bajo la lámpara
-			vec3 diff_raw = ALBEDO * radiance * ndl * mix(0.28, 0.82, v_lga_etch);
+			vec3 diff_raw = radiance * ndl * mix(0.28, 0.82, v_lga_etch);
 			DIFFUSE_LIGHT += diff_raw / (vec3(1.0) + diff_raw * 0.55);
 
 			float frost_spec = (pow(ndh, 24.0) * 0.34 + pow(ndh, 96.0) * 0.42) * v_lga_etch;
@@ -168,9 +165,8 @@ void light() {
 			float metal_m = v_foil_mask.g;
 			float matte_m = v_foil_mask.b;
 
-			// Difuso con atenuación física real en metal/foil y compresión HDR para preservar contraste bajo lámpara 5.2
-			float metal_att = clamp(1.0 - metal_m * 0.72 - holo_m * 0.68, 0.16, 1.0);
-			vec3 diff_raw = ALBEDO * metal_att * radiance * (ndl * 0.72);
+			// Irradiancia difusa pura con compresión HDR (Godot aplica ALBEDO * (1.0 - METALLIC) al finalizar light())
+			vec3 diff_raw = radiance * (ndl * 0.72);
 			DIFFUSE_LIGHT += diff_raw / (vec3(1.0) + diff_raw * 0.58);
 
 			// Especular satinado base del papel / tinta

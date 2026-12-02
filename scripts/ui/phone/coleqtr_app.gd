@@ -513,7 +513,7 @@ func _populate_portfolio_rows(items: Array) -> void:
 
 func _open_portfolio_card(card_uid: String) -> void:
 	var career: CareerManager = _career()
-	if career == null or card_uid.is_empty():
+	if career == null or career.inventory == null or card_uid.is_empty():
 		return
 	var card: CardInstance = career.inventory.get_card(card_uid)
 	if card == null:

@@ -49,9 +49,13 @@ func show_prompt(raw_text: String, is_visible: bool) -> void:
 	if key == _last_key:
 		return
 	_last_key = key
+	var is_hl: bool = HudStyle.is_headless()
 	for c: Node in _keycap_slot.get_children():
 		_keycap_slot.remove_child(c)
-		c.queue_free()
+		if is_hl:
+			c.free()
+		else:
+			c.queue_free()
 	for part: String in key.split("/", false):
 		var k: String = part.strip_edges()
 		if not k.is_empty():

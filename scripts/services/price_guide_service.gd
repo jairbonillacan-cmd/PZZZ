@@ -63,7 +63,7 @@ static func is_hot_today(definition: CardDefinition, day: int, market_cfg: Dicti
 
 ## "gpr_007|holo_foil|RAW" o "gpr_007|holo_foil|PCA 10". Lo que distingue un precio en la app.
 static func variant_key(card: CardInstance) -> String:
-	if card == null:
+	if card == null or card.definition_id.is_empty():
 		return ""
 	return "%s|%s|%s" % [card.definition_id, card.finish, grade_tag(card)]
 

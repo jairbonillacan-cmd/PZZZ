@@ -97,7 +97,7 @@ static func create_toploader_node() -> Node3D:
 		_toploader_side_rail_mesh.material = rail_mat
 
 		_toploader_bot_rail_mesh = BoxMesh.new()
-		_toploader_bot_rail_mesh.size = Vector3(outer_w, rail_t, rail_d)
+		_toploader_bot_rail_mesh.size = Vector3(outer_w - rail_t * 2.0, rail_t, rail_d)
 		_toploader_bot_rail_mesh.material = rail_mat
 
 	var body_mesh_node: MeshInstance3D = _make_mesh_node("ToploaderBody", _toploader_body_mesh)
@@ -408,7 +408,7 @@ static func _get_vgs_inner_sleeve_mat() -> ShaderMaterial:
 	# Funda interior transparente de polipropileno: cantos y borde claramente visibles sin velar la carta
 	var mat: ShaderMaterial = ShaderMaterial.new()
 	mat.shader = _get_acrylic_shader()
-	mat.render_priority = 2
+	mat.render_priority = 1
 	mat.set_shader_parameter("slab_half_size", Vector2(0.0413, 0.0573))
 	mat.set_shader_parameter("acrylic_tint", Color(0.96, 0.98, 1.0))
 	mat.set_shader_parameter("edge_tint", Color(0.76, 0.85, 0.96))

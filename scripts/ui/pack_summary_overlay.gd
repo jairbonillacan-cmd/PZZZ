@@ -55,9 +55,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			if ke.keycode == KEY_X:
 				if _btn_sell_dupes != null and not _btn_sell_dupes.disabled:
 					_on_sell_dupes_pressed()
+				get_viewport().set_input_as_handled()
 			elif ke.keycode == KEY_V:
 				if _btn_sleeve_hits != null and not _btn_sleeve_hits.disabled:
 					_on_sleeve_hits_pressed()
+				get_viewport().set_input_as_handled()
 			elif ke.keycode >= KEY_1 and ke.keycode <= KEY_5:
 				var idx_k: int = int(ke.keycode) - int(KEY_1)
 				if idx_k >= 0 and idx_k < _pack_uids.size():
@@ -66,7 +68,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					if career_k != null and career_k.inventory != null and career_k.inventory.has_uid(target_uid):
 						close_summary()
 						inspect_pulled_card_requested.emit(target_uid)
-		get_viewport().set_input_as_handled()
+				get_viewport().set_input_as_handled()
 
 
 func open_summary(summary: Dictionary) -> void:
@@ -181,10 +183,10 @@ func _build_ui() -> void:
 
 	var margin: MarginContainer = MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 40)
-	margin.add_theme_constant_override("margin_top", 32)
-	margin.add_theme_constant_override("margin_right", 40)
-	margin.add_theme_constant_override("margin_bottom", 32)
+	margin.add_theme_constant_override("margin_left", 24)
+	margin.add_theme_constant_override("margin_top", 16)
+	margin.add_theme_constant_override("margin_right", 24)
+	margin.add_theme_constant_override("margin_bottom", 16)
 	add_child(margin)
 
 	var panel: PanelContainer = PanelContainer.new()
@@ -195,12 +197,12 @@ func _build_ui() -> void:
 	st.set_corner_radius_all(8)
 	st.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
 	st.shadow_size = 18
-	st.set_content_margin_all(20)
+	st.set_content_margin_all(14)
 	panel.add_theme_stylebox_override("panel", st)
 	margin.add_child(panel)
 
 	var root_vb: VBoxContainer = VBoxContainer.new()
-	root_vb.add_theme_constant_override("separation", 12)
+	root_vb.add_theme_constant_override("separation", 10)
 	panel.add_child(root_vb)
 
 	# Cabecera: rótulo del sobre, valor total grande (protagonista) y balance frente al costo.
@@ -324,7 +326,10 @@ func _build_card_tile(info: Dictionary, career: CareerManager, card_db: CardData
 
 	var thumb: TextureRect = TextureRect.new()
 	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	thumb.custom_minimum_size = Vector2(146.0, 204.0)
+	var vp_h: float = get_viewport_rect().size.y if is_inside_tree() else 720.0
+	var thumb_h: float = clampf(vp_h * 0.27, 118.0, 204.0)
+	var thumb_w: float = roundf(thumb_h * (146.0 / 204.0))
+	thumb.custom_minimum_size = Vector2(thumb_w, thumb_h)
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	var def_id: String = entry.card.definition_id if still_owned else str(info.get("definition_id", ""))

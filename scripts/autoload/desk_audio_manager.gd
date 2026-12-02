@@ -6,6 +6,35 @@ const MIX_RATE: int = 44100
 const POOL_SIZE: int = 8
 const TEAR_COOLDOWN_MS: int = 45
 const FOOTSTEP_COOLDOWN_MS: int = 210
+const CHASE_STEPS: Array[float] = [1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0]
+const CLIP_SPECS: Dictionary = {
+	"lamp_click": [0.045, 1650.0],
+	"card_hover": [0.040, 1200.0],
+	"card_flip": [0.095, 320.0],
+	"foil_grain": [0.055, 2400.0],
+	"pack_pop": [0.130, 520.0],
+	"card_slide": [0.090, 340.0],
+	"sleeve_soft": [0.120, 950.0],
+	"toploader_click": [0.080, 1080.0],
+	"slab_seal": [0.145, 210.0],
+	"gem_mint_chime": [0.460, 523.25],
+	"shelf_place": [0.105, 145.0],
+	"footstep_wood": [0.075, 135.0],
+	"footstep_rug": [0.080, 95.0],
+	"crouch_cloth": [0.085, 220.0],
+	"binder_page": [0.085, 290.0],
+	"cash_register": [0.280, 1318.5],
+	"parcel_tape": [0.145, 980.0],
+	"ui_tick": [0.030, 1450.0],
+	"day_chime": [0.340, 440.0],
+	"error_buzz": [0.160, 155.0],
+	"milestone_fanfare": [0.520, 587.33],
+	"uv_hum": [0.145, 185.0],
+	"slab_crack": [0.170, 1280.0],
+	"cloth_wipe": [0.150, 440.0],
+	"phone_scan": [0.180, 1760.0],
+	"chase_reveal": [1.100, 523.25],
+}
 
 var _clips: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
@@ -19,33 +48,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 
-	_clips["lamp_click"] = synthesize_clip("lamp_click", 0.045, 1650.0)
-	_clips["card_hover"] = synthesize_clip("card_hover", 0.040, 1200.0)
-	_clips["card_flip"] = synthesize_clip("card_flip", 0.095, 320.0)
-	_clips["foil_grain"] = synthesize_clip("foil_grain", 0.055, 2400.0)
-	_clips["pack_pop"] = synthesize_clip("pack_pop", 0.130, 520.0)
-	_clips["card_slide"] = synthesize_clip("card_slide", 0.090, 340.0)
-	_clips["sleeve_soft"] = synthesize_clip("sleeve_soft", 0.120, 950.0)
-	_clips["toploader_click"] = synthesize_clip("toploader_click", 0.080, 1080.0)
-	_clips["slab_seal"] = synthesize_clip("slab_seal", 0.145, 210.0)
-	_clips["gem_mint_chime"] = synthesize_clip("gem_mint_chime", 0.460, 523.25)
-	_clips["shelf_place"] = synthesize_clip("shelf_place", 0.105, 145.0)
-	_clips["footstep_wood"] = synthesize_clip("footstep_wood", 0.075, 135.0)
-	_clips["footstep_rug"] = synthesize_clip("footstep_rug", 0.080, 95.0)
-	_clips["crouch_cloth"] = synthesize_clip("crouch_cloth", 0.085, 220.0)
-	_clips["binder_page"] = synthesize_clip("binder_page", 0.085, 290.0)
-	_clips["cash_register"] = synthesize_clip("cash_register", 0.280, 1318.5)
-	_clips["parcel_tape"] = synthesize_clip("parcel_tape", 0.145, 980.0)
-	_clips["ui_tick"] = synthesize_clip("ui_tick", 0.030, 1450.0)
-	_clips["day_chime"] = synthesize_clip("day_chime", 0.340, 440.0)
-	_clips["error_buzz"] = synthesize_clip("error_buzz", 0.160, 155.0)
-	_clips["milestone_fanfare"] = synthesize_clip("milestone_fanfare", 0.520, 587.33)
-	_clips["uv_hum"] = synthesize_clip("uv_hum", 0.145, 185.0)
-	_clips["slab_crack"] = synthesize_clip("slab_crack", 0.170, 1280.0)
-	_clips["cloth_wipe"] = synthesize_clip("cloth_wipe", 0.150, 440.0)
-	_clips["phone_scan"] = synthesize_clip("phone_scan", 0.180, 1760.0)
-	_clips["chase_reveal"] = synthesize_clip("chase_reveal", 1.100, 523.25)
-
+	# Síntesis perezosa en play_clip() para arranque instantáneo sin bloquear el hilo principal con >200k muestras.
 	for i: int in range(POOL_SIZE):
 		var player: AudioStreamPlayer = AudioStreamPlayer.new()
 		player.name = "FoleyPlayer_%d" % i
@@ -64,15 +67,31 @@ static func synthesize_clip(kind: String, duration_sec: float = 0.08, freq_hz: f
 
 	var lp_state: float = 0.0
 	var prev_noise: float = 0.0
+	var needs_noise: bool = (
+		kind != "gem_mint_chime"
+		and kind != "cash_register"
+		and kind != "day_chime"
+		and kind != "error_buzz"
+		and kind != "milestone_fanfare"
+		and kind != "phone_scan"
+	)
 	var chime_freqs: Array[float] = [freq_hz, freq_hz * 1.25, freq_hz * 1.5, freq_hz * 2.0]
 	var milestone_freqs: Array[float] = [freq_hz, freq_hz * 1.25, freq_hz * 1.5, freq_hz * 2.0, freq_hz * 2.5]
+	var chase_freqs: Array[float] = []
+	if kind == "chase_reveal":
+		for step_m: float in CHASE_STEPS:
+			chase_freqs.append(freq_hz * step_m)
+	var fade_samples: float = minf(float(sample_count) * 0.2, 0.012 * float(MIX_RATE))
 
 	for i: int in range(sample_count):
 		var t: float = float(i) / float(MIX_RATE)
 		var norm: float = float(i) / float(sample_count)
-		var white: float = rng.randf_range(-1.0, 1.0)
-		var hp_noise: float = white - prev_noise * 0.85
-		prev_noise = white
+		var white: float = 0.0
+		var hp_noise: float = 0.0
+		if needs_noise:
+			white = rng.randf_range(-1.0, 1.0)
+			hp_noise = white - prev_noise * 0.85
+			prev_noise = white
 
 		var sample: float = 0.0
 		match kind:
@@ -85,8 +104,8 @@ static func synthesize_clip(kind: String, duration_sec: float = 0.08, freq_hz: f
 				sample = lp_state * 0.38 * env_h
 			"card_flip":
 				var env_f: float = exp(-norm * 7.5)
-				var f_sweep: float = lerpf(freq_hz, freq_hz * 1.65, norm)
-				sample = (sin(TAU * f_sweep * t) * 0.30 + hp_noise * 0.45) * env_f
+				var f_avg_flip: float = freq_hz + 0.5 * (freq_hz * 1.65 - freq_hz) * norm
+				sample = (sin(TAU * f_avg_flip * t) * 0.30 + hp_noise * 0.45) * env_f
 			"foil_grain":
 				var env_g: float = exp(-norm * 10.5)
 				var fm: float = sin(TAU * 680.0 * t) * 2.2
@@ -124,13 +143,13 @@ static func synthesize_clip(kind: String, duration_sec: float = 0.08, freq_hz: f
 				sample = acc
 			"shelf_place":
 				var env_sp: float = exp(-norm * 9.0)
-				var thud_f: float = lerpf(freq_hz, freq_hz * 0.52, norm)
-				sample = (sin(TAU * thud_f * t) * 0.72 + hp_noise * 0.18 * exp(-norm * 16.0)) * env_sp
+				var f_avg_sp: float = freq_hz + 0.5 * (freq_hz * 0.52 - freq_hz) * norm
+				sample = (sin(TAU * f_avg_sp * t) * 0.72 + hp_noise * 0.18 * exp(-norm * 16.0)) * env_sp
 			"footstep_wood":
 				var env_fw: float = exp(-norm * 13.0) * (1.0 - exp(-norm * 80.0))
-				var step_f: float = lerpf(freq_hz, freq_hz * 0.48, norm)
+				var f_avg_fw: float = freq_hz + 0.5 * (freq_hz * 0.48 - freq_hz) * norm
 				lp_state = lerpf(lp_state, white, 0.22)
-				sample = (sin(TAU * step_f * t) * 0.55 + lp_state * 0.35) * env_fw
+				sample = (sin(TAU * f_avg_fw * t) * 0.55 + lp_state * 0.35) * env_fw
 			"footstep_rug":
 				var env_fr: float = sin(norm * PI) * exp(-norm * 5.0)
 				lp_state = lerpf(lp_state, white, 0.14)
@@ -141,16 +160,19 @@ static func synthesize_clip(kind: String, duration_sec: float = 0.08, freq_hz: f
 				sample = (lp_state * 0.42 + sin(TAU * freq_hz * t) * 0.08) * env_cc
 			"binder_page":
 				var env_bp: float = sin(norm * PI) * exp(-norm * 3.0)
+				var f_avg_bp: float = freq_hz + 0.5 * (freq_hz * 1.35 - freq_hz) * norm
 				lp_state = lerpf(lp_state, hp_noise, 0.24)
-				sample = (lp_state * 0.48 + sin(TAU * lerpf(freq_hz, freq_hz * 1.35, norm) * t) * 0.12) * env_bp
+				sample = (lp_state * 0.48 + sin(TAU * f_avg_bp * t) * 0.12) * env_bp
 			"cash_register":
 				var env_cr1: float = exp(-norm * 10.0) * (1.0 - exp(-norm * 90.0))
-				var env_cr2: float = exp(-maxf(0.0, norm - 0.28) * 8.0) if norm >= 0.28 else 0.0
-				sample = sin(TAU * freq_hz * t) * 0.42 * env_cr1 + sin(TAU * (freq_hz * 1.3348) * t) * 0.46 * env_cr2
+				var cr2_d: float = maxf(0.0, norm - 0.28)
+				var env_cr2: float = exp(-cr2_d * 8.0) * (1.0 - exp(-cr2_d * 90.0)) if norm >= 0.28 else 0.0
+				var dt_cr2: float = maxf(0.0, t - 0.28 * duration_sec)
+				sample = sin(TAU * freq_hz * t) * 0.42 * env_cr1 + sin(TAU * (freq_hz * 1.3348) * dt_cr2) * 0.46 * env_cr2
 			"parcel_tape":
 				var env_pt: float = sin(norm * PI) * exp(-norm * 2.2)
-				var zf: float = lerpf(freq_hz * 0.85, freq_hz * 1.45, norm)
-				sample = (hp_noise * 0.62 + sin(TAU * zf * t) * 0.24) * env_pt
+				var f_avg_pt: float = freq_hz * 0.85 + 0.5 * (freq_hz * 1.45 - freq_hz * 0.85) * norm
+				sample = (hp_noise * 0.62 + sin(TAU * f_avg_pt * t) * 0.24) * env_pt
 			"ui_tick":
 				var env_ut: float = exp(-norm * 18.0)
 				sample = (sin(TAU * freq_hz * t) * 0.55 + hp_noise * 0.18) * env_ut
@@ -179,7 +201,8 @@ static func synthesize_clip(kind: String, duration_sec: float = 0.08, freq_hz: f
 			"slab_crack":
 				var env_sc1: float = exp(-norm * 16.0)
 				var env_sc2: float = exp(-absf(norm - 0.26) * 28.0) * 0.72
-				var snap_tone: float = sin(TAU * lerpf(freq_hz, freq_hz * 0.42, norm) * t)
+				var f_avg_sc: float = freq_hz + 0.5 * (freq_hz * 0.42 - freq_hz) * norm
+				var snap_tone: float = sin(TAU * f_avg_sc * t)
 				sample = (snap_tone * 0.52 + hp_noise * 0.68) * (env_sc1 + env_sc2) * 0.78
 			"cloth_wipe":
 				var env_cw: float = sin(norm * PI) * 0.85
@@ -193,19 +216,19 @@ static func synthesize_clip(kind: String, duration_sec: float = 0.08, freq_hz: f
 			"chase_reveal":
 				# Arpegio ascendente de dos octavas con destellos: la carta estrella del sobre
 				var c_acc: float = 0.0
-				var steps: Array[float] = [1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0]
-				for ci: int in range(steps.size()):
+				for ci: int in range(chase_freqs.size()):
 					var cs_t: float = float(ci) * 0.075
 					if t >= cs_t:
 						var cdt: float = t - cs_t
 						var cenv: float = exp(-cdt * 3.2) * (1.0 - exp(-cdt * 120.0))
-						c_acc += sin(TAU * freq_hz * steps[ci] * cdt) * cenv * 0.2
+						c_acc += sin(TAU * chase_freqs[ci] * cdt) * cenv * 0.2
 				var sparkle: float = hp_noise * 0.08 * (0.5 + 0.5 * sin(TAU * 13.0 * t)) * exp(-norm * 2.5)
 				sample = c_acc + sparkle
 			_:
 				sample = sin(TAU * freq_hz * t) * exp(-norm * 6.0) * 0.4
 
-		var s16: int = clampi(int(round(sample * 24000.0)), -32768, 32767)
+		var tail_fade: float = clampf(float(sample_count - 1 - i) / maxf(1.0, fade_samples), 0.0, 1.0)
+		var s16: int = clampi(int(round(sample * tail_fade * 24000.0)), -32768, 32767)
 		bytes.encode_s16(i * 2, s16)
 
 	var wav: AudioStreamWAV = AudioStreamWAV.new()
@@ -220,10 +243,25 @@ func play_clip(kind: String, pitch: float = 1.0, volume_offset_db: float = 0.0) 
 	if DisplayServer.get_name() == "headless" or _players.is_empty():
 		return
 	if not _clips.has(kind):
-		return
+		var spec_v: Variant = CLIP_SPECS.get(kind, null)
+		if not (spec_v is Array) or (spec_v as Array).size() < 2:
+			return
+		var spec: Array = spec_v
+		_clips[kind] = synthesize_clip(kind, float(spec[0]), float(spec[1]))
 
-	var player: AudioStreamPlayer = _players[_next_player_idx]
-	_next_player_idx = (_next_player_idx + 1) % _players.size()
+	var player: AudioStreamPlayer = null
+	var count: int = _players.size()
+	for offset: int in range(count):
+		var idx: int = (_next_player_idx + offset) % count
+		var cand: AudioStreamPlayer = _players[idx]
+		if not cand.playing:
+			player = cand
+			_next_player_idx = (idx + 1) % count
+			break
+	if player == null:
+		player = _players[_next_player_idx]
+		_next_player_idx = (_next_player_idx + 1) % count
+
 	var clip_var: Variant = _clips[kind]
 	if clip_var is AudioStreamWAV:
 		var clip: AudioStreamWAV = clip_var

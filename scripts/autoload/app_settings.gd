@@ -21,6 +21,7 @@ var master_volume_linear: float = 0.85
 var show_fps_counter: bool = false
 ## Escala de toda la interfaz 2D (HUD, modales, cel). 1.0 = diseño base 1920x1080.
 var ui_scale: float = 1.0
+var _last_applied_preset: int = -1
 
 const UI_SCALE_MIN: float = 0.85
 const UI_SCALE_MAX: float = 1.30
@@ -131,6 +132,8 @@ func apply_graphics_to_scene(
 	lamp_spot: SpotLight3D = null
 ) -> void:
 	var is_headless: bool = DisplayServer.get_name() == "headless"
+	var preset_changed: bool = (_last_applied_preset != quality_preset)
+	_last_applied_preset = quality_preset
 
 	match quality_preset:
 		QualityPreset.LOW:
@@ -139,7 +142,7 @@ func apply_graphics_to_scene(
 				vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 				vp.scaling_3d_scale = 0.85
 				vp.positional_shadow_atlas_size = 1024
-			if not is_headless:
+			if not is_headless and preset_changed:
 				RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
 			if env != null:
 				env.ssao_enabled = false
@@ -155,7 +158,7 @@ func apply_graphics_to_scene(
 				vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 				vp.scaling_3d_scale = 1.0
 				vp.positional_shadow_atlas_size = 2048
-			if not is_headless:
+			if not is_headless and preset_changed:
 				RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 				RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW, true, 0.5, 2, 50.0, 300.0)
 			if env != null:
@@ -174,7 +177,7 @@ func apply_graphics_to_scene(
 				vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 				vp.scaling_3d_scale = 1.0
 				vp.positional_shadow_atlas_size = 4096
-			if not is_headless:
+			if not is_headless and preset_changed:
 				RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
 				RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)
 			if env != null:
@@ -241,8 +244,9 @@ func load_settings(path: String = DEFAULT_SETTINGS_PATH) -> bool:
 	invert_y_axis = bool(data.get("invert_y_axis", invert_y_axis))
 	master_volume_linear = clampf(float(data.get("master_volume_linear", master_volume_linear)), 0.0, 1.0)
 	show_fps_counter = bool(data.get("show_fps_counter", show_fps_counter))
-	ui_scale = clampf(float(data.get("ui_scale", ui_scale)), UI_SCALE_MIN, UI_SCALE_MAX)
+	ui_scale = snappedf(clampf(float(data.get("ui_scale", ui_scale)), UI_SCALE_MIN, UI_SCALE_MAX), 0.05)
 	_apply_master_volume()
+	_apply_ui_scale()
 	return true
 
 

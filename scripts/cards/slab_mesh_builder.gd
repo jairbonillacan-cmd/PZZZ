@@ -42,7 +42,7 @@ static func get_company_spec(company_code: String) -> Dictionary:
 				"bevel_z": 0.0016,
 				"well_width": 0.0836,
 				"well_height": 0.1156,
-				"well_rail_width": 0.0024,
+				"well_rail_width": 0.0020,
 				"well_corner_r": 0.0018,
 				"well_depth": 0.0042,
 				"has_label_window": true,
@@ -148,10 +148,10 @@ static func get_pca_corner_notches_mesh() -> ArrayMesh:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	# 4 pestañas triangulares limpias sin cajas solapadas en las esquinas internas del pozo PCA
+	# 4 pestañas triangulares limpias despejadas de las esquinas redondeadas de la carta
 	var hw: float = 0.0408
 	var hh: float = 0.0568
-	var arm: float = 0.0044
+	var arm: float = 0.0038
 	var notch_depth: float = 0.0024
 
 	var signs: Array[Vector2] = [

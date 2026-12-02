@@ -99,10 +99,10 @@ float eval_whitening(vec2 uv, float e_wear, vec4 c_wear, float seed_f) {
 	float d_br = length(aspect_uv - vec2(1.0, 1.39));
 
 	vec4 eff_c = max(vec4(0.0), c_wear - vec4(0.080));
-	float w_tl = smoothstep(0.005 + eff_c.x * 0.065, 0.0, d_tl - (chip_noise - 0.55) * 0.018) * step(0.085, c_wear.x);
-	float w_tr = smoothstep(0.005 + eff_c.y * 0.065, 0.0, d_tr - (chip_noise - 0.55) * 0.018) * step(0.085, c_wear.y);
-	float w_bl = smoothstep(0.005 + eff_c.z * 0.065, 0.0, d_bl - (chip_noise - 0.55) * 0.018) * step(0.085, c_wear.z);
-	float w_br = smoothstep(0.005 + eff_c.w * 0.065, 0.0, d_br - (chip_noise - 0.55) * 0.018) * step(0.085, c_wear.w);
+	float w_tl = smoothstep(0.026 + eff_c.x * 0.065, 0.022, d_tl - (chip_noise - 0.55) * 0.018) * step(0.085, c_wear.x);
+	float w_tr = smoothstep(0.026 + eff_c.y * 0.065, 0.022, d_tr - (chip_noise - 0.55) * 0.018) * step(0.085, c_wear.y);
+	float w_bl = smoothstep(0.026 + eff_c.z * 0.065, 0.022, d_bl - (chip_noise - 0.55) * 0.018) * step(0.085, c_wear.z);
+	float w_br = smoothstep(0.026 + eff_c.w * 0.065, 0.022, d_br - (chip_noise - 0.55) * 0.018) * step(0.085, c_wear.w);
 
 	return clamp(max(edge_hit, max(max(w_tl, w_tr), max(w_bl, w_br))), 0.0, 1.0);
 }
@@ -230,8 +230,8 @@ void light() {
 		// En Godot 4 Forward+, LIGHT_COLOR ya incluye factor PI; dividir entre PI conserva energía PBR.
 		vec3 radiance = LIGHT_COLOR * INV_PI * ATTENUATION;
 
-		// Iluminación difusa física equilibrada con compresión suave para preservar legibilidad bajo Tasación Intensa (5.2)
-		vec3 diff_raw = ALBEDO * (1.0 - METALLIC * 0.30) * radiance * (ndl * 0.76);
+		// Godot 4 aplica ALBEDO * (1.0 - METALLIC) tras light(); acumulamos irradiancia pura con compresión suave HDR
+		vec3 diff_raw = radiance * (ndl * 0.76);
 		DIFFUSE_LIGHT += diff_raw / (vec3(1.0) + diff_raw * 0.38);
 
 		// Brillo especular satinado moderado del cartón

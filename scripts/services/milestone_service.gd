@@ -30,15 +30,18 @@ static func evaluate_milestones(
 		var mid: String = str(item.get("id", ""))
 		var metric: String = str(item.get("metric", ""))
 		var target: int = maxi(1, int(item.get("target", 1)))
-		# Metas de Set Dex de otras expansiones: "set_id" en la meta cuenta las especies de ese set.
+		# Metas de Set Dex de otras expansiones: "set_id" en la meta cuenta solo las especies de ese set.
 		var species_for_item: int = discovered_species
 		var item_set: String = str(item.get("set_id", ""))
-		if not item_set.is_empty() and extra_sets.has(item_set):
-			var other_cards: Array[CardDefinition] = []
-			for c_v: Variant in (extra_sets[item_set] as Array):
-				if c_v is CardDefinition:
-					other_cards.append(c_v)
-			species_for_item = int(profile.get_set_dex_progress(other_cards).get("discovered_species", 0))
+		if not item_set.is_empty():
+			species_for_item = 0
+			var raw_other: Variant = extra_sets.get(item_set, null)
+			if raw_other is Array:
+				var other_cards: Array[CardDefinition] = []
+				for c_v: Variant in (raw_other as Array):
+					if c_v is CardDefinition:
+						other_cards.append(c_v)
+				species_for_item = int(profile.get_set_dex_progress(other_cards).get("discovered_species", 0))
 		var cur_val: int = _read_metric_value(metric, profile, species_for_item, grail_count)
 		var is_done: bool = cur_val >= target
 		var is_claimed: bool = profile.has_claimed_milestone(mid)

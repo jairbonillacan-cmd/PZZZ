@@ -205,7 +205,7 @@ static func load_career(path: String = DEFAULT_SAVE_PATH, career_cfg: Dictionary
 	var root_dict: Dictionary = parsed
 
 	var schema_ver: int = int(root_dict.get("schema_version", 0))
-	if schema_ver <= 0:
+	if schema_ver <= 0 or schema_ver > SAVE_VERSION:
 		return empty_res
 	if schema_ver < SAVE_VERSION:
 		_backup_before_migration(path, schema_ver)
@@ -229,7 +229,7 @@ static func load_career(path: String = DEFAULT_SAVE_PATH, career_cfg: Dictionary
 		"profile": loaded_profile,
 		"inventory": loaded_inventory,
 		"extra_state": extra_dict,
-		"schema_version": schema_ver,
+		"schema_version": int(root_dict.get("schema_version", SAVE_VERSION)),
 		"migrated_from": schema_ver if schema_ver < SAVE_VERSION else 0,
 	}
 
@@ -251,7 +251,7 @@ static func migrate(root_dict: Dictionary) -> Dictionary:
 static func _migrate_v1_to_v2(data: Dictionary) -> Dictionary:
 	var raw_prof: Variant = data.get("profile", {})
 	var prof: Dictionary = raw_prof if raw_prof is Dictionary else {}
-	if prof.has("price_scans"):
+	if prof.get("price_scans", null) is Dictionary:
 		return data
 	var day: int = maxi(1, int(prof.get("current_day", 1)))
 	var scans: Dictionary = {}

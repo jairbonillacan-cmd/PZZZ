@@ -64,13 +64,13 @@ float eval_back_corner_chip(float dist_c, float c_val, float chip_noise) {
 		return 0.0;
 	}
 	if (c_val < 0.095) {
-		// Micro-puntito blanco de cuchilla de fábrica en el vértice redondeado (d_tip ≈ 0.0155)
-		float dot_r = 0.0225 + (c_val - 0.038) * 0.15;
-		return smoothstep(dot_r, 0.0155, dist_c - (chip_noise - 0.50) * 0.004) * 0.86;
+		// Micro-puntito blanco de cuchilla de fábrica en el vértice redondeado real (d_tip ≈ 0.0232)
+		float dot_r = 0.0295 + (c_val - 0.038) * 0.15;
+		return smoothstep(dot_r, 0.0232, dist_c - (chip_noise - 0.50) * 0.004) * 0.86;
 	}
 	// Desgaste real de esquina usada / jugada (Played)
-	float wear_r = 0.028 + (c_val - 0.095) * 0.095;
-	return smoothstep(wear_r, 0.014, dist_c - (chip_noise - 0.50) * 0.024);
+	float wear_r = 0.035 + (c_val - 0.095) * 0.095;
+	return smoothstep(wear_r, 0.0225, dist_c - (chip_noise - 0.50) * 0.024);
 }
 
 float eval_back_whitening(vec2 uv, float e_wear, vec4 c_wear_front, float seed_f) {
@@ -183,10 +183,10 @@ void light() {
 		vec3 h = normalize(VIEW + LIGHT);
 		float ndh = max(dot(NORMAL, h), 0.0);
 
-		// Conservación energética PBR de Godot 4 (/ PI)
+		// Conservación PBR de Godot 4 (/ PI); Godot aplica ALBEDO * (1.0 - METALLIC) tras light()
 		vec3 radiance = LIGHT_COLOR * INV_PI * ATTENUATION;
 
-		DIFFUSE_LIGHT += ALBEDO * radiance * ndl;
+		DIFFUSE_LIGHT += radiance * ndl;
 
 		float spec_pow = mix(72.0, 14.0, ROUGHNESS);
 		float base_spec = pow(ndh, spec_pow) * mix(0.14, 0.03, ROUGHNESS);

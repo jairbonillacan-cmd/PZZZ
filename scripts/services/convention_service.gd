@@ -399,10 +399,12 @@ static func generate_next_encounter(
 			var budget_extra: float = maxf(0.0, budget_mult - 1.0)
 			var open_budget: float = 1.0 + budget_extra * float(ccfg.get("buyer_budget_open_weight", 0.25))
 			var max_budget: float = 1.0 + budget_extra * float(ccfg.get("buyer_budget_max_weight", 0.6))
-			open_offer = snappedf(maxf(0.05, anchor * rng.randf_range(float(ccfg.get("buyer_open_min", 0.84)), float(ccfg.get("buyer_open_max", 0.98))) * open_budget * bonus_mult), 0.01)
-			max_willing = snappedf(maxf(open_offer, anchor * rng.randf_range(float(ccfg.get("buyer_max_min", 1.02)), float(ccfg.get("buyer_max_max", 1.16))) * max_budget * bonus_mult), 0.01)
 			var lowballer: bool = rng.randf() < 0.35
-			claimed_app = snappedf(app_price * (rng.randf_range(0.78, 0.9) if lowballer else 1.0), 0.01)
+			claimed_app = snappedf(maxf(0.05, app_price * (rng.randf_range(0.78, 0.9) if lowballer else 1.0)), 0.01)
+			open_offer = snappedf(maxf(0.05, anchor * rng.randf_range(float(ccfg.get("buyer_open_min", 0.84)), float(ccfg.get("buyer_open_max", 0.98))) * open_budget * bonus_mult), 0.01)
+			if lowballer:
+				open_offer = minf(open_offer, snappedf(maxf(0.05, claimed_app * rng.randf_range(0.88, 0.97)), 0.01))
+			max_willing = snappedf(maxf(open_offer, anchor * rng.randf_range(float(ccfg.get("buyer_max_min", 1.02)), float(ccfg.get("buyer_max_max", 1.16))) * max_budget * bonus_mult), 0.01)
 			market_val = app_price
 			speech_txt = "Mira, en %s tu %s (%s) sale a $%.2f. Te doy $%.2f en efectivo." % [
 				str(price_cfg.get("app_name", "Coleqtr")),
@@ -489,15 +491,15 @@ static func generate_next_encounter(
 		var raw_def: Variant = defs_by_id.get(card.definition_id, null)
 		var cdef: CardDefinition = raw_def if raw_def is CardDefinition else null
 		var my_val: float = inventory.estimate_entry_value(entry, defs_by_id, grading_companies, "PCA")
+		if not price_cfg.is_empty() and cdef != null:
+			var mq: Dictionary = PriceGuideService.quote_spot(card, cdef, grading_companies, day, price_cfg, market_cfg)
+			var m_app: float = float(mq.get("market_usd", my_val))
+			var m_true: float = float(mq.get("true_value_usd", m_app))
+			my_val = m_app if card.is_graded else lerpf(m_app, m_true, 0.7)
 
-		var offer_raw: Dictionary = _build_convention_raw_card(day, turn_idx + 50, set_cards, rng)
+		var offer_raw: Dictionary = _build_convention_trade_raw_card(day, turn_idx + 50, set_cards, my_val, rng)
 		var their_raw_val: float = float(offer_raw["base_raw_usd"])
 		if not price_cfg.is_empty():
-			if cdef != null:
-				var mq: Dictionary = PriceGuideService.quote_spot(card, cdef, grading_companies, day, price_cfg, market_cfg)
-				var m_app: float = float(mq.get("market_usd", my_val))
-				var m_true: float = float(mq.get("true_value_usd", m_app))
-				my_val = m_app if card.is_graded else lerpf(m_app, m_true, 0.7)
 			var t_dict: Dictionary = offer_raw["card_dict"]
 			var t_def_v: Variant = defs_by_id.get(str(t_dict.get("definition_id", "")), null)
 			if t_def_v is CardDefinition:
@@ -931,6 +933,79 @@ static func _build_convention_raw_card(
 	}
 
 
+static func _build_convention_trade_raw_card(
+	day: int,
+	salt: int,
+	set_cards: Array[CardDefinition],
+	max_target_usd: float,
+	rng: RandomNumberGenerator
+) -> Dictionary:
+	var cap_usd: float = maxf(0.10, max_target_usd * 1.10)
+	var eligible: Array[Dictionary] = []
+	var cheapest: Dictionary = {}
+	var cheapest_price: float = INF
+	for cdef: CardDefinition in set_cards:
+		if cdef == null:
+			continue
+		var finishes: Array[String] = cdef.supported_finishes if not cdef.supported_finishes.is_empty() else ["standard"]
+		for fin: String in finishes:
+			var px: float = maxf(0.05, cdef.get_base_price(fin))
+			if px < cheapest_price:
+				cheapest_price = px
+				cheapest = {"def": cdef, "finish": fin, "price": px}
+			if px <= cap_usd:
+				eligible.append({"def": cdef, "finish": fin, "price": px})
+
+	if eligible.is_empty():
+		if cheapest.is_empty():
+			return _build_convention_raw_card(day, salt, set_cards, rng)
+		eligible.append(cheapest)
+
+	# Preferir cartas de valor proporcional a la carta del jugador para trueques realistas (sin regalar chases por comunes)
+	var preferred: Array[Dictionary] = []
+	var floor_pref: float = max_target_usd * 0.15
+	for cand: Dictionary in eligible:
+		if float(cand["price"]) >= floor_pref:
+			preferred.append(cand)
+	var pool_pick: Array[Dictionary] = preferred if not preferred.is_empty() else eligible
+	var picked: Dictionary = pool_pick[rng.randi_range(0, pool_pick.size() - 1)]
+	var chosen: CardDefinition = picked["def"] as CardDefinition
+	var finish: String = str(picked["finish"])
+	var seed_val: int = int(rng.randi() & 0x7FFFFFFF)
+	var cond: CardCondition = null
+	var kind_roll: float = rng.randf()
+	if kind_roll < 0.28:
+		cond = CardCondition.create_from_params(seed_val, 0.506, 0.504, 0.006, 0.006, 0.005, [], "", 0.508, 0.505)
+	elif kind_roll < 0.42:
+		cond = CardCondition.create_from_params(seed_val, 0.72, 0.50, 0.015, 0.015, 0.01, [], "factory_miscut", 0.50, 0.50)
+	else:
+		cond = CardCondition.create_used_condition(seed_val, "mixed")
+	var uid: String = "conv_trade_d%d_%d_%s" % [day, salt, chosen.id]
+	var inst: CardInstance = CardInstance.create_new(uid, chosen.id, chosen.set_id, finish, cond)
+	var base_raw: float = maxf(0.05, chosen.get_base_price(finish))
+	return {
+		"seller_name": "Asistente #%d" % (salt + 1),
+		"card_name": chosen.name,
+		"finish": finish,
+		"base_raw_usd": base_raw,
+		"asking_price_usd": snappedf(base_raw * 0.85, 0.01),
+		"card_dict": inst.to_dict(),
+	}
+
+
+static func _best_finish_for_def(cdef: CardDefinition) -> String:
+	if cdef == null or cdef.supported_finishes.is_empty():
+		return "standard"
+	var best_fin: String = cdef.supported_finishes[0]
+	var best_p: float = cdef.get_base_price(best_fin)
+	for fin: String in cdef.supported_finishes:
+		var p: float = cdef.get_base_price(fin)
+		if p > best_p:
+			best_p = p
+			best_fin = fin
+	return best_fin
+
+
 static func generate_neighbor_booths(
 	day: int,
 	tier_id: String,
@@ -947,15 +1022,28 @@ static func generate_neighbor_booths(
 	for cdef: CardDefinition in modern_cards:
 		if cdef == null:
 			continue
-		if cdef.set_id == "set_02_abyss":
+		if cdef.set_id == "set_02_abyss" and cdef.supports_finish("cosmos_holo"):
 			eab_pool.append(cdef)
-		if cdef.rarity != "common":
+		if cdef.rarity == "holo_rare" or cdef.rarity == "double_rare_ex" or cdef.rarity == "illustration_rare" or cdef.rarity == "hyper_rare_gold":
 			hits_pool.append(cdef)
+	if hits_pool.is_empty():
+		for cdef2: CardDefinition in modern_cards:
+			if cdef2 != null and cdef2.rarity != "common":
+				hits_pool.append(cdef2)
 	if hits_pool.is_empty():
 		hits_pool = modern_cards.duplicate()
 	if eab_pool.is_empty():
+		for cdef3: CardDefinition in modern_cards:
+			if cdef3 != null and cdef3.set_id == "set_02_abyss" and cdef3.rarity != "common":
+				eab_pool.append(cdef3)
+	if eab_pool.is_empty():
 		eab_pool = hits_pool.duplicate()
-	var v_pool: Array[CardDefinition] = vintage_cards.duplicate() if not vintage_cards.is_empty() else hits_pool.duplicate()
+	var v_pool: Array[CardDefinition] = []
+	for vdef: CardDefinition in vintage_cards:
+		if vdef != null and vdef.rarity != "common":
+			v_pool.append(vdef)
+	if v_pool.is_empty():
+		v_pool = vintage_cards.duplicate() if not vintage_cards.is_empty() else hits_pool.duplicate()
 
 	# Stand 0: Archivo Vintage 1999 (Don Héctor)
 	var b0_items: Array[Dictionary] = []
@@ -974,11 +1062,11 @@ static func generate_neighbor_booths(
 	})
 	if not v_pool.is_empty():
 		var v_def: CardDefinition = v_pool[rng.randi_range(0, v_pool.size() - 1)]
-		var v_fin: String = v_def.supported_finishes[0] if not v_def.supported_finishes.is_empty() else "standard"
+		var v_fin: String = _best_finish_for_def(v_def)
 		var v_cond: CardCondition = CardCondition.create_from_params(int(rng.randi() & 0x7FFFFFFF), 0.518, 0.512, 0.014, 0.015, 0.012, [], "", 0.56, 0.52)
 		v_cond.surface_dust = 0.08
 		var v_inst: CardInstance = CardInstance.create_new("nb0_vraw_d%d_%s" % [day, v_def.id], v_def.id, v_def.set_id, v_fin, v_cond)
-		var v_ask: float = snappedf(maxf(6.0, v_def.get_base_price(v_fin) * rng.randf_range(0.76, 0.94)), 0.01)
+		var v_ask: float = snappedf(maxf(1.0, v_def.get_base_price(v_fin) * rng.randf_range(0.76, 0.94)), 0.01)
 		b0_items.append({
 			"item_id": "nb0_vintage_raw",
 			"kind": "card",
@@ -1004,13 +1092,13 @@ static func generate_neighbor_booths(
 	var b1_items: Array[Dictionary] = []
 	if not hits_pool.is_empty():
 		var cg_def: CardDefinition = hits_pool[rng.randi_range(0, hits_pool.size() - 1)]
-		var cg_fin: String = cg_def.supported_finishes[0] if not cg_def.supported_finishes.is_empty() else "standard"
+		var cg_fin: String = _best_finish_for_def(cg_def)
 		var cg_cond: CardCondition = CardCondition.create_from_params(int(rng.randi() & 0x7FFFFFFF), 0.508, 0.504, 0.004, 0.004, 0.004, [], "", 0.71, 0.50)
 		var cg_inst: CardInstance = CardInstance.create_new("nb1_cg_d%d_%s" % [day, cg_def.id], cg_def.id, cg_def.set_id, cg_fin, cg_cond)
 		var raw_vgs: Variant = grading_companies.get("VGS", {})
 		var vgs_cfg: Dictionary = raw_vgs if raw_vgs is Dictionary else {}
 		GradingService.apply_grade_to_card(cg_inst, vgs_cfg)
-		var cg_ask: float = snappedf(maxf(14.0, GradingService.estimate_value_usd(cg_inst, cg_def, vgs_cfg) * 0.86), 0.01)
+		var cg_ask: float = snappedf(maxf(2.0, GradingService.estimate_value_usd(cg_inst, cg_def, vgs_cfg) * 0.86), 0.01)
 		b1_items.append({
 			"item_id": "nb1_cross_slab",
 			"kind": "card",
@@ -1026,17 +1114,17 @@ static func generate_neighbor_booths(
 		})
 	if not eab_pool.is_empty():
 		var ab_def: CardDefinition = eab_pool[rng.randi_range(0, eab_pool.size() - 1)]
-		var ab_fin: String = "cosmos_holo" if ab_def.supports_finish("cosmos_holo") else (ab_def.supported_finishes[0] if not ab_def.supported_finishes.is_empty() else "standard")
+		var ab_fin: String = "cosmos_holo" if ab_def.supports_finish("cosmos_holo") else _best_finish_for_def(ab_def)
 		var ab_cond: CardCondition = CardCondition.create_from_params(int(rng.randi() & 0x7FFFFFFF), 0.506, 0.505, 0.006, 0.006, 0.005, [], "", 0.52, 0.51)
 		var ab_inst: CardInstance = CardInstance.create_new("nb1_eab_d%d_%s" % [day, ab_def.id], ab_def.id, ab_def.set_id, ab_fin, ab_cond)
-		var ab_ask: float = snappedf(maxf(5.0, ab_def.get_base_price(ab_fin) * 0.88), 0.01)
+		var ab_ask: float = snappedf(maxf(1.0, ab_def.get_base_price(ab_fin) * 0.88), 0.01)
 		b1_items.append({
 			"item_id": "nb1_eab_raw",
 			"kind": "card",
 			"set_id": ab_def.set_id,
 			"title": "%s (%s)" % [ab_def.name, ab_fin.to_upper().replace("_", " ")],
 			"subtitle": "Eclipse Abisal seleccionada a mano • Alta claridad",
-			"badge": "EAB COSMOS",
+			"badge": "EAB COSMOS" if ab_fin == "cosmos_holo" else "ECLIPSE ABISAL",
 			"asking_price_usd": ab_ask,
 			"haggled": false,
 			"sold": false,
@@ -1055,7 +1143,7 @@ static func generate_neighbor_booths(
 	var b2_items: Array[Dictionary] = []
 	if not hits_pool.is_empty():
 		var gem_def: CardDefinition = hits_pool[rng.randi_range(0, hits_pool.size() - 1)]
-		var gem_fin: String = gem_def.supported_finishes[0] if not gem_def.supported_finishes.is_empty() else "standard"
+		var gem_fin: String = _best_finish_for_def(gem_def)
 		var gem_cond: CardCondition = CardCondition.create_from_params(int(rng.randi() & 0x7FFFFFFF), 0.504, 0.503, 0.005, 0.005, 0.004, [], "", 0.508, 0.505)
 		var gem_inst: CardInstance = CardInstance.create_new("nb2_gem_d%d_%s" % [day, gem_def.id], gem_def.id, gem_def.set_id, gem_fin, gem_cond)
 		b2_items.append({
@@ -1065,7 +1153,7 @@ static func generate_neighbor_booths(
 			"title": "%s (%s) — Lote Rápido" % [gem_def.name, gem_fin.to_upper().replace("_", " ")],
 			"subtitle": "Inspecciona con lupa y luz UV [U] antes de comprar",
 			"badge": "GANGA RAW",
-			"asking_price_usd": snappedf(maxf(3.0, gem_def.get_base_price(gem_fin) * 0.74), 0.01),
+			"asking_price_usd": snappedf(maxf(0.50, gem_def.get_base_price(gem_fin) * 0.74), 0.01),
 			"haggled": false,
 			"sold": false,
 			"card_name": gem_def.name,
@@ -1073,7 +1161,7 @@ static func generate_neighbor_booths(
 		})
 
 		var trap_def: CardDefinition = hits_pool[(rng.randi_range(0, hits_pool.size() - 1) + 1) % hits_pool.size()]
-		var trap_fin: String = trap_def.supported_finishes[0] if not trap_def.supported_finishes.is_empty() else "standard"
+		var trap_fin: String = _best_finish_for_def(trap_def)
 		var trap_cond: CardCondition = CardCondition.create_from_params(int(rng.randi() & 0x7FFFFFFF), 0.503, 0.502, 0.004, 0.004, 0.004, [], "", 0.505, 0.504)
 		trap_cond.authenticity_flag = "counterfeit" if (day % 2 == 0) else "altered_ink"
 		var trap_inst: CardInstance = CardInstance.create_new("nb2_trap_d%d_%s" % [day, trap_def.id], trap_def.id, trap_def.set_id, trap_fin, trap_cond)
@@ -1084,7 +1172,7 @@ static func generate_neighbor_booths(
 			"title": "%s (%s) — ¡Oferta Sin Garantía!" % [trap_def.name, trap_fin.to_upper().replace("_", " ")],
 			"subtitle": "Precio sospechosamente bajo • Revisa con luz UV [U]",
 			"badge": "LIQUIDACIÓN",
-			"asking_price_usd": snappedf(maxf(2.5, trap_def.get_base_price(trap_fin) * 0.55), 0.01),
+			"asking_price_usd": snappedf(maxf(0.50, trap_def.get_base_price(trap_fin) * 0.55), 0.01),
 			"haggled": false,
 			"sold": false,
 			"card_name": trap_def.name,

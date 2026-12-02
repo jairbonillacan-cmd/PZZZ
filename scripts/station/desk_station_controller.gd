@@ -345,9 +345,10 @@ func _emit_hover_telemetry(card: Card3D, on_shelf: bool) -> void:
 			var mult: float = float(trend.get("hot_bonus_mult", 1.12))
 			hot_pct = roundi((mult - 1.0) * 100.0)
 			mkt_val = snappedf(mkt_val * mult, 0.01)
-		var entry: InventoryEntry = career.inventory.get_entry(inst.instance_uid)
-		if entry != null:
-			is_fav = entry.is_favorite
+		if career.inventory != null:
+			var entry: InventoryEntry = career.inventory.get_entry(inst.instance_uid)
+			if entry != null:
+				is_fav = entry.is_favorite
 		copy_cnt = maxi(1, career.count_variant_copies(inst.definition_id, inst.finish))
 
 	# Precio solo si la variante ya está escaneada en la app (como un dealer real: sin cel no hay precio).
