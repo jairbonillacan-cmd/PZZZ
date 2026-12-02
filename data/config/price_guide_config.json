@@ -48,6 +48,8 @@
     "buyer_open_min": 0.84,
     "buyer_open_max": 0.98,
     "buyer_max_min": 1.02,
-    "buyer_max_max": 1.16
+    "buyer_max_max": 1.16,
+    "buyer_budget_open_weight": 0.25,
+    "buyer_budget_max_weight": 0.6
   }
 }

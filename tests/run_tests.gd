@@ -1764,8 +1764,10 @@ func _test_phase4_buyer_market_liquidity_and_raw_hunting() -> void:
 	var acc_res: Dictionary = career.accept_buyer_offer(vgs_offer_id)
 	var unl_ok: bool = career.unlist_card("mkt_pca")
 	_assert_true(
-		bool(acc_res.get("ok", false)) and float(acc_res.get("payout_usd", 0.0)) > 1000.0
-		and career.profile.cash_usd > cash_pre_sale + 1000.0
+		bool(acc_res.get("ok", false)) and float(acc_res.get("gross_usd", 0.0)) > 1000.0
+		and float(acc_res.get("fee_usd", 0.0)) > 0.0
+		and is_equal_approx(float(acc_res.get("payout_usd", 0.0)), snappedf(float(acc_res.get("gross_usd", 0.0)) - float(acc_res.get("fee_usd", 0.0)), 0.01))
+		and is_equal_approx(career.profile.cash_usd - cash_pre_sale, float(acc_res.get("payout_usd", 0.0)))
 		and not career.inventory.has_uid("mkt_vgs_bl")
 		and unl_ok and career.inventory.get_entry("mkt_pca").location == InventoryEntry.LOC_SLAB_VAULT,
 		"Aceptar oferta cobra efectivo y remueve carta; retirar oferta la devuelve a Bóveda",

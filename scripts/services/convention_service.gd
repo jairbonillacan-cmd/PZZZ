@@ -287,8 +287,13 @@ static func generate_next_encounter(
 			# Las Raw las revisa en la mano: su ancla mezcla el precio NM de la app con la condición real.
 			var anchor: float = app_price if card.is_graded else lerpf(app_price, true_val, 0.7)
 			var bonus_mult: float = 1.04 if (card.is_graded and (card.is_black_label or card.is_error_certified)) else 1.0
-			open_offer = snappedf(maxf(0.05, anchor * rng.randf_range(float(ccfg.get("buyer_open_min", 0.84)), float(ccfg.get("buyer_open_max", 0.98))) * budget_mult * bonus_mult), 0.01)
-			max_willing = snappedf(maxf(open_offer, anchor * rng.randf_range(float(ccfg.get("buyer_max_min", 1.02)), float(ccfg.get("buyer_max_max", 1.16))) * budget_mult * bonus_mult), 0.01)
+			# El hype de la mesa sube sobre todo el techo del comprador (margen para regatear), no su primera oferta:
+			# aceptar a la primera debe dejar dinero en la mesa.
+			var budget_extra: float = maxf(0.0, budget_mult - 1.0)
+			var open_budget: float = 1.0 + budget_extra * float(ccfg.get("buyer_budget_open_weight", 0.25))
+			var max_budget: float = 1.0 + budget_extra * float(ccfg.get("buyer_budget_max_weight", 0.6))
+			open_offer = snappedf(maxf(0.05, anchor * rng.randf_range(float(ccfg.get("buyer_open_min", 0.84)), float(ccfg.get("buyer_open_max", 0.98))) * open_budget * bonus_mult), 0.01)
+			max_willing = snappedf(maxf(open_offer, anchor * rng.randf_range(float(ccfg.get("buyer_max_min", 1.02)), float(ccfg.get("buyer_max_max", 1.16))) * max_budget * bonus_mult), 0.01)
 			var lowballer: bool = rng.randf() < 0.35
 			claimed_app = snappedf(app_price * (rng.randf_range(0.78, 0.9) if lowballer else 1.0), 0.01)
 			market_val = app_price

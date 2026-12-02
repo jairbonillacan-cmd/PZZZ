@@ -813,9 +813,11 @@ func quick_list_inspected_card() -> Dictionary:
 	if entry == null:
 		career.notify_card_mutated(inst, false)
 		entry = career.inventory.get_entry(uid)
-	var ask_usd: float = snappedf(maxf(0.50, career.estimate_entry_value(entry)), 0.01)
-	if inst.condition != null and not inst.condition.is_authentic() and ask_usd <= 0.50:
-		ask_usd = snappedf(maxf(1.0, inspected_card.card_def.get_base_price(inst.finish) if inspected_card.card_def != null else 1.0), 0.01)
+	# Sin escanear no sabes qué precio ponerle: publicar exige consultar Coleqtr primero.
+	var app_px: float = career.get_known_app_price(inst)
+	if app_px < 0.0:
+		return {"ok": false, "price_usd": 0.0, "reason": "Escanéala con el cel (Tab) antes de publicarla: no sabes a cuánto venderla."}
+	var ask_usd: float = snappedf(maxf(0.50, app_px), 0.01)
 	end_inspection(true)
 	var ok: bool = career.list_card_for_sale(uid, ask_usd)
 	if ok:

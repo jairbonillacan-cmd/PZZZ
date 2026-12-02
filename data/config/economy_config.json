@@ -2,6 +2,8 @@
   "express_grading_fee_mult": 2.0,
   "bulk_5_discount": 0.15,
   "raw_unprotected_sale_penalty": 0.15,
+  "marketplace_fee_pct": 0.11,
+  "marketplace_fee_flat_usd": 0.30,
   "shop_items": [
     {
       "id": "single_pack",

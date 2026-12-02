@@ -639,7 +639,8 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 			var uid: String = entry.get_uid()
 			var card: CardInstance = entry.card
 			var cdef: CardDefinition = card_db.call("get_card_def", card.definition_id) as CardDefinition if card_db != null else null
-			var val_usd: float = career.estimate_entry_value(entry)
+			# Como un vendedor real: el precio de referencia es el de Coleqtr, y solo si ya la escaneaste.
+			var val_usd: float = career.get_known_app_price(card)
 			var is_listed: bool = career.active_listings.has(uid)
 
 			var rp: PanelContainer = PanelContainer.new()
@@ -667,8 +668,8 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 			top.add_child(lbl_n)
 
 			var lbl_v: Label = Label.new()
-			lbl_v.text = "Mercado $%.2f" % val_usd
-			lbl_v.add_theme_color_override("font_color", UiPalette.MINT)
+			lbl_v.text = "%s $%.2f" % [career.get_price_app_name(), val_usd] if val_usd >= 0.0 else "Sin escanear"
+			lbl_v.add_theme_color_override("font_color", UiPalette.MINT if val_usd >= 0.0 else UiPalette.PAPER_MUTED)
 			top.add_child(lbl_v)
 
 			var act_row: HBoxContainer = HBoxContainer.new()
@@ -677,7 +678,7 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 
 			if is_listed:
 				var raw_l: Variant = career.active_listings[uid]
-				var ask_p: float = float((raw_l as Dictionary).get("asking_price_usd", val_usd)) if raw_l is Dictionary else val_usd
+				var ask_p: float = float((raw_l as Dictionary).get("asking_price_usd", 0.0)) if raw_l is Dictionary else 0.0
 				var tag_l: Label = Label.new()
 				tag_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				tag_l.text = "PUBLICADA a $%.2f — Esperando ofertas" % ask_p
@@ -689,6 +690,14 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 				btn_un.text = "Retirar"
 				btn_un.pressed.connect(_on_unlist_pressed.bind(uid))
 				act_row.add_child(btn_un)
+			elif val_usd < 0.0:
+				var b_scan: Button = Button.new()
+				b_scan.text = "Escanear con %s para ponerle precio" % career.get_price_app_name()
+				b_scan.pressed.connect(func() -> void:
+					career.scan_card_price(card)
+					refresh_view()
+				)
+				act_row.add_child(b_scan)
 			else:
 				var p95: float = snappedf(maxf(0.50, val_usd * 0.95), 0.01)
 				var p100: float = snappedf(maxf(0.50, val_usd), 0.01)
@@ -750,14 +759,22 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 			top_o.add_child(b_lbl)
 
 			var off_usd: float = float(off.get("offered_usd", 0.0))
-			var mkt_usd: float = maxf(0.01, float(off.get("market_val_usd", off_usd)))
-			var pct_vs_mkt: int = roundi(((off_usd / mkt_usd) - 1.0) * 100.0)
-			var pct_sign: String = "+" if pct_vs_mkt >= 0 else ""
+			var card_db_o: Node = get_node_or_null("/root/CardDatabase")
+			var econ_cfg: Dictionary = card_db_o.call("get_economy_config") if card_db_o != null else {}
+			var net_usd: float = float(MarketService.marketplace_net(off_usd, econ_cfg).get("net_usd", off_usd))
+			# Solo se compara contra el mercado si la carta ya está escaneada en Coleqtr.
+			var off_entry: InventoryEntry = career.inventory.get_entry(str(off.get("uid", "")))
+			var app_px: float = career.get_known_app_price(off_entry.card) if (off_entry != null and off_entry.card != null) else -1.0
 
 			var o_amt: Label = Label.new()
-			o_amt.text = "$%.2f (%s%d%%)" % [off_usd, pct_sign, pct_vs_mkt]
+			if app_px > 0.0:
+				var pct_vs_app: int = roundi(((off_usd / app_px) - 1.0) * 100.0)
+				o_amt.text = "$%.2f (%s%d%% vs %s) · recibes $%.2f" % [off_usd, "+" if pct_vs_app >= 0 else "", pct_vs_app, career.get_price_app_name(), net_usd]
+				o_amt.add_theme_color_override("font_color", UiPalette.MINT if pct_vs_app >= 0 else UiPalette.LAMP)
+			else:
+				o_amt.text = "$%.2f · recibes $%.2f" % [off_usd, net_usd]
+				o_amt.add_theme_color_override("font_color", UiPalette.PAPER)
 			o_amt.add_theme_font_size_override("font_size", 15)
-			o_amt.add_theme_color_override("font_color", UiPalette.MINT if pct_vs_mkt >= 0 else UiPalette.LAMP)
 			top_o.add_child(o_amt)
 
 			var r_lbl: Label = Label.new()

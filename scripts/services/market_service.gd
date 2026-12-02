@@ -240,7 +240,9 @@ static func accept_offer(
 			"reason": "¡DISPUTA DE AUTENTICIDAD! %s detectó %s en %s: $0.00 pagados y -4 Reputación." % [buyer_lbl, flag_lbl, card_lbl],
 		}
 
-	var payout: float = float(offer.get("offered_usd", 0.0))
+	var gross: float = float(offer.get("offered_usd", 0.0))
+	var fees: Dictionary = marketplace_net(gross, economy_cfg)
+	var payout: float = float(fees["net_usd"])
 	var damaged_in_mail: bool = false
 	if not entry.card.is_graded and entry.card.protection == "raw":
 		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -261,7 +263,7 @@ static func accept_offer(
 	profile.cards_sold_total += 1
 	profile.reputation_points += 1 if not damaged_in_mail else 0
 
-	var msg: String = "Vendida %s por $%.2f a %s." % [card_lbl, payout, buyer_lbl]
+	var msg: String = "Vendida %s a %s: $%.2f ($%.2f − $%.2f de comisión)." % [card_lbl, buyer_lbl, payout, gross, float(fees["fee_usd"])]
 	if damaged_in_mail:
 		msg = "Vendida %s por $%.2f (-15%% reclamo por envío sin funda/toploader)." % [card_lbl, payout]
 
@@ -269,9 +271,19 @@ static func accept_offer(
 		"ok": true,
 		"uid": uid,
 		"payout_usd": payout,
+		"gross_usd": gross,
+		"fee_usd": float(fees["fee_usd"]),
 		"damaged_in_mail": damaged_in_mail,
 		"reason": msg,
 	}
+
+
+## Comisión del marketplace en línea (porcentaje + cargo fijo por envío), como las plataformas reales.
+static func marketplace_net(gross_usd: float, economy_cfg: Dictionary) -> Dictionary:
+	var pct: float = clampf(float(economy_cfg.get("marketplace_fee_pct", 0.0)), 0.0, 0.5)
+	var flat: float = maxf(0.0, float(economy_cfg.get("marketplace_fee_flat_usd", 0.0)))
+	var fee: float = snappedf(minf(gross_usd, gross_usd * pct + flat), 0.01)
+	return {"gross_usd": gross_usd, "fee_usd": fee, "net_usd": snappedf(maxf(0.0, gross_usd - fee), 0.01)}
 
 
 static func generate_daily_raw_prospects(
