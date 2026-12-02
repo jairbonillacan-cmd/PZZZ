@@ -173,6 +173,7 @@ func _day_blind() -> void:
 func _day_dealer() -> void:
 	_unbox_ready()
 	_buy_packs_with_spare_cash(120.0)
+	_hunt_raw_prospects()
 	_open_all_packs()
 	_career.sell_duplicate_bulk(4.0)
 	if _career.profile.toploaders < 4 and _career.profile.cash_usd > 60.0:
@@ -225,6 +226,30 @@ func _day_dealer() -> void:
 	if _career.profile.current_day % 7 == 6:
 		_run_convention(true)
 
+
+
+## Caza Raw del mercado: el dealer revisa con lupa/UV y solo compra si gradeada deja margen tras tarifa y comisión.
+func _hunt_raw_prospects() -> void:
+	var pca_cfg: Dictionary = _card_db.call("get_grading_config", "PCA")
+	var econ_cfg: Dictionary = _card_db.call("get_economy_config")
+	var fee_pct: float = float(econ_cfg.get("marketplace_fee_pct", 0.0))
+	for pr: Dictionary in _career.ensure_daily_prospects():
+		if bool(pr.get("purchased", false)):
+			continue
+		var inst: CardInstance = CardInstance.from_dict(pr.get("card_dict", {}) as Dictionary)
+		if inst.condition != null and not inst.condition.is_authentic():
+			continue
+		var cdef: CardDefinition = _card_db.call("get_card_def", inst.definition_id) as CardDefinition
+		var probe: CardInstance = CardInstance.from_dict(inst.to_dict())
+		GradingService.apply_grade_to_card(probe, pca_cfg)
+		var graded_val: float = GradingService.estimate_value_usd(probe, cdef, pca_cfg)
+		var ask: float = float(pr.get("asking_price_usd", 0.0))
+		var profit: float = graded_val * (1.0 - fee_pct) - 15.0 - ask
+		if profit > 6.0 and _career.profile.cash_usd > ask + RESERVE_USD + 15.0:
+			var r: Dictionary = _career.purchase_raw_prospect(str(pr.get("prospect_id", "")))
+			if bool(r.get("ok", false)):
+				_stats["hunts"] = int(_stats.get("hunts", 0)) + 1
+				_stats["hunt_spent"] = float(_stats.get("hunt_spent", 0.0)) + ask
 
 # ---------------------------------------------------------------------------
 # Convención
@@ -450,6 +475,7 @@ func _print_report(finals: Dictionary) -> void:
 			gn += float(d2["graded"])
 			on += float(d2["online_sales"])
 		var n: float = float(arr2.size())
+		print("%s: caza raw %.1f compras ($%.2f)" % [strat, _sum_key(arr2, "hunts") / n, _sum_key(arr2, "hunt_spent") / n])
 		print("%s: compras a visitantes %.1f (pagado $%.2f vs valor real $%.2f → margen %s$%.2f) | ventas en mesa %.1f ($%.2f, %.0f%% de la app) | gradeadas %.1f (tarifas $%.2f) | ventas online $%.2f" % [
 			strat, wn / n, wp / n, wt / n, "+" if wt >= wp else "−", absf(wt - wp) / n,
 			bn / n, bs / n, (bs / maxf(ba, 0.01)) * 100.0, gn / n, gf / n, on / n,
@@ -477,6 +503,13 @@ func _print_pack_ev() -> void:
 		print("EV sobre %s: prom $%.2f · mediana $%.2f · p90 $%.2f · precio $%.2f · %d%% de sobres valen más que su precio" % [
 			set_id, _avg(vals), vals[vals.size() / 2], vals[int(vals.size() * 0.9)], price, roundi(100.0 * above / vals.size()),
 		])
+
+
+func _sum_key(arr: Array, key: String) -> float:
+	var s: float = 0.0
+	for r: Variant in arr:
+		s += float((r as Dictionary).get(key, 0.0))
+	return s
 
 
 func _avg(a: Array[float]) -> float:
