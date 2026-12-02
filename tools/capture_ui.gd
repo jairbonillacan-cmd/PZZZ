@@ -32,6 +32,11 @@ func _initialize() -> void:
 				quit(1)
 				return
 			_career.isolate_from_player_saves()
+			var cap_args: PackedStringArray = OS.get_cmdline_user_args()
+			var app_s: AppSettingsManager = root.get_node_or_null("AppSettings") as AppSettingsManager
+			if app_s != null:
+				# Segundo argumento opcional: escala de interfaz a capturar (sin guardarla en settings.json).
+				app_s.set_ui_scale(float(cap_args[1]) if cap_args.size() > 1 else 1.0, false)
 			_career.begin_fresh_showcase_session()
 			_career.set_sandbox_free_mode(true)
 			_room = (load("res://scenes/room/desk_room.tscn") as PackedScene).instantiate()

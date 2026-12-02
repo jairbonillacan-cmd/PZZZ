@@ -13,6 +13,8 @@ var _fov_slider: HSlider = null
 var _fov_value_label: Label = null
 var _vol_slider: HSlider = null
 var _vol_value_label: Label = null
+var _ui_scale_slider: HSlider = null
+var _ui_scale_value_label: Label = null
 var _bob_check: CheckButton = null
 var _smooth_check: CheckButton = null
 var _invert_y_check: CheckButton = null
@@ -64,6 +66,9 @@ func sync_from_settings() -> void:
 	if _vol_slider != null:
 		_vol_slider.value = app_settings.master_volume_linear * 100.0
 		_vol_value_label.text = "%d%%" % roundi(app_settings.master_volume_linear * 100.0)
+	if _ui_scale_slider != null:
+		_ui_scale_slider.value = app_settings.ui_scale * 100.0
+		_ui_scale_value_label.text = "%d%%" % roundi(app_settings.ui_scale * 100.0)
 	if _bob_check != null:
 		_bob_check.button_pressed = app_settings.head_bob_enabled
 	if _smooth_check != null:
@@ -174,6 +179,31 @@ func _build_ui() -> void:
 	_vol_value_label.custom_minimum_size = Vector2(52.0, 0.0)
 	_vol_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	v_row.add_child(_vol_value_label)
+
+	# 4b. Tamaño de la interfaz (se aplica al soltar para que el panel no salte mientras se arrastra)
+	var u_row: HBoxContainer = _make_row("Tamaño de la Interfaz:")
+	vbox.add_child(u_row)
+	_ui_scale_slider = HSlider.new()
+	_ui_scale_slider.min_value = AppSettingsManager.UI_SCALE_MIN * 100.0
+	_ui_scale_slider.max_value = AppSettingsManager.UI_SCALE_MAX * 100.0
+	_ui_scale_slider.step = 5.0
+	_ui_scale_slider.custom_minimum_size = Vector2(165.0, 0.0)
+	_ui_scale_slider.value_changed.connect(func(v: float) -> void:
+		if _ui_scale_value_label != null:
+			_ui_scale_value_label.text = "%d%%" % roundi(v)
+	)
+	_ui_scale_slider.drag_ended.connect(func(_changed: bool) -> void:
+		if _is_syncing:
+			return
+		var app_s: AppSettingsManager = get_node_or_null("/root/AppSettings") as AppSettingsManager
+		if app_s != null:
+			app_s.set_ui_scale(_ui_scale_slider.value / 100.0)
+	)
+	u_row.add_child(_ui_scale_slider)
+	_ui_scale_value_label = Label.new()
+	_ui_scale_value_label.custom_minimum_size = Vector2(52.0, 0.0)
+	_ui_scale_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	u_row.add_child(_ui_scale_value_label)
 
 	# 5. Head-bob, suavizado, eje Y y FPS
 	var b_row: HBoxContainer = _make_row("Balanceo de Cámara al Caminar:")

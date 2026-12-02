@@ -19,6 +19,11 @@ var camera_smoothing_enabled: bool = true
 var invert_y_axis: bool = false
 var master_volume_linear: float = 0.85
 var show_fps_counter: bool = false
+## Escala de toda la interfaz 2D (HUD, modales, cel). 1.0 = diseño base 1920x1080.
+var ui_scale: float = 1.0
+
+const UI_SCALE_MIN: float = 0.85
+const UI_SCALE_MAX: float = 1.30
 
 
 func _ready() -> void:
@@ -28,6 +33,7 @@ func _ready() -> void:
 		load_settings(DEFAULT_SETTINGS_PATH)
 	_apply_master_volume()
 	_apply_window_icon()
+	_apply_ui_scale()
 
 
 func set_quality_preset(preset: int, persist: bool = true) -> void:
@@ -82,6 +88,14 @@ func set_show_fps_counter(enabled: bool, persist: bool = true) -> void:
 func set_master_volume_linear(linear_val: float, persist: bool = true) -> void:
 	master_volume_linear = clampf(linear_val, 0.0, 1.0)
 	_apply_master_volume()
+	if persist and DisplayServer.get_name() != "headless":
+		save_settings(DEFAULT_SETTINGS_PATH)
+	_emit_settings_changed()
+
+
+func set_ui_scale(value: float, persist: bool = true) -> void:
+	ui_scale = clampf(snappedf(value, 0.05), UI_SCALE_MIN, UI_SCALE_MAX)
+	_apply_ui_scale()
 	if persist and DisplayServer.get_name() != "headless":
 		save_settings(DEFAULT_SETTINGS_PATH)
 	_emit_settings_changed()
@@ -184,6 +198,7 @@ func save_settings(path: String = DEFAULT_SETTINGS_PATH) -> bool:
 		"invert_y_axis": invert_y_axis,
 		"master_volume_linear": master_volume_linear,
 		"show_fps_counter": show_fps_counter,
+		"ui_scale": ui_scale,
 	}
 	var json_text: String = JSON.stringify(payload, "\t")
 	var tmp_path: String = path + ".tmp"
@@ -226,6 +241,7 @@ func load_settings(path: String = DEFAULT_SETTINGS_PATH) -> bool:
 	invert_y_axis = bool(data.get("invert_y_axis", invert_y_axis))
 	master_volume_linear = clampf(float(data.get("master_volume_linear", master_volume_linear)), 0.0, 1.0)
 	show_fps_counter = bool(data.get("show_fps_counter", show_fps_counter))
+	ui_scale = clampf(float(data.get("ui_scale", ui_scale)), UI_SCALE_MIN, UI_SCALE_MAX)
 	_apply_master_volume()
 	return true
 
@@ -241,6 +257,12 @@ func _apply_master_volume() -> void:
 	else:
 		AudioServer.set_bus_mute(bus_idx, false)
 		AudioServer.set_bus_volume_db(bus_idx, linear_to_db(master_volume_linear))
+
+
+func _apply_ui_scale() -> void:
+	if DisplayServer.get_name() == "headless" or not is_inside_tree():
+		return
+	get_tree().root.content_scale_factor = ui_scale
 
 
 func _apply_window_icon() -> void:

@@ -22,6 +22,35 @@ func _init(bar_name: String = "ActionBar", bottom_offset: float = 22.0) -> void:
 	add_child(_hbox)
 
 
+const EDGE_MARGIN: float = 16.0
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_ENTER_TREE:
+			var vp: Viewport = get_viewport()
+			if vp != null and not vp.size_changed.is_connected(_fit_to_viewport):
+				vp.size_changed.connect(_fit_to_viewport)
+		NOTIFICATION_EXIT_TREE:
+			var vp_exit: Viewport = get_viewport()
+			if vp_exit != null and vp_exit.size_changed.is_connected(_fit_to_viewport):
+				vp_exit.size_changed.disconnect(_fit_to_viewport)
+		NOTIFICATION_RESIZED, NOTIFICATION_VISIBILITY_CHANGED:
+			_fit_to_viewport()
+
+
+## Con escalas de interfaz grandes la barra puede no caber: se encoge uniformemente desde su centro inferior.
+func _fit_to_viewport() -> void:
+	if not is_inside_tree():
+		return
+	var avail: float = get_viewport_rect().size.x - EDGE_MARGIN * 2.0
+	var need: float = size.x
+	var s: float = clampf(avail / need, 0.5, 1.0) if need > 1.0 else 1.0
+	pivot_offset = Vector2(size.x * 0.5, size.y)
+	if not is_equal_approx(scale.x, s):
+		scale = Vector2(s, s)
+
+
 func add_action(id: String, key: String, label: String, on_pressed: Callable, variant: String = "default") -> HudKeyButton:
 	var btn: HudKeyButton = HudKeyButton.new(key, label, variant)
 	btn.name = "Btn_%s" % id

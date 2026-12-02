@@ -39,6 +39,7 @@ func _initialize() -> void:
 	await _test_tcg_shop_and_rip_it_gameplay_ux()
 	await _test_coleqtr_price_app_and_dealer_conventions()
 	_test_guided_first_day_tutorial_milestones()
+	_test_ui_scale_setting_clamps_and_persists()
 	await _test_audit_fixes_and_regressions()
 	await _test_3d_lifecycle_and_ui_state_regressions()
 
@@ -3677,3 +3678,26 @@ func _test_guided_first_day_tutorial_milestones() -> void:
 	)
 	career.enforce_costs_in_headless = false
 	career.reset_career(false)
+
+func _test_ui_scale_setting_clamps_and_persists() -> void:
+	var app_s: AppSettingsManager = root.get_node_or_null("AppSettings") as AppSettingsManager
+	if app_s == null:
+		return
+	var prev: float = app_s.ui_scale
+	app_s.set_ui_scale(2.0, false)
+	var clamped_hi: bool = is_equal_approx(app_s.ui_scale, AppSettingsManager.UI_SCALE_MAX)
+	app_s.set_ui_scale(0.4, false)
+	var clamped_lo: bool = is_equal_approx(app_s.ui_scale, AppSettingsManager.UI_SCALE_MIN)
+	app_s.set_ui_scale(1.17, false)
+	var snapped_ok: bool = is_equal_approx(app_s.ui_scale, 1.15)
+	var path: String = "user://test_settings_ui_scale.json"
+	app_s.save_settings(path)
+	app_s.set_ui_scale(1.0, false)
+	var loaded: bool = app_s.load_settings(path)
+	var restored_ok: bool = is_equal_approx(app_s.ui_scale, 1.15)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	app_s.set_ui_scale(prev, false)
+	_assert_true(
+		clamped_hi and clamped_lo and snapped_ok and loaded and restored_ok,
+		"Tamaño de interfaz: se limita a 85–130%, redondea a pasos de 5% y persiste en settings.json"
+	)
