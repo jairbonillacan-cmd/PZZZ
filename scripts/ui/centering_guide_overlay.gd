@@ -161,5 +161,5 @@ func _draw() -> void:
 	draw_string(font, Vector2(size.x * 0.5 - 320.0, ty), caption, HORIZONTAL_ALIGNMENT_CENTER, 640.0, 13, Color(1.0, 0.96, 0.84, 0.92))
 
 	if not ratio_hint.is_empty():
-		var by_pos: float = minf(size.y - 110.0, outer_rect.end.y + 14.0) + font.get_ascent(13)
+		var by_pos: float = minf(size.y - 236.0, outer_rect.end.y + 14.0) + font.get_ascent(13)
 		draw_string(font, Vector2(size.x * 0.5 - 360.0, by_pos), ratio_hint, HORIZONTAL_ALIGNMENT_CENTER, 720.0, 13, Color(0.58, 0.95, 0.78, 0.95))

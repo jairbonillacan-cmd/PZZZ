@@ -23,6 +23,7 @@ const CASE_SLOT_POSITIONS: Array[Vector3] = [
 const DEFAULT_UV_LIGHT_LOCAL_POS: Vector3 = Vector3(-0.35, 1.35, 0.55)
 
 static var _mats: Dictionary = {}
+static var _box_meshes: Dictionary = {}
 
 var _camera_anchor: Marker3D = null
 var _neighbor_anchors: Array[Marker3D] = []
@@ -70,6 +71,7 @@ var _idle_time: float = 0.0
 
 static func clear_caches() -> void:
 	_mats.clear()
+	_box_meshes.clear()
 
 
 func _ready() -> void:
@@ -1265,10 +1267,8 @@ func _add_static_collider_box(node_name: String, sz: Vector3, pos: Vector3, mat:
 func _add_box_to(parent_node: Node, node_name: String, sz: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	mi.name = node_name
-	var bm: BoxMesh = BoxMesh.new()
-	bm.size = sz
-	bm.material = mat
-	mi.mesh = bm
+	mi.mesh = _get_shared_box_mesh(sz)
+	mi.set_surface_override_material(0, mat)
 	mi.position = pos
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent_node.add_child(mi)
@@ -1278,15 +1278,24 @@ func _add_box_to(parent_node: Node, node_name: String, sz: Vector3, pos: Vector3
 func _add_box(node_name: String, sz: Vector3, pos: Vector3, mat: Material, cast_sh: bool) -> MeshInstance3D:
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	mi.name = node_name
-	var bm: BoxMesh = BoxMesh.new()
-	bm.size = sz
-	bm.material = mat
-	mi.mesh = bm
+	mi.mesh = _get_shared_box_mesh(sz)
+	mi.set_surface_override_material(0, mat)
 	mi.position = pos
 	if not cast_sh:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	return mi
+
+
+static func _get_shared_box_mesh(sz: Vector3) -> BoxMesh:
+	var key: String = "%d_%d_%d" % [roundi(sz.x * 1000.0), roundi(sz.y * 1000.0), roundi(sz.z * 1000.0)]
+	var ex: Variant = _box_meshes.get(key, null)
+	if ex is BoxMesh:
+		return ex as BoxMesh
+	var bm: BoxMesh = BoxMesh.new()
+	bm.size = sz
+	_box_meshes[key] = bm
+	return bm
 
 
 func _get_mat(key: String, col: Color, rough: float, metal: float) -> StandardMaterial3D:

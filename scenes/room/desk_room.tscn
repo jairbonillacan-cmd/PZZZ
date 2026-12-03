@@ -1,4 +1,4 @@
-[gd_scene load_steps=60 format=3]
+[gd_scene load_steps=61 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/hybrid_player_controller.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/interactables/desk_lamp.gd" id="2_lamp"]
@@ -199,8 +199,14 @@ top_radius = 0.011
 bottom_radius = 0.012
 height = 0.29
 
+[sub_resource type="StandardMaterial3D" id="Mat_lamp_shade"]
+cull_mode = 2
+albedo_color = Color(0.145098, 0.156863, 0.180392, 1)
+metallic = 0.65
+roughness = 0.35
+
 [sub_resource type="CylinderMesh" id="Mesh_lamp_shade"]
-material = SubResource("Mat_metal_dark")
+material = SubResource("Mat_lamp_shade")
 top_radius = 0.032
 bottom_radius = 0.105
 height = 0.13

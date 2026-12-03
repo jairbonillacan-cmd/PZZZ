@@ -19,6 +19,8 @@ uniform vec4 scratch_severities = vec4(0.0);
 varying vec3 v_tangent_vs;
 varying vec3 v_binormal_vs;
 varying vec3 v_foil_mask;
+varying vec4 v_cosmos_data; // x=swirl_base, y=orbs_sum, z=star_mask, w=star_phase
+varying float v_has_scratch_pixel;
 
 const float INV_PI = 0.318309886;
 
@@ -140,6 +142,7 @@ void fragment() {
 	}
 	float rough = 0.34 + wear_scuff * 0.32;
 	float metal = 0.03;
+	v_cosmos_data = vec4(0.0);
 
 	if (finish_mode == 1) {
 		rough = mix(0.32, 0.20, mask.g) + wear_scuff * 0.28;
@@ -160,8 +163,23 @@ void fragment() {
 		float area = max(mask.r, max(mask.g * 0.45, mask.b * 0.40));
 		rough = mix(0.28, 0.14, area) + wear_scuff * 0.22;
 		metal = mix(0.08, 0.50, area);
+		// Precalcular componentes dependientes solo de UV una vez por píxel (en vez de por cada luz)
+		vec2 uv_a = vec2(UV.x, UV.y * 1.39);
+		vec2 sp = uv_a - vec2(0.52, 0.56);
+		float swirl_base = atan(sp.y, sp.x) * 3.0 + length(sp) * 16.0;
+		vec2 cell1 = floor(uv_a * 11.0);
+		vec2 f1 = fract(uv_a * 11.0) - vec2(0.5);
+		float h1 = hash21(cell1);
+		float orb1 = smoothstep(0.36, 0.10, length(f1 - (vec2(h1, fract(h1 * 17.3)) - 0.5) * 0.36)) * step(0.42, h1);
+		vec2 cell2 = floor(uv_a * 22.0 + vec2(4.7, 2.3));
+		vec2 f2 = fract(uv_a * 22.0 + vec2(4.7, 2.3)) - vec2(0.5);
+		float h2 = hash21(cell2);
+		float orb2 = smoothstep(0.32, 0.08, length(f2)) * step(0.68, h2);
+		float star_mask = step(0.94, hash21(floor(uv_a * 72.0)));
+		v_cosmos_data = vec4(swirl_base, 0.78 * orb1 + 0.58 * orb2, star_mask, h1 * 19.0);
 	}
 
+	v_has_scratch_pixel = 0.0;
 	if (scratch_count > 0) {
 		for (int i = 0; i < 4; i++) {
 			if (i >= scratch_count) break;
@@ -169,6 +187,9 @@ void fragment() {
 			float is_pl = 0.0;
 			float g = eval_scratch_groove(UV, scratch_data[i], unused_perp, is_pl);
 			float sev = get_vec4_comp(scratch_severities, i);
+			if (g > 0.001 && sev > 0.001) {
+				v_has_scratch_pixel = 1.0;
+			}
 			rough = clamp(rough + g * sev * 0.16 * (1.0 - is_pl * 0.92), 0.10, 0.95);
 		}
 	}
@@ -277,31 +298,16 @@ void light() {
 				float gold_glint = pow(ndh, 5.5) * (0.45 + 0.65 * etch_ridges);
 				holo_spec = gold_tint * area * gold_glint * 0.95;
 			} else if (finish_mode == 5) {
-				// Cosmos Holo: espiral galáctica + orbes holográficos circulares bicapa + estrellas
+				// Cosmos Holo: reutiliza patrón galáctico/orbes/estrellas precalculado en fragment()
 				float area = max(mask.r, max(mask.g * 0.26, mask.b * 0.14));
-				vec2 uv_a = vec2(UV.x, UV.y * 1.39);
-				vec2 sp = uv_a - vec2(0.52, 0.56);
-				float r_sp = length(sp);
-				float a_sp = atan(sp.y, sp.x);
-				float swirl = 0.5 + 0.5 * sin(a_sp * 3.0 + r_sp * 16.0 - holo_phase * 2.2);
-
-				vec2 cell1 = floor(uv_a * 11.0);
-				vec2 f1 = fract(uv_a * 11.0) - vec2(0.5);
-				float h1 = hash21(cell1);
-				float orb1 = smoothstep(0.36, 0.10, length(f1 - (vec2(h1, fract(h1 * 17.3)) - 0.5) * 0.36)) * step(0.42, h1);
-
-				vec2 cell2 = floor(uv_a * 22.0 + vec2(4.7, 2.3));
-				vec2 f2 = fract(uv_a * 22.0 + vec2(4.7, 2.3)) - vec2(0.5);
-				float h2 = hash21(cell2);
-				float orb2 = smoothstep(0.32, 0.08, length(f2)) * step(0.68, h2);
-
-				float star = step(0.94, hash21(floor(uv_a * 72.0))) * (0.5 + 0.5 * sin(holo_phase * 8.0 + h1 * 19.0));
+				float swirl = 0.5 + 0.5 * sin(v_cosmos_data.x - holo_phase * 2.2);
+				float star = v_cosmos_data.z * (0.5 + 0.5 * sin(holo_phase * 8.0 + v_cosmos_data.w));
 				vec3 cosmos_prism = mix(
 					spectral_rainbow(holo_phase * 1.35 + swirl * 0.75 + UV.y * 1.1),
 					vec3(0.42, 0.84, 1.0),
 					0.24
 				);
-				float orb_flash = pow(ndh, 6.2) * (0.22 + 0.38 * swirl + 0.78 * orb1 + 0.58 * orb2 + 1.05 * star);
+				float orb_flash = pow(ndh, 6.2) * (0.22 + 0.38 * swirl + v_cosmos_data.y + 1.05 * star);
 				holo_spec = cosmos_prism * area * orb_flash * 0.72;
 			}
 
@@ -311,7 +317,7 @@ void light() {
 		}
 
 		// Print lines rectas de imprenta (invisibles de frente, destellan al inclinar) y rayones diagonales de uso
-		if (scratch_count > 0) {
+		if (scratch_count > 0 && v_has_scratch_pixel > 0.5) {
 			for (int i = 0; i < 4; i++) {
 				if (i >= scratch_count) break;
 				vec2 perp_dir = vec2(0.0, 1.0);

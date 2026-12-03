@@ -53,3 +53,4 @@ func configure(context_tag: String, asking_price: float) -> void:
 	_btn_buy.visible = show_primary
 	_btn_buy.set_label(primary_label)
 	_btn_buy.set_badge("$%.2f" % asking_price)
+	reset_size()

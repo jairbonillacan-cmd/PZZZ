@@ -391,6 +391,12 @@ static func _element_short(element: String) -> String:
 			return "MET"
 		"dragon":
 			return "DRA"
+		"fighting":
+			return "LUC"
+		"darkness":
+			return "OSC"
+		"none", "":
+			return "—"
 	return "INC"
 
 
@@ -576,16 +582,23 @@ class FrontCanvas extends Control:
 			stage_rect.size.x
 		)
 
+		var hp_str: String = "PS %d" % _def.hp
+		var hp_w: float = font.get_string_size(hp_str, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 20).x
+		var max_name_w: float = maxf(80.0, header_rect.size.x - 88.0 - 42.0 - hp_w - 10.0)
+		var name_sz: int = 24
+		while name_sz > 14 and font.get_string_size(_def.name, HORIZONTAL_ALIGNMENT_LEFT, -1.0, name_sz).x > max_name_w:
+			name_sz -= 1
 		CardFaceRenderer._draw_text_top(
 			self,
 			font,
-			Vector2(header_rect.position.x + 88.0, header_rect.position.y + 6.0),
+			Vector2(header_rect.position.x + 88.0, header_rect.position.y + 6.0 + float(24 - name_sz) * 0.45),
 			_def.name,
-			24,
-			text_col
+			name_sz,
+			text_col,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			max_name_w
 		)
 
-		var hp_str: String = "PS %d" % _def.hp
 		CardFaceRenderer._draw_text_top(
 			self,
 			font,
@@ -751,14 +764,26 @@ class FrontCanvas extends Control:
 			var col: Color = c1.darkened(0.28).lerp(c2.darkened(0.1), t)
 			draw_rect(Rect2(rect.position.x, rect.position.y + float(i) * step_h, rect.size.x, step_h + 1.0), col, true)
 
-		var center: Vector2 = rect.position + Vector2(rect.size.x * 0.5, rect.size.y * (0.38 if full_bleed else 0.52))
-		var base_r: float = minf(rect.size.x, rect.size.y) * (0.28 if full_bleed else 0.34)
+		var center: Vector2 = rect.position + Vector2(rect.size.x * 0.5, rect.size.y * (0.38 if full_bleed else 0.51))
+		var base_r: float = minf(rect.size.x, rect.size.y) * (0.28 if full_bleed else 0.30)
 
-		# Rayos astrales de energía
+		# Rayos astrales de energía recortados al cuadro de arte (sin invadir marco ni cabecera)
 		var ray_count: int = 12
+		var clip_rect: Rect2 = rect.grow(-2.0)
 		for r_i: int in range(ray_count):
 			var ang: float = (float(r_i) / float(ray_count)) * TAU + rng.randf_range(-0.1, 0.1)
-			var p_end: Vector2 = center + Vector2(cos(ang), sin(ang)) * base_r * 1.9
+			var dir: Vector2 = Vector2(cos(ang), sin(ang))
+			var max_len: float = base_r * 1.9
+			if not full_bleed:
+				if dir.x > 0.0001:
+					max_len = minf(max_len, (clip_rect.end.x - center.x) / dir.x)
+				elif dir.x < -0.0001:
+					max_len = minf(max_len, (clip_rect.position.x - center.x) / dir.x)
+				if dir.y > 0.0001:
+					max_len = minf(max_len, (clip_rect.end.y - center.y) / dir.y)
+				elif dir.y < -0.0001:
+					max_len = minf(max_len, (clip_rect.position.y - center.y) / dir.y)
+			var p_end: Vector2 = center + dir * maxf(4.0, max_len)
 			draw_line(center, p_end, Color(c2.r, c2.g, c2.b, 0.22), 8.0)
 
 		# Halo prismático detrás de la criatura

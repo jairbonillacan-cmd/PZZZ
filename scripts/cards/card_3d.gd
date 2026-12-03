@@ -53,6 +53,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_is_flipping = false
 	_kill_motion_tweens()
 	_kill_protection_tween()
 	var events: Node = get_node_or_null("/root/GameEvents")
@@ -475,7 +476,10 @@ func stand_on_shelf(stand_global_tf: Transform3D, instant: bool = false) -> void
 	rest_position = stand_global_tf.origin
 
 	if instant or DisplayServer.get_name() == "headless" or not is_inside_tree():
-		global_transform = stand_global_tf
+		if is_inside_tree():
+			global_transform = stand_global_tf
+		else:
+			transform = stand_global_tf
 		return
 
 	_is_flipping = true
@@ -664,6 +668,12 @@ func _kill_protection_tween() -> void:
 	if _protection_tween != null and _protection_tween.is_valid():
 		_protection_tween.kill()
 	_protection_tween = null
+	if _sleeve_node != null and is_instance_valid(_sleeve_node):
+		_sleeve_node.position = Vector3.ZERO
+	if _toploader_node != null and is_instance_valid(_toploader_node):
+		_toploader_node.position = Vector3.ZERO
+	if _slab_node != null and is_instance_valid(_slab_node):
+		_slab_node.scale = Vector3.ONE
 
 
 func _emit_summary() -> void:

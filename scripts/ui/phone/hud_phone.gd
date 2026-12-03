@@ -110,13 +110,26 @@ func _notification(what: int) -> void:
 			var vp: Viewport = get_viewport()
 			if vp != null and not vp.size_changed.is_connected(_reposition):
 				vp.size_changed.connect(_reposition)
+			var events: Node = get_node_or_null("/root/GameEvents")
+			if events != null and events.has_signal("day_advanced") and not events.is_connected("day_advanced", _on_day_advanced):
+				events.connect("day_advanced", _on_day_advanced)
 			_reposition()
 		NOTIFICATION_EXIT_TREE:
 			var vp_exit: Viewport = get_viewport()
 			if vp_exit != null and vp_exit.size_changed.is_connected(_reposition):
 				vp_exit.size_changed.disconnect(_reposition)
+			var events_exit: Node = get_node_or_null("/root/GameEvents")
+			if events_exit != null and events_exit.has_signal("day_advanced") and events_exit.is_connected("day_advanced", _on_day_advanced):
+				events_exit.disconnect("day_advanced", _on_day_advanced)
 		NOTIFICATION_RESIZED:
 			_reposition()
+
+
+func _on_day_advanced(new_day: int, _weekday_name: String, _arrived_orders: int, _new_offers: int) -> void:
+	if _clock != null:
+		_clock.text = "Día %d · 21:%02d" % [new_day, (new_day * 7) % 60]
+	if is_open and app != null:
+		app.refresh_for_new_day()
 
 
 func _effective_phone_height() -> float:
@@ -166,6 +179,11 @@ func open_phone(day: int) -> void:
 	_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_tween.tween_property(_frame, "offset_top", -m_bot - eff_h, SLIDE_SECONDS)
 	_tween.tween_property(_frame, "offset_bottom", -m_bot, SLIDE_SECONDS)
+	_tween.chain().tween_callback(func() -> void:
+		_tween = null
+		if is_open:
+			_reposition()
+	)
 
 
 func close_phone() -> void:

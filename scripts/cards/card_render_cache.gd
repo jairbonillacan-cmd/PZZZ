@@ -213,6 +213,7 @@ static func clear_all() -> void:
 	_readbacks_this_frame = 0
 	CardFaceRenderer.clear_caches()
 	SlabLabelRenderer.clear_caches()
+	PackFoilRenderer.clear_caches()
 
 
 static func clear_caches() -> void:

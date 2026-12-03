@@ -48,6 +48,7 @@ func _initialize() -> void:
 	await _test_gameplay_ux_3d_polish_and_audit_wave2()
 	await _test_audit_wave3_forum_colliders_protections_and_ui_regressions()
 	_test_audit_wave4_economy_shaders_audio_and_saves()
+	await _test_audit_wave5_gpu_art_slabs_and_hud_polish()
 
 	CardMeshBuilder.clear_cached_mesh()
 	SlabMeshBuilder.clear_caches()
@@ -4380,3 +4381,92 @@ func _test_audit_wave4_economy_shaders_audio_and_saves() -> void:
 		"last_s16=%d same_pad=%s popup=%s" % [last_s16, str(same_v_pad), str(has_popup_theme)]
 	)
 	career.reset_career(false)
+
+
+func _test_audit_wave5_gpu_art_slabs_and_hud_polish() -> void:
+	var card_db: CardDatabaseManager = root.get_node_or_null("CardDatabase") as CardDatabaseManager
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	var events: Node = root.get_node_or_null("GameEvents")
+	if card_db == null or career == null:
+		return
+
+	# 1. Card3D._kill_protection_tween() restaura transforms de sleeve/toploader/slab y stand_on_shelf fuera del árbol es seguro
+	var cdef: CardDefinition = card_db.get_card_def("gpr_010")
+	var cinst: CardInstance = CardInstance.create_new("w5_c3d", "gpr_010", "set_01_origins", "holo_foil", CardCondition.create_from_params(501, 0.50, 0.50, 0.0, 0.0, 0.0))
+	var card3d: Card3D = Card3D.new()
+	card3d.setup(cdef, cinst)
+	card3d.stand_on_shelf(Transform3D(Basis.IDENTITY, Vector3(0.0, 0.5, 0.0)), true) # fuera del árbol: no debe disparar error ni perder posición
+	var shelf_pos_ok: bool = card3d.transform.origin.distance_to(Vector3(0.0, 0.5, 0.0)) < 0.001
+	root.add_child(card3d)
+	card3d.set_protection_state("penny_sleeve", true)
+	if card3d._sleeve_node != null:
+		card3d._sleeve_node.position = Vector3(0.0, 0.0, 0.055)
+	card3d._kill_protection_tween()
+	var sleeve_reset_ok: bool = card3d._sleeve_node != null and card3d._sleeve_node.position.is_zero_approx()
+	root.remove_child(card3d)
+	card3d.free()
+	_assert_true(
+		shelf_pos_ok and sleeve_reset_ok,
+		"Wave 5: Card3D restaura posición de sleeve al cancelar tween y stand_on_shelf funciona fuera del árbol",
+		"shelf=%s sleeve_reset=%s" % [str(shelf_pos_ok), str(sleeve_reset_ok)]
+	)
+
+	# 2. Caché compartida de BoxMesh en Estudio y Foro + elementos/descriptores de carta y slab
+	StudioPropsBuilder.clear_caches()
+	ConventionBoothBuilder.clear_caches()
+	var sb_a: BoxMesh = StudioPropsBuilder._get_shared_box_mesh(Vector3(0.12, 0.04, 0.08))
+	var sb_b: BoxMesh = StudioPropsBuilder._get_shared_box_mesh(Vector3(0.12, 0.04, 0.08))
+	var cb_a: BoxMesh = ConventionBoothBuilder._get_shared_box_mesh(Vector3(0.25, 0.10, 0.15))
+	var cb_b: BoxMesh = ConventionBoothBuilder._get_shared_box_mesh(Vector3(0.25, 0.10, 0.15))
+	var shared_box_ok: bool = (sb_a == sb_b) and (cb_a == cb_b)
+	var elem_ok: bool = (
+		CardFaceRenderer._element_short("fighting") == "LUC"
+		and CardFaceRenderer._element_short("darkness") == "OSC"
+		and CardFaceRenderer._element_short("none") == "—"
+	)
+	var sc: SlabLabelRenderer.SlabLabelCanvas = SlabLabelRenderer.SlabLabelCanvas.new()
+	var vgs_desc_ok: bool = (
+		sc._extract_vgs_descriptor(6.5) == "EX-MT+"
+		and sc._extract_vgs_descriptor(4.0) == "VG-EX"
+		and sc._extract_vgs_descriptor(2.0) == "GOOD"
+		and sc._extract_vgs_descriptor(1.0) == "POOR"
+	)
+	sc.free()
+	_assert_true(
+		shared_box_ok and elem_ok and vgs_desc_ok,
+		"Wave 5: BoxMesh compartido en Estudio/Foro, _element_short completo y descriptores VGS <= 6.5",
+		"box=%s elem=%s vgs=%s" % [str(shared_box_ok), str(elem_ok), str(vgs_desc_ok)]
+	)
+
+	# 3. HudLoupePanel traduce tokens UV en español y ancla abajo-izquierda sin tapar Dashboard + HudPhone refresca al cambiar de día
+	var loupe: HudLoupePanel = HudLoupePanel.new()
+	root.add_child(loupe)
+	var cf_txt: String = HudLoupePanel.format_authenticity_alert("counterfeit")
+	var ai_txt: String = HudLoupePanel.format_authenticity_alert("altered_ink")
+	var loupe_anchor_ok: bool = is_equal_approx(loupe.anchor_top, 1.0) and is_equal_approx(loupe.offset_top, -124.0)
+	loupe.apply_telemetry({"uv_active": true, "authenticity_alert": "counterfeit", "front_ratio_str": "50/50", "back_ratio_str": "50/50"}, "PCA")
+	var loupe_localized_ok: bool = (
+		loupe._alert.visible
+		and loupe._alert.text == cf_txt
+		and cf_txt.find("Falsificación") >= 0
+		and ai_txt.find("Tinta alterada") >= 0
+		and cf_txt != "counterfeit"
+	)
+	root.remove_child(loupe)
+	loupe.free()
+
+	var phone: HudPhone = HudPhone.new()
+	root.add_child(phone)
+	phone.open_phone(3)
+	if events != null and events.has_signal("day_advanced"):
+		events.emit_signal("day_advanced", 8, "Lunes", 0, 0)
+	var phone_day_ok: bool = phone._clock != null and phone._clock.text.begins_with("Día 8")
+	root.remove_child(phone)
+	phone.free()
+	await process_frame
+
+	_assert_true(
+		loupe_anchor_ok and loupe_localized_ok and phone_day_ok,
+		"Wave 5: HudLoupePanel localiza alertas UV y ancla sin solapar Dashboard; HudPhone refresca reloj al avanzar día",
+		"anchor=%s loc=%s phone=%s" % [str(loupe_anchor_ok), str(loupe_localized_ok), str(phone_day_ok)]
+	)

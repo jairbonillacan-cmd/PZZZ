@@ -121,6 +121,7 @@ func apply_hover(is_hovering: bool, payload: Dictionary) -> bool:
 		parts.append("con polvo")
 	_meta.text = "  ·  ".join(parts)
 	_hint.text = "Clic para inspeccionar" if on_shelf else "Clic voltear  ·  Doble clic / F inspeccionar"
+	reset_size()
 	return true
 
 
@@ -145,7 +146,7 @@ func update_screen_position() -> void:
 	var screen_pt: Vector2 = canvas_xform * cam.unproject_position(anchor_world)
 	var vp_size: Vector2 = get_viewport_rect().size
 	var tag_size: Vector2 = size
-	if tag_size.x < 10.0:
+	if tag_size.x < 10.0 or tag_size.y < 10.0:
 		tag_size = get_combined_minimum_size()
 	var target_pos: Vector2 = Vector2(screen_pt.x - tag_size.x * 0.5, screen_pt.y - tag_size.y - SCREEN_GAP)
 	target_pos.x = clampf(target_pos.x, EDGE_MARGIN, maxf(EDGE_MARGIN, vp_size.x - tag_size.x - EDGE_MARGIN))

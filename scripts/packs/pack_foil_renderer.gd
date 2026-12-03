@@ -5,6 +5,14 @@ extends RefCounted
 const TEX_W: int = 256
 const TEX_H: int = 340
 
+static var _in_flight_packs: Dictionary = {}
+static var _in_flight_placeholders: Dictionary = {}
+
+
+static func clear_caches() -> void:
+	_in_flight_packs.clear()
+	_in_flight_placeholders.clear()
+
 
 static func build_and_apply_pack_texture(
 	owner_node: Node,
@@ -81,9 +89,17 @@ static func _bake_via_subviewport(owner_node: Node, body_mat: StandardMaterial3D
 		body_mat.albedo_texture = fallback
 		return
 
-	# Placeholder seguro en material compartido para nunca dejar un ViewportTexture liberado si el sobre se descarta rápido.
+	# Placeholder seguro compartido para evitar duplicar SubViewports cuando nacen varios sobres del mismo set.
 	if body_mat.albedo_texture == null:
-		body_mat.albedo_texture = _build_cpu_pack_texture(set_id)
+		var ph_v: Variant = _in_flight_placeholders.get(set_id, null)
+		var ph: ImageTexture = ph_v as ImageTexture if ph_v is ImageTexture else _build_cpu_pack_texture(set_id)
+		_in_flight_placeholders[set_id] = ph
+		body_mat.albedo_texture = ph
+
+	if _in_flight_packs.has(set_id):
+		(_in_flight_packs[set_id] as Array).append(body_mat)
+		return
+	_in_flight_packs[set_id] = [body_mat]
 
 	var vp: SubViewport = SubViewport.new()
 	vp.size = Vector2i(TEX_W, TEX_H)
@@ -102,19 +118,28 @@ static func _bake_via_subviewport(owner_node: Node, body_mat: StandardMaterial3D
 
 	await tree.process_frame
 	await tree.process_frame
-	await CardRenderCache.wait_for_readback_slot(tree)
 
+	var baked: ImageTexture = CardRenderCache.get_pack_foil(set_id)
+	if baked == null and is_instance_valid(vp):
+		await CardRenderCache.wait_for_readback_slot(tree)
+		if is_instance_valid(vp):
+			var vp_tex: ViewportTexture = vp.get_texture()
+			if vp_tex != null:
+				var img: Image = vp_tex.get_image()
+				if img != null and not img.is_empty():
+					img.generate_mipmaps()
+					baked = ImageTexture.create_from_image(img)
+					CardRenderCache.set_pack_foil(baked, set_id)
 	if is_instance_valid(vp):
-		var vp_tex: ViewportTexture = vp.get_texture()
-		if vp_tex != null:
-			var img: Image = vp_tex.get_image()
-			if img != null and not img.is_empty():
-				img.generate_mipmaps()
-				var baked: ImageTexture = ImageTexture.create_from_image(img)
-				CardRenderCache.set_pack_foil(baked, set_id)
-				if is_instance_valid(body_mat):
-					body_mat.albedo_texture = baked
 		vp.queue_free()
+
+	var waiters: Array = _in_flight_packs.get(set_id, []) as Array
+	_in_flight_packs.erase(set_id)
+	_in_flight_placeholders.erase(set_id)
+	if baked != null:
+		for mat_v: Variant in waiters:
+			if mat_v is StandardMaterial3D and is_instance_valid(mat_v):
+				(mat_v as StandardMaterial3D).albedo_texture = baked
 
 
 class PackFoilCanvas extends Control:
@@ -140,8 +165,8 @@ class PackFoilCanvas extends Control:
 			var col: Color = col_top.lerp(col_bot, t)
 			draw_rect(Rect2(0.0, float(i) * sh, w, sh + 1.0), col, true)
 
-		# Rayos diagonales metálicos
-		for r: int in range(-4, 12):
+		# Rayos diagonales metálicos cubriendo toda la cara del sobre sin huecos en la esquina inferior derecha
+		for r: int in range(0, 14):
 			var rx: float = float(r) * 32.0
 			draw_line(Vector2(rx, 0.0), Vector2(rx - 140.0, h), col_stripe, 10.0)
 

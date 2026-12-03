@@ -196,6 +196,17 @@ func show_tab(tab_id: String) -> void:
 	_render()
 
 
+func refresh_for_new_day() -> void:
+	var career: CareerManager = _career()
+	var cur_day: int = career.profile.current_day if (career != null and career.profile != null) else 1
+	if _quote_day != cur_day:
+		_last_quote = {}
+		_quote_variant_key = ""
+		_quote_day = -1
+	if _body != null:
+		_render(true)
+
+
 ## Escanea la carta objetivo (registra la variante en el portafolio) y muestra el resultado.
 func scan_target() -> Dictionary:
 	var career: CareerManager = _career()
@@ -307,8 +318,10 @@ func _render_quote(q: Dictionary) -> void:
 
 	_body.add_child(_lbl(str(q.get("name", "Carta")), 24, INK, true, true))
 	var sub: String = "%s %s · %s" % [set_code, str(q.get("collector_number", "")), str(q.get("finish", "")).replace("_", " ").capitalize()]
-	var sub_row: HBoxContainer = HBoxContainer.new()
-	sub_row.add_theme_constant_override("separation", 8)
+	var sub_row: HFlowContainer = HFlowContainer.new()
+	sub_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sub_row.add_theme_constant_override("h_separation", 8)
+	sub_row.add_theme_constant_override("v_separation", 4)
 	sub_row.add_child(_lbl(sub, 13, MUTED))
 	sub_row.add_child(_chip(str(q.get("grade_tag", "RAW")), SURFACE, INK))
 	if bool(q.get("is_hot", false)):
@@ -528,6 +541,7 @@ func _portfolio_row(left: String, right: String, right_color: Color, card_uid: S
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.custom_minimum_size = Vector2(0.0, 28.0)
+	btn.tooltip_text = "%s — %s" % [left, right]
 	var st_norm: StyleBoxEmpty = StyleBoxEmpty.new()
 	var st_hov: StyleBoxFlat = StyleBoxFlat.new()
 	st_hov.bg_color = Color("#E7EFEA")
@@ -536,11 +550,22 @@ func _portfolio_row(left: String, right: String, right_color: Color, card_uid: S
 	btn.add_theme_stylebox_override("focus", st_norm)
 	btn.add_theme_stylebox_override("hover", st_hov)
 	btn.add_theme_stylebox_override("pressed", st_hov)
-	var row: HBoxContainer = _row(left, right, right_color)
+	var row: HBoxContainer = HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 8)
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.offset_left = 4.0
 	row.offset_right = -4.0
+	var l: Label = _lbl(left, 13, MUTED, false, false)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.clip_text = true
+	row.add_child(l)
+	var r: Label = _lbl(right, 14, right_color, true, false)
+	r.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(r)
 	btn.add_child(row)
 	btn.pressed.connect(func() -> void: _open_portfolio_card(card_uid))
 	return btn

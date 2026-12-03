@@ -15,12 +15,12 @@ func _init() -> void:
 	name = "LoupeObservationPanel"
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	offset_left = 24.0
 	offset_right = 404.0
-	offset_top = -40.0
-	offset_bottom = -40.0
-	grow_vertical = Control.GROW_DIRECTION_BOTH
+	offset_top = -124.0
+	offset_bottom = -124.0
+	grow_vertical = Control.GROW_DIRECTION_BEGIN
 	custom_minimum_size = Vector2(380.0, 0.0)
 	_style = HudStyle.make_panel_style(UiPalette.PANEL, UiPalette.LINE, 1, 8, 14, 3)
 	_style.border_color = UiPalette.SKY
@@ -61,6 +61,19 @@ func _init() -> void:
 	vb.add_child(_alert)
 
 
+static func format_authenticity_alert(raw_alert: String) -> String:
+	var token: String = raw_alert.strip_edges()
+	match token:
+		"":
+			return ""
+		"counterfeit":
+			return "ALERTA UV: Falsificación detectada (no apta para gradear)"
+		"altered_ink":
+			return "ALERTA UV: Tinta alterada en bordes (riesgo de rechazo)"
+		_:
+			return token
+
+
 ## Actualiza la ficha. Se oculta en cartas gradeadas o sin zoom/guía/UV.
 func apply_telemetry(payload: Dictionary, company_code: String) -> void:
 	var z_ratio: float = float(payload.get("zoom_ratio", 0.0))
@@ -72,7 +85,7 @@ func apply_telemetry(payload: Dictionary, company_code: String) -> void:
 	if not visible:
 		return
 
-	var auth_alert: String = str(payload.get("authenticity_alert", ""))
+	var auth_alert: String = format_authenticity_alert(str(payload.get("authenticity_alert", "")))
 	if not auth_alert.is_empty():
 		_style.border_color = UiPalette.BRICK
 	elif uv_active:
@@ -103,3 +116,4 @@ func apply_telemetry(payload: Dictionary, company_code: String) -> void:
 	_verdict.text = "\n".join(lines)
 	_alert.text = auth_alert
 	_alert.visible = not auth_alert.is_empty()
+	reset_size()

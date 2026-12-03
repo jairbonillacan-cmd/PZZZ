@@ -437,16 +437,22 @@ class SlabLabelCanvas extends Control:
 		var ink_black: Color = Color("#0D1117")
 		var ink_sub: Color = Color("#334155")
 
-		draw_rect(Rect2(0.0, 0.0, w, h), crimson, true)
-		_draw_chamfered_rect(Rect2(14.0, 14.0, w - 28.0, h - 28.0), 8.0, paper, true)
-		_draw_chamfered_rect(Rect2(24.0, 24.0, w - 48.0, h - 48.0), 12.0, crimson, false, 3.0)
+		draw_rect(Rect2(0.0, 0.0, w, h), paper, true)
 
-		# Marca de agua diagonal repetida muy tenue
+		# Marca de agua diagonal repetida muy tenue (recortada luego por el marco carmesí)
 		var wm_col: Color = Color(0.80, 0.65, 0.65, 0.22)
 		draw_set_transform(Vector2(640.0, 192.0), deg_to_rad(-18.0), Vector2.ONE)
 		for wy: int in range(-220, 240, 58):
 			_draw_bold_text(font, Vector2(-680.0, float(wy)), "PCA   PCA   PCA   PCA   PCA   PCA   PCA   PCA", 22, wm_col, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 1)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+		# Marco carmesí exterior + borde biselado interior sobre la marca de agua
+		draw_rect(Rect2(0.0, 0.0, w, 14.0), crimson, true)
+		draw_rect(Rect2(0.0, h - 14.0, w, 14.0), crimson, true)
+		draw_rect(Rect2(0.0, 0.0, 14.0, h), crimson, true)
+		draw_rect(Rect2(w - 14.0, 0.0, 14.0, h), crimson, true)
+		draw_rect(Rect2(14.0, 14.0, w - 28.0, h - 28.0), crimson, false, 3.0)
+		_draw_chamfered_rect(Rect2(24.0, 24.0, w - 48.0, h - 48.0), 12.0, crimson, false, 3.0)
 
 		# Columna izquierda: Sello vertical holográfico lighthouse
 		_draw_chamfered_rect(left_seal, 10.0, Color("#8898AC"), true)
@@ -649,7 +655,10 @@ class SlabLabelCanvas extends Control:
 		if is_mask:
 			var m_bg: Color = Color(0.0, 0.0, 0.96, 1.0) if is_black else Color(0.0, 0.30, 0.0, 1.0)
 			var m_metal: Color = Color(0.0, 1.0, 0.0, 1.0)
+			var m_paper: Color = Color(0.0, 0.0, 0.0, 1.0)
 			var m_seal_c: Vector2 = Vector2(174.0, 192.0)
+			var m_bar_plate: Rect2 = Rect2(332.0, 128.0, 588.0, 114.0)
+			var m_qr_plate: Rect2 = Rect2(972.0, 62.0, 226.0, 226.0)
 			draw_rect(Rect2(0.0, 0.0, w, h), m_bg, true)
 			draw_rect(Rect2(12.0, 12.0, w - 24.0, h - 24.0), m_metal, false, 6.0)
 			draw_rect(Rect2(24.0, 24.0, w - 48.0, h - 48.0), m_metal, false, 2.0)
@@ -657,6 +666,14 @@ class SlabLabelCanvas extends Control:
 			draw_arc(m_seal_c, 86.0, 0.0, TAU, 48, m_metal, 2.2, true)
 			_draw_bold_text(font, Vector2(m_seal_c.x - 90.0, m_seal_c.y - 44.0), "VGS", 46, m_metal, HORIZONTAL_ALIGNMENT_CENTER, 180.0, 3)
 			_draw_bold_text(font, Vector2(m_seal_c.x - 90.0, m_seal_c.y + 12.0), "AUTHENTIC", 20, m_metal, HORIZONTAL_ALIGNMENT_CENTER, 180.0, 1)
+			_draw_bold_text(font, Vector2(m_seal_c.x - 90.0, m_seal_c.y + 38.0), "SEALED", 16, m_metal, HORIZONTAL_ALIGNMENT_CENTER, 180.0, 1)
+			_draw_bold_text(font, Vector2(316.0, 48.0), "VANGUARD GRADING SERVICES", 30, m_metal, HORIZONTAL_ALIGNMENT_CENTER, 620.0, 2)
+			draw_rect(m_bar_plate, m_paper, true)
+			draw_rect(m_bar_plate, m_metal, false, 2.5)
+			_draw_bold_text(font, Vector2(316.0, 260.0), "CERT # %s" % _inst.cert_number, 32, m_metal, HORIZONTAL_ALIGNMENT_CENTER, 620.0, 2)
+			draw_rect(m_qr_plate, m_paper, true)
+			draw_rect(m_qr_plate, m_metal, false, 3.0)
+			_draw_bold_text(font, Vector2(m_qr_plate.position.x - 10.0, 304.0), "VERIFY RECORD", 19, m_metal, HORIZONTAL_ALIGNMENT_CENTER, m_qr_plate.size.x + 20.0, 1)
 			return
 
 		draw_rect(Rect2(0.0, 0.0, w, h), bg_col, true)
@@ -1001,9 +1018,10 @@ class SlabLabelCanvas extends Control:
 		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 		rng.seed = int(absi(seed_str.hash())) ^ 0x4C128A
 
-		# Start Code B (11 mods) + 10 símbolos (110 mods) + Stop (13 mods) = 134 módulos exactos
+		# Start Code B (11 mods) + símbolos adaptados al ancho (>=2.2 px/módulo) + Stop (13 mods)
+		var sym_count: int = clampi(int(floorf((rect.size.x / 2.2 - 24.0) / 11.0)), 5, 10)
 		var widths: PackedInt32Array = PackedInt32Array([2, 1, 1, 2, 1, 4])
-		for _s: int in range(10):
+		for _s: int in range(sym_count):
 			var pat: String = CODE128_PATTERNS[rng.randi() % CODE128_PATTERNS.size()]
 			for ch_i: int in range(pat.length()):
 				widths.append(int(pat.unicode_at(ch_i)) - 48)
@@ -1021,8 +1039,8 @@ class SlabLabelCanvas extends Control:
 		for idx: int in range(widths.size()):
 			var mw: int = widths[idx]
 			if idx % 2 == 0:
-				var x0: float = floorf(rect.position.x + float(cursor_mod) * mod_px)
-				var x1: float = ceilf(rect.position.x + float(cursor_mod + mw) * mod_px)
+				var x0: float = roundf(rect.position.x + float(cursor_mod) * mod_px)
+				var x1: float = roundf(rect.position.x + float(cursor_mod + mw) * mod_px)
 				var bw: float = maxf(1.0, x1 - x0)
 				draw_rect(Rect2(x0, rect.position.y, bw, rect.size.y), bar_col, true)
 			cursor_mod += mw
@@ -1190,7 +1208,23 @@ class SlabLabelCanvas extends Control:
 			return "NM+"
 		if score >= 6.99:
 			return "NM"
-		return "EX-MT"
+		if score >= 6.49:
+			return "EX-MT+"
+		if score >= 5.99:
+			return "EX-MT"
+		if score >= 5.49:
+			return "EX+"
+		if score >= 4.99:
+			return "EX"
+		if score >= 4.49:
+			return "VG-EX+"
+		if score >= 3.99:
+			return "VG-EX"
+		if score >= 2.99:
+			return "VG"
+		if score >= 1.99:
+			return "GOOD"
+		return "POOR"
 
 	func _fmt_sub(v: float) -> String:
 		if is_equal_approx(v, roundf(v)):

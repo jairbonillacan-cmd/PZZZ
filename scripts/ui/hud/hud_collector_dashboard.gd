@@ -202,10 +202,12 @@ func sync_from_career(career: CareerManager) -> void:
 	_pinned_milestone_id = str(pinned.get("id", ""))
 	if pinned.is_empty():
 		_goal_caption.text = "METAS"
+		_goal_caption.add_theme_color_override("font_color", UiPalette.PAPER_MUTED)
 		_goal_label.text = "Todas completadas"
 		_goal_bar.value = 1.0
 		_claim_btn.visible = false
 		_goal_hint.visible = false
+		reset_size()
 		return
 
 	var title: String = str(pinned.get("title", "Meta"))
@@ -227,6 +229,7 @@ func sync_from_career(career: CareerManager) -> void:
 	var hint: String = str(pinned.get("hint", ""))
 	_goal_hint.text = "→ " + hint if not hint.is_empty() else ""
 	_goal_hint.visible = not hint.is_empty() and not can_claim
+	reset_size()
 
 
 func _format_money(v: float) -> String:

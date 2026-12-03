@@ -3,6 +3,7 @@ extends Node3D
 ## Construye el mobiliario ligero compartido del estudio nocturno y aplica los presets gráficos activos a la escena.
 
 static var _mats: Dictionary = {}
+static var _box_meshes: Dictionary = {}
 
 var _upgrade_prop_nodes: Dictionary = {}
 var _sleeve_stack: MeshInstance3D = null
@@ -17,6 +18,7 @@ var _wall_grail_light: OmniLight3D = null
 
 static func clear_caches() -> void:
 	_mats.clear()
+	_box_meshes.clear()
 
 
 func _ready() -> void:
@@ -735,16 +737,25 @@ func _add_box(
 ) -> MeshInstance3D:
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	mi.name = node_name
-	var bm: BoxMesh = BoxMesh.new()
-	bm.size = size_vec
-	bm.material = mat
-	mi.mesh = bm
+	mi.mesh = _get_shared_box_mesh(size_vec)
+	mi.set_surface_override_material(0, mat)
 	mi.position = pos
 	if not cast_shadows:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var target_parent: Node = parent_node if parent_node != null else self
 	target_parent.add_child(mi)
 	return mi
+
+
+static func _get_shared_box_mesh(size_vec: Vector3) -> BoxMesh:
+	var key: String = "%d_%d_%d" % [roundi(size_vec.x * 1000.0), roundi(size_vec.y * 1000.0), roundi(size_vec.z * 1000.0)]
+	var ex: Variant = _box_meshes.get(key, null)
+	if ex is BoxMesh:
+		return ex as BoxMesh
+	var bm: BoxMesh = BoxMesh.new()
+	bm.size = size_vec
+	_box_meshes[key] = bm
+	return bm
 
 
 func _get_mat(key: String, col: Color, rough: float, metal: float) -> StandardMaterial3D:
