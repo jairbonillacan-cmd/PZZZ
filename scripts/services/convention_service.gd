@@ -174,6 +174,7 @@ static func start_session(
 		"total_encounters": int(tier.get("encounters", 6)),
 		"current_turn": 0,
 		"tier_budget_mult": float(tier.get("budget_mult", 1.0)),
+		"vip_weight_mult": float(tier.get("vip_weight_mult", 1.0)),
 		"budget_mult": float(tier.get("budget_mult", 1.0)) * float(hype.get("budget_bonus_mult", 1.0)),
 		"hype": hype,
 		"encounter_weights": enc_weights,
@@ -367,10 +368,15 @@ static func generate_next_encounter(
 		var cdef: CardDefinition = raw_def if raw_def is CardDefinition else null
 		var market_val: float = inventory.estimate_entry_value(entry, defs_by_id, grading_companies, "PCA")
 
-		var arch_id: String = _choose_booth_archetype(card, market_val)
+		var vip_w_mult: float = float(session.get("vip_weight_mult", 1.0))
+		var raw_hype_e: Variant = session.get("hype", {})
+		var hype_vip_b: float = float((raw_hype_e as Dictionary).get("vip_bonus", 0.0)) if raw_hype_e is Dictionary else 0.0
+		var arch_id: String = _choose_booth_archetype(card, market_val, vip_w_mult, hype_vip_b, rng)
 		var arch_label: String = _archetype_label(arch_id, market_cfg)
 		var visitor_name: String = _visitor_name(arch_id, market_cfg, rng)
 		var open_mult: float = rng.randf_range(0.86, 1.02) * budget_mult
+		if arch_id == "vip_whale":
+			open_mult = maxf(open_mult, 0.96 * budget_mult)
 		if card.is_graded and card.is_black_label:
 			open_mult = maxf(open_mult, 1.04)
 		elif card.is_graded and card.is_error_certified:
@@ -836,7 +842,13 @@ static func _remove_uid_from_showcase(session: Dictionary, uid: String) -> void:
 		arr.erase(uid)
 
 
-static func _choose_booth_archetype(card: CardInstance, market_val: float) -> String:
+static func _choose_booth_archetype(
+	card: CardInstance,
+	market_val: float,
+	vip_weight_mult: float = 1.0,
+	hype_vip_bonus: float = 0.0,
+	rng: RandomNumberGenerator = null
+) -> String:
 	if card.is_graded:
 		var co: String = card.grading_company.to_upper()
 		if co == "VGS" and (card.is_black_label or card.is_pristine or market_val >= 200.0):
@@ -845,6 +857,12 @@ static func _choose_booth_archetype(card: CardInstance, market_val: float) -> St
 			return "error_hunter"
 		if co == "LGA":
 			return "forensic_purist"
+	# En Expo Regional / Nacional (vip_weight_mult > 0.7) y mesas con buen Hype, los visitantes VIP también
+	# se acercan a slabs/hits de valor alto (PCA 9-10, raw chase) en lugar de quedar siempre en "casual_collector".
+	if rng != null and (card.is_graded or market_val >= 25.0):
+		var vip_chance: float = clampf((vip_weight_mult - 0.70) * 0.28 + hype_vip_bonus * 0.30, 0.0, 0.65)
+		if vip_chance > 0.0 and rng.randf() < vip_chance:
+			return "vip_whale"
 	return "casual_collector"
 
 

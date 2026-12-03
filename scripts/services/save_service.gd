@@ -8,6 +8,41 @@ const META_SAVE_PATH: String = "user://career_meta.json"
 const SAVE_VERSION: int = 2
 const MAX_SLOTS: int = 3
 
+## Carpeta alternativa para las ranuras (solo la suite headless). Vacía = carpeta real del jugador.
+static var _slots_dir_override: String = ""
+## Activo en la suite de pruebas y en las sesiones aisladas de las herramientas: save_career() y
+## delete_save() rechazan cualquier escritura o borrado sobre las partidas reales del jugador (RULES.md 4.3).
+static var protect_player_saves: bool = false
+## Las pruebas de la propia protección silencian el aviso para no ensuciar la salida.
+static var report_rejections: bool = true
+
+
+## Redirige las tres ranuras a una carpeta de prueba. La suite headless la activa antes de cualquier caso.
+static func set_slots_dir_override(dir_path: String) -> void:
+	_slots_dir_override = dir_path
+
+
+## Nombre de archivo de cada ranura (Ranura 1 == DEFAULT_SAVE_PATH por retrocompatibilidad).
+static func slot_file_name(slot_index: int) -> String:
+	if slot_index == 2:
+		return "career_save_slot2.json"
+	if slot_index >= 3:
+		return "career_save_slot3.json"
+	return "career_save.json"
+
+
+## ¿Es una partida real del jugador (con sus .tmp y .vN.bak)? Con protect_player_saves activo no se escribe ni se borra.
+static func is_player_save_path(path: String) -> bool:
+	for real_path: String in [DEFAULT_SAVE_PATH, "user://career_save_slot2.json", "user://career_save_slot3.json", META_SAVE_PATH]:
+		if path == real_path or path.begins_with(real_path + "."):
+			return true
+	return false
+
+
+static func _reject_player_path(action: String, path: String) -> void:
+	if report_rejections:
+		push_error("SaveService: %s rechazada sobre una partida del jugador (%s). Usa una ruta de prueba o CareerData.isolate_from_player_saves()." % [action, path])
+
 
 static func save_active_slot(slot_index: int, meta_path: String = META_SAVE_PATH) -> bool:
 	if meta_path.is_empty():
@@ -36,11 +71,9 @@ static func load_active_slot(meta_path: String = META_SAVE_PATH) -> int:
 
 
 static func get_slot_path(slot_index: int) -> String:
-	if slot_index <= 1:
-		return DEFAULT_SAVE_PATH
-	if slot_index == 2:
-		return "user://career_save_slot2.json"
-	return "user://career_save_slot3.json"
+	if _slots_dir_override.is_empty():
+		return DEFAULT_SAVE_PATH if slot_index <= 1 else "user://" + slot_file_name(slot_index)
+	return _slots_dir_override.path_join(slot_file_name(slot_index))
 
 
 static func get_slot_summary(slot_index: int, career_cfg: Dictionary = {}) -> Dictionary:
@@ -148,6 +181,9 @@ static func save_career(
 	extra_state: Dictionary = {}
 ) -> bool:
 	if profile == null or inventory == null or path.is_empty():
+		return false
+	if protect_player_saves and is_player_save_path(path):
+		_reject_player_path("escritura", path)
 		return false
 
 	var payload: Dictionary = {
@@ -286,6 +322,9 @@ static func has_save(path: String = DEFAULT_SAVE_PATH) -> bool:
 
 static func delete_save(path: String = DEFAULT_SAVE_PATH) -> bool:
 	if path.is_empty():
+		return false
+	if protect_player_saves and is_player_save_path(path):
+		_reject_player_path("borrado", path)
 		return false
 	var removed_any: bool = false
 	if FileAccess.file_exists(path):

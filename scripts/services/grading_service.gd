@@ -665,12 +665,13 @@ static func _evaluate_lga(condition: CardCondition, config: Dictionary) -> Dicti
 		int_grade = 7
 		grade_score = 7.0
 		tier_name = "NM 7"
-	elif score_1000 >= 590:
+	elif score_1000 >= b_6:
 		int_grade = 6
 		grade_score = 6.0
 		tier_name = _vgs_label_for_score(6.0)
 	else:
-		int_grade = clampi(int(score_1000 / 118), 1, 5)
+		# Escalera continua bajo ex_mt_6 (~98 pts por nota): 492–589 -> 5, 394–491 -> 4, ..., 100–197 -> 1
+		int_grade = clampi(5 - int((b_6 - 1 - score_1000) / 98), 1, 5)
 		grade_score = float(int_grade)
 		tier_name = _vgs_label_for_score(grade_score)
 

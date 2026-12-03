@@ -44,6 +44,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		close_summary()
 		get_viewport().set_input_as_handled()
 		return
+	# B/M/N/O abrirían Álbum, Mercado, Envíos o Ajustes por debajo de este resumen opaco: se absorben aquí.
+	var opens_hidden_modal: bool = (
+		event.is_action_pressed("toggle_binder")
+		or event.is_action_pressed("toggle_market")
+		or event.is_action_pressed("toggle_shipping")
+		or event.is_action_pressed("toggle_settings")
+	)
+	if opens_hidden_modal:
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("open_pack"):
 		if _btn_next_pack == null or not _btn_next_pack.disabled:
 			_on_next_pack_pressed()

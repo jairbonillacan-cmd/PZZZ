@@ -115,6 +115,9 @@ func restore_from_career() -> void:
 			continue
 		var card_def: CardDefinition = card_db.get_card_def(entry.card.definition_id) as CardDefinition
 		if card_def == null:
+			# Definición ausente en la base de datos: igual que en la repisa, se archiva en el Álbum
+			# en vez de dejarla para siempre como entrada fantasma del tapete.
+			career.stow_card_instance(entry.card)
 			continue
 
 		var slot_idx: int = entry.slot_index

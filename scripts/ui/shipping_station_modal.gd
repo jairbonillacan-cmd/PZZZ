@@ -16,6 +16,8 @@ var _last_unbox_incidents: Array[String] = []
 var _last_unbox_order_id: String = ""
 var _reveal_stage_active: bool = false
 var _reveal_index: int = 0
+var _pending_open_tab: String = ""
+var _pending_preselect_uid: String = ""
 
 var _header_stats_label: Label = null
 var _feedback_label: Label = null
@@ -70,11 +72,19 @@ func _input(event: InputEvent) -> void:
 
 func open_modal(preferred_tab: String = "") -> void:
 	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
-	if not preferred_tab.is_empty():
-		_active_tab = preferred_tab
+	var tab_wanted: String = preferred_tab if not preferred_tab.is_empty() else _pending_open_tab
+	_pending_open_tab = ""
+	if not tab_wanted.is_empty():
+		_active_tab = tab_wanted
 	elif career != null and career.get_ready_grading_orders_count() > 0:
 		_active_tab = "orders"
 	else:
+		_active_tab = "submit"
+	# Preselección pedida antes de abrir (p. ej. "Enviar a Gradear" desde el Álbum): se aplica en la misma construcción.
+	var preselect_uid: String = _pending_preselect_uid
+	_pending_preselect_uid = ""
+	if not preselect_uid.is_empty():
+		_selected_uids[preselect_uid] = true
 		_active_tab = "submit"
 	visible = true
 	refresh_view()
@@ -93,6 +103,8 @@ func reset_state() -> void:
 	_reveal_stage_active = false
 	_reveal_index = 0
 	_active_tab = "submit"
+	_pending_open_tab = ""
+	_pending_preselect_uid = ""
 	visible = false
 
 
@@ -120,12 +132,25 @@ func show_reveal_summary() -> void:
 
 func set_active_tab(tab_id: String) -> void:
 	_active_tab = tab_id
-	_play_ui_tick()
+	if visible:
+		_play_ui_tick()
 	refresh_view()
 
 
+## Fija la pestaña con la que abrirá el modal la próxima vez, sin reconstruirlo (ni sonar) mientras está oculto.
+func preset_open_tab(tab_id: String) -> void:
+	if visible:
+		set_active_tab(tab_id)
+	else:
+		_pending_open_tab = tab_id
+
+
+## Si el modal está oculto, la preselección se difiere a open_modal() para construir la lista una sola vez.
 func preselect_card(uid: String) -> void:
 	if uid.is_empty():
+		return
+	if not visible:
+		_pending_preselect_uid = uid
 		return
 	_selected_uids[uid] = true
 	_active_tab = "submit"
@@ -794,8 +819,12 @@ func _rebuild_unbox_results(career: CareerManager) -> void:
 		g_lbl.add_theme_color_override("font_color", UiPalette.LAMP)
 		info.add_child(g_lbl)
 
+		# Mismo origen que la ceremonia (cotización Coleqtr del día): un mismo slab no muestra dos valores distintos.
+		var slab_val: float = float(rep.get("estimated_value_usd", 0.0))
+		if inst != null and inst.is_graded:
+			slab_val = float(career.quote_card_spot(inst).get("market_usd", slab_val))
 		var v_lbl: Label = Label.new()
-		v_lbl.text = "Raw $%.2f → Slab $%.2f" % [float(rep.get("raw_value_usd", 0.0)), float(rep.get("estimated_value_usd", 0.0))]
+		v_lbl.text = "Raw $%.2f → Slab $%.2f" % [float(rep.get("raw_value_usd", 0.0)), slab_val]
 		v_lbl.add_theme_font_size_override("font_size", 14)
 		v_lbl.add_theme_color_override("font_color", UiPalette.MINT)
 		info.add_child(v_lbl)
@@ -1224,8 +1253,8 @@ func _on_unbox_order_pressed(order_id: String) -> void:
 
 
 func _on_advance_day_pressed() -> void:
+	# El cambio de día emite career_state_changed y DeskHUD refresca este modal si está visible: no se reconstruye dos veces.
 	advance_day_requested.emit()
-	refresh_view()
 
 
 func _set_feedback(msg: String, col: Color) -> void:

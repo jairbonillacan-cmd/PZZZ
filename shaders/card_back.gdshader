@@ -16,6 +16,11 @@ uniform vec4 scratch_severities = vec4(0.0);
 
 varying vec3 v_tangent_vs;
 varying vec3 v_binormal_vs;
+// Rayones del reverso evaluados una sola vez por píxel en fragment(): peso (g·sev) y perpendicular en UV de cada rayón.
+// light() solo agrega el destello dependiente de la luz, en vez de repetir trigonometría por cada luz.
+varying vec4 v_back_scratch_w;
+varying vec4 v_back_scratch_perp_a; // perp. de los rayones 0 y 1
+varying vec4 v_back_scratch_perp_b; // perp. de los rayones 2 y 3
 
 const float INV_PI = 0.318309886;
 
@@ -131,6 +136,40 @@ void fragment() {
 	}
 	float rough = mix(0.34 + wear_scuff * 0.35, 0.90, whitening);
 
+	vec4 scratch_w = vec4(0.0);
+	vec4 scratch_perp_a = vec4(0.0, 1.0, 0.0, 1.0);
+	vec4 scratch_perp_b = vec4(0.0, 1.0, 0.0, 1.0);
+	if (scratch_count > 0) {
+		for (int i = 0; i < 4; i++) {
+			if (i >= scratch_count) break;
+			// Las print lines 0°/90° solo ocurren en la lámina holo frontal, nunca en el reverso de cartón.
+			if (is_factory_print_line(scratch_data[i].z) > 0.5) continue;
+			vec2 mirrored_uv = vec2(1.0 - scratch_data[i].x, scratch_data[i].y);
+			vec4 back_s = vec4(mirrored_uv, -scratch_data[i].z, scratch_data[i].w);
+			vec2 perp_dir = vec2(0.0, 1.0);
+			float g = eval_scratch_groove(UV, back_s, perp_dir);
+			float sev = get_vec4_comp(scratch_severities, i);
+			if (g > 0.001 && sev > 0.001) {
+				if (i == 0) {
+					scratch_w.x = g * sev;
+					scratch_perp_a.xy = perp_dir;
+				} else if (i == 1) {
+					scratch_w.y = g * sev;
+					scratch_perp_a.zw = perp_dir;
+				} else if (i == 2) {
+					scratch_w.z = g * sev;
+					scratch_perp_b.xy = perp_dir;
+				} else {
+					scratch_w.w = g * sev;
+					scratch_perp_b.zw = perp_dir;
+				}
+			}
+		}
+	}
+	v_back_scratch_w = scratch_w;
+	v_back_scratch_perp_a = scratch_perp_a;
+	v_back_scratch_perp_b = scratch_perp_b;
+
 	vec3 uv_emit = vec3(0.0);
 	if (uv_blacklight > 0.01) {
 		vec2 aspect_uv = vec2(UV.x, UV.y * 1.39);
@@ -192,23 +231,30 @@ void light() {
 		float base_spec = pow(ndh, spec_pow) * mix(0.14, 0.03, ROUGHNESS);
 		SPECULAR_LIGHT += vec3(base_spec) * radiance * ndl;
 
-		if (scratch_count > 0) {
+		// Rayones diagonales: peso y perpendicular ya precalculados por píxel; aquí solo el destello que depende de la luz
+		float scratch_sum = v_back_scratch_w.x + v_back_scratch_w.y + v_back_scratch_w.z + v_back_scratch_w.w;
+		if (scratch_count > 0 && scratch_sum > 0.0) {
 			vec3 t_vs = normalize(v_tangent_vs);
 			vec3 b_vs = normalize(v_binormal_vs);
+			float glint_base = pow(ndh, 14.0);
 			for (int i = 0; i < 4; i++) {
 				if (i >= scratch_count) break;
-				// Las print lines 0°/90° solo ocurren en la lámina holo frontal, nunca en el reverso de cartón.
-				if (is_factory_print_line(scratch_data[i].z) > 0.5) continue;
-				vec2 mirrored_uv = vec2(1.0 - scratch_data[i].x, scratch_data[i].y);
-				vec4 back_s = vec4(mirrored_uv, -scratch_data[i].z, scratch_data[i].w);
-				vec2 perp_dir = vec2(0.0, 1.0);
-				float g = eval_scratch_groove(UV, back_s, perp_dir);
-				float sev = get_vec4_comp(scratch_severities, i);
-				if (g > 0.001 && sev > 0.001) {
+				float w = get_vec4_comp(v_back_scratch_w, i);
+				if (w > 0.0) {
+					vec2 perp_dir = vec2(0.0, 1.0);
+					if (i == 0) {
+						perp_dir = v_back_scratch_perp_a.xy;
+					} else if (i == 1) {
+						perp_dir = v_back_scratch_perp_a.zw;
+					} else if (i == 2) {
+						perp_dir = v_back_scratch_perp_b.xy;
+					} else {
+						perp_dir = v_back_scratch_perp_b.zw;
+					}
 					vec3 groove_n_dir = normalize(t_vs * perp_dir.x + b_vs * perp_dir.y);
 					float aniso = abs(dot(h, groove_n_dir));
-					float glint = pow(ndh, 14.0) * (0.35 + 0.65 * aniso);
-					SPECULAR_LIGHT += vec3(0.95, 0.96, 1.0) * g * sev * glint * 1.4 * radiance * ndl;
+					float glint = glint_base * (0.35 + 0.65 * aniso);
+					SPECULAR_LIGHT += vec3(0.95, 0.96, 1.0) * w * glint * 1.4 * radiance * ndl;
 				}
 			}
 		}

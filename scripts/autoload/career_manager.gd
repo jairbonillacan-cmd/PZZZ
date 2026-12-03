@@ -720,6 +720,8 @@ func ensure_bounties_and_auctions(force_refresh_auctions: bool = false) -> void:
 
 func fulfill_vip_bounty(bounty_id: String, card_uid: String) -> Dictionary:
 	ensure_bounties_and_auctions()
+	if is_card_in_active_convention(card_uid):
+		return {"ok": false, "payout_usd": 0.0, "rep_gained": 0, "bonus_packs": 0, "reason": "Esta carta está exhibida en tu vitrina de Convención activa."}
 	var card_db: CardDatabaseManager = get_node_or_null("/root/CardDatabase") as CardDatabaseManager
 	var defs_map: Dictionary = card_db.get_cards_by_id_map() if card_db != null else {}
 	var companies: Dictionary = card_db.get_all_grading_companies() if card_db != null else {}
@@ -986,6 +988,7 @@ func isolate_from_player_saves(scratch_path: String = "user://_dev_isolated_sess
 	_auto_save_pending = false
 	_has_restorable_session = false
 	_active_save_path = scratch_path
+	SaveService.protect_player_saves = true
 
 
 func delete_save_slot(slot_index: int) -> bool:

@@ -241,7 +241,7 @@ func _build_hud_widgets() -> void:
 		if _is_inspecting or _is_pack_ripping or _is_convention_inspecting:
 			return
 		if _shipping_modal != null:
-			_shipping_modal.set_active_tab("orders")
+			_shipping_modal.preset_open_tab("orders")
 		if _player != null:
 			_player.set_shipping_open(true)
 	)
@@ -249,7 +249,7 @@ func _build_hud_widgets() -> void:
 		if _is_inspecting or _is_pack_ripping or _is_convention_inspecting:
 			return
 		if _merchant_modal != null:
-			_merchant_modal.set_active_tab("sell")
+			_merchant_modal.preset_open_tab("sell")
 		if _player != null:
 			_player.set_market_open(true)
 	)
@@ -755,6 +755,10 @@ func _on_pause_main_menu_requested() -> void:
 func _reset_transient_session_ui() -> void:
 	_is_convention_inspecting = false
 	_pending_convention_buy.clear()
+	# Se limpia antes de end_inspection(): ese cierre emite prospect_preview_state_changed(false) y, si quedara
+	# pendiente el retorno a Mercado/Convención, reabriría (y reconstruiría el Foro 3D) un modal que vamos a cerrar.
+	_return_modal_after_prospect = ""
+	_entered_station_for_prospect = false
 	if _card_inspection != null:
 		_card_inspection.set_anchor_override(null)
 		if _card_inspection.is_active():
@@ -990,17 +994,18 @@ func _on_binder_stow_all_mat() -> void:
 
 
 func _on_binder_send_to_grading(card_uid: String) -> void:
-	if _player != null:
-		_player.set_shipping_open(true)
+	# La preselección se registra antes de abrir para que el modal se construya una sola vez con ella.
 	if _shipping_modal != null:
 		_shipping_modal.preselect_card(card_uid)
+	if _player != null:
+		_player.set_shipping_open(true)
 
 
 func _on_binder_open_in_market(_card_uid: String) -> void:
+	if _merchant_modal != null:
+		_merchant_modal.preset_open_tab("sell")
 	if _player != null:
 		_player.set_market_open(true)
-	if _merchant_modal != null:
-		_merchant_modal.set_active_tab("sell")
 
 
 func _on_binder_slab_cracked(card_uid: String, message: String) -> void:
@@ -1345,13 +1350,13 @@ func _on_prospect_preview_state_changed(
 		_player.exit_desk_station(true)
 	match return_to:
 		"market":
-			_player.set_market_open(true)
 			if _merchant_modal != null:
-				_merchant_modal.set_active_tab("hunt")
+				_merchant_modal.preset_open_tab("hunt")
+			_player.set_market_open(true)
 		"auction":
-			_player.set_market_open(true)
 			if _merchant_modal != null:
-				_merchant_modal.set_active_tab("vip")
+				_merchant_modal.preset_open_tab("vip")
+			_player.set_market_open(true)
 		"convention":
 			_is_convention_inspecting = false
 			_pending_convention_buy.clear()
@@ -1621,6 +1626,9 @@ func _on_forum_roam_toggled(enable_roam: bool) -> void:
 	if not _convention_modal.is_live_show_active():
 		return
 	if enable_roam:
+		# Con el cel en la mano el movimiento y la vista se congelan: se guarda antes de entrar al modo caminar.
+		if _player.is_phone_open():
+			_player.set_phone_open(false)
 		_convention_modal.set_forum_roaming(true)
 		_player.enter_convention_forum_roam(booth.get_forum_roam_spawn_global(), 0.0)
 	else:
@@ -1691,7 +1699,7 @@ func _on_convention_world_interacted(kind: String, booth_idx: int) -> void:
 			var career_t: CareerManager = _get_career()
 			var trend_t: Dictionary = career_t.get_daily_market_trend() if career_t != null else {}
 			push_toast("Torneo Dekimon · Elemento caliente hoy: %s (%s)." % [
-				str(trend_t.get("hot_element", "fire")).capitalize(),
+				HudStyle.translate_element_name(str(trend_t.get("hot_element", "fire"))),
 				str(trend_t.get("headline", "Tendencia activa")),
 			], HudStyle.COLOR_GOLD)
 		"inspect_showcase_card":

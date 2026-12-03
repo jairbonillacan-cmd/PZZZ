@@ -397,9 +397,9 @@ func _on_sandbox_toggled(pressed: bool) -> void:
 
 func _on_save_now_pressed() -> void:
 	var career: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
-	if career != null and career.save_now():
-		if _btn_save_now != null:
-			_btn_save_now.text = "¡Partida Guardada!"
+	var saved_ok: bool = career != null and career.save_now()
+	if _btn_save_now != null:
+		_btn_save_now.text = "¡Partida Guardada!" if saved_ok else "Error al Guardar"
 
 
 func _on_reset_career_pressed() -> void:

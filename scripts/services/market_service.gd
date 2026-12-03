@@ -297,19 +297,19 @@ static func accept_offer(
 			"payout_usd": 0.0,
 			"damaged_in_mail": false,
 			"counterfeit_dispute": true,
-			"reason": "¡DISPUTA DE AUTENTICIDAD! %s detectó %s en %s: $0.00 pagados y -4 Reputación." % [buyer_lbl, flag_lbl, card_lbl],
+			"reason": "¡DISPUTA DE AUTENTICIDAD! %s detectó %s en %s: venta anulada, carta confiscada, $0.00 pagados y -4 Reputación." % [buyer_lbl, flag_lbl, card_lbl],
 		}
 
 	var gross: float = float(offer.get("offered_usd", 0.0))
 	var fees: Dictionary = marketplace_net(gross, economy_cfg)
 	var payout: float = float(fees["net_usd"])
+	var pen_rate: float = float(economy_cfg.get("raw_unprotected_sale_penalty", 0.15))
 	var damaged_in_mail: bool = false
 	if not entry.card.is_graded and entry.card.protection == "raw":
 		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 		rng.seed = absi(offer_id.hash()) ^ 0x119B
 		if rng.randf() < 0.45:
 			damaged_in_mail = true
-			var pen_rate: float = float(economy_cfg.get("raw_unprotected_sale_penalty", 0.15))
 			payout = snappedf(payout * (1.0 - pen_rate), 0.01)
 
 	offers.remove_at(found_idx)
@@ -325,7 +325,7 @@ static func accept_offer(
 
 	var msg: String = "Vendida %s a %s: $%.2f ($%.2f − $%.2f de comisión)." % [card_lbl, buyer_lbl, payout, gross, float(fees["fee_usd"])]
 	if damaged_in_mail:
-		msg = "Vendida %s por $%.2f (-15%% reclamo por envío sin funda/toploader)." % [card_lbl, payout]
+		msg = "Vendida %s por $%.2f (-%d%% reclamo por envío sin funda/toploader)." % [card_lbl, payout, roundi(pen_rate * 100.0)]
 
 	return {
 		"ok": true,
@@ -379,8 +379,8 @@ static func generate_daily_raw_prospects(
 		var finish: String = cdef.supported_finishes[rng.randi_range(0, cdef.supported_finishes.size() - 1)] if not cdef.supported_finishes.is_empty() else "standard"
 		var card_seed: int = int(rng.randi() & 0x7FFFFFFF)
 
-		# Garantiza variedad real cada día: 0=posible gema 10, 1=posible misprint, 2=trampa oculta, 3=aleatorio
-		var roll_kind: int = i % 4
+		# Selección estratificada desde market_config.prospect_profile_weights (0=gema, 1=misprint, 2=trampa, 3=estándar)
+		var roll_kind: int = _pick_prospect_profile_kind(market_cfg, rng, i, count)
 		var cond: CardCondition = null
 		var pitch: String = "Recién sacada de carpeta, mírala bien bajo la lámpara."
 		var price_mult: float = rng.randf_range(0.74, 0.96)
@@ -446,6 +446,32 @@ static func generate_daily_raw_prospects(
 		})
 
 	return result
+
+
+static func _pick_prospect_profile_kind(market_cfg: Dictionary, rng: RandomNumberGenerator, slot_idx: int, total_slots: int) -> int:
+	var raw_w: Variant = market_cfg.get("prospect_profile_weights", null)
+	if not (raw_w is Dictionary) or (raw_w as Dictionary).is_empty():
+		return slot_idx % 4
+	var wd: Dictionary = raw_w
+	var w_gem: float = maxf(0.0, float(wd.get("hidden_gem", 0.24)))
+	var w_mp: float = maxf(0.0, float(wd.get("hidden_misprint", 0.16)))
+	var w_trap: float = maxf(0.0, float(wd.get("hidden_trap", 0.32)))
+	var w_std: float = maxf(0.0, float(wd.get("standard_clean", 0.28)))
+	var total: float = w_gem + w_mp + w_trap + w_std
+	if total <= 0.0001:
+		return slot_idx % 4
+	# Muestreo estratificado: mantiene exactamente las probabilidades marginales de prospect_profile_weights
+	# (incluyendo 0.0 exacto cuando se desactiva un perfil) sin días enteros sin gemas ni misprints por varianza.
+	var strata: int = maxi(1, total_slots)
+	var u: float = (float(slot_idx % strata) + rng.randf()) / float(strata)
+	var roll: float = u * total
+	if roll < w_gem:
+		return 0
+	if roll < w_gem + w_mp:
+		return 1
+	if roll < w_gem + w_mp + w_trap:
+		return 2
+	return 3
 
 
 static func purchase_raw_prospect(

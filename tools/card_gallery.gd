@@ -23,8 +23,12 @@ func _initialize() -> void:
 func _process(_delta: float) -> bool:
 	_frame += 1
 	if _frame == 5:
-		var card_db: Node = root.get_node_or_null("CardDatabase")
-		var cards: Array[CardDefinition] = card_db.call("get_all_set_cards", _set_id)
+		var card_db: CardDatabaseManager = root.get_node_or_null("CardDatabase") as CardDatabaseManager
+		if card_db == null:
+			push_error("card_gallery: CardDatabase no disponible.")
+			quit(1)
+			return false
+		var cards: Array[CardDefinition] = card_db.get_all_set_cards(_set_id)
 		var bg: ColorRect = ColorRect.new()
 		bg.color = Color("#1A1612")
 		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

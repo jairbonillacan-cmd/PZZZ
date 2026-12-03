@@ -6,6 +6,11 @@ var _failed: int = 0
 
 
 func _initialize() -> void:
+	# La suite JAMÁS toca las partidas del jugador (RULES.md 4.3): las tres ranuras se redirigen a una carpeta de
+	# prueba y SaveService rechaza cualquier escritura o borrado sobre career_save*.json real.
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://_test_slots/"))
+	SaveService.set_slots_dir_override("user://_test_slots/")
+	SaveService.protect_player_saves = true
 	await process_frame
 	print("=== INICIANDO SUITE DE PRUEBAS HEADLESS ===")
 
@@ -49,6 +54,7 @@ func _initialize() -> void:
 	await _test_audit_wave3_forum_colliders_protections_and_ui_regressions()
 	_test_audit_wave4_economy_shaders_audio_and_saves()
 	await _test_audit_wave5_gpu_art_slabs_and_hud_polish()
+	await _test_audit_wave6_localization_modals_and_regressions()
 
 	CardMeshBuilder.clear_cached_mesh()
 	SlabMeshBuilder.clear_caches()
@@ -67,6 +73,11 @@ func _initialize() -> void:
 	UiPalette.clear_caches()
 	HudStyle.clear_caches()
 	ColeqtrApp.clear_caches()
+	# Limpieza de la carpeta de ranuras de prueba (las partidas reales del jugador nunca se tocan).
+	for slot_i: int in range(1, SaveService.MAX_SLOTS + 1):
+		SaveService.delete_save(SaveService.get_slot_path(slot_i))
+	SaveService.set_slots_dir_override("")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://_test_slots/"))
 	print("=== RESUMEN: %d PASS, %d FAIL ===" % [_passed, _failed])
 	if _failed > 0:
 		quit(1)
@@ -2756,7 +2767,7 @@ func _test_block6_main_menu_three_slots_and_ci() -> void:
 	if career == null:
 		return
 
-	# 1. 3 ranuras independientes + retrocompatibilidad Ranura 1 == DEFAULT_SAVE_PATH
+	# 1. 3 ranuras independientes (sobre la carpeta de prueba aislada) + retrocompatibilidad Ranura 1 == DEFAULT_SAVE_PATH
 	var p1: String = SaveService.get_slot_path(1)
 	var p2: String = SaveService.get_slot_path(2)
 	var p3: String = SaveService.get_slot_path(3)
@@ -2796,7 +2807,8 @@ func _test_block6_main_menu_three_slots_and_ci() -> void:
 	var ci_exists: bool = FileAccess.file_exists("res://.github/workflows/ci.yml")
 
 	_assert_true(
-		p1 == SaveService.DEFAULT_SAVE_PATH and p2 != p1 and p3 != p2
+	SaveService.DEFAULT_SAVE_PATH == "user://" + SaveService.slot_file_name(1) and p1 != p2 and p2 != p3
+		and p2.find("_test_slots") >= 0 and p3.find("_test_slots") >= 0
 		and sums.size() == 3 and bool(sums[1].get("exists", false)) and bool(sums[2].get("exists", false))
 		and loaded_slot2_ok and hidden_in_headless and opened_explicitly
 		and w_uv != null and w_uv.data.size() > 1000
@@ -2811,7 +2823,7 @@ func _test_block6_main_menu_three_slots_and_ci() -> void:
 	SaveService.delete_save(p2)
 	SaveService.delete_save(p3)
 	career.active_slot = 1
-	career._active_save_path = SaveService.DEFAULT_SAVE_PATH
+	career._active_save_path = SaveService.get_slot_path(1)
 	career.reset_career(false)
 	await process_frame
 
@@ -4470,3 +4482,240 @@ func _test_audit_wave5_gpu_art_slabs_and_hud_polish() -> void:
 		"Wave 5: HudLoupePanel localiza alertas UV y ancla sin solapar Dashboard; HudPhone refresca reloj al avanzar día",
 		"anchor=%s loc=%s phone=%s" % [str(loupe_anchor_ok), str(loupe_localized_ok), str(phone_day_ok)]
 	)
+
+
+func _test_audit_wave6_localization_modals_and_regressions() -> void:
+	var career: CareerManager = root.get_node_or_null("CareerData") as CareerManager
+	if career == null:
+		return
+
+	# 1. Elemento de moda siempre en español: traducción completa y rótulo del Hub sin tokens en inglés
+	var expected_names: Dictionary = {
+		"fire": "Fuego", "water": "Agua", "grass": "Planta", "electric": "Rayo",
+		"psychic": "Psíquico", "metal": "Metal", "dragon": "Dragón",
+	}
+	var helper_ok: bool = true
+	for tok: String in expected_names.keys():
+		if HudStyle.translate_element_name(tok) != str(expected_names[tok]):
+			helper_ok = false
+	career.reset_career(false)
+	var hot_w6: String = str(career.get_daily_market_trend().get("hot_element", "fire"))
+	var hub: MerchantHubModal = MerchantHubModal.new()
+	root.add_child(hub)
+	hub.refresh_view()
+	var hub_txt: String = hub._trend_label.text if hub._trend_label != null else ""
+	root.remove_child(hub)
+	hub.free()
+	await process_frame
+	var hub_ok: bool = (
+		hub_txt.find("Elemento %s" % HudStyle.translate_element_name(hot_w6).to_upper()) >= 0
+		and not hub_txt.contains("%s (" % hot_w6.capitalize())
+	)
+	_assert_true(
+		helper_ok and hub_ok,
+		"Wave 6: Elemento de moda traducido al español en el Hub de Comercio y en el helper de elementos",
+		"helper=%s hub='%s' hot=%s" % [str(helper_ok), hub_txt, hot_w6]
+	)
+
+	var card_db: CardDatabaseManager = root.get_node_or_null("CardDatabase") as CardDatabaseManager
+	if card_db == null:
+		return
+
+	# 2. Blindaje SaveService: protect_player_saves bloquea escritura y borrado sobre partidas reales
+	var prev_report: bool = SaveService.report_rejections
+	SaveService.report_rejections = false
+	var block_write_1: bool = not SaveService.save_career(career.profile, career.inventory, SaveService.DEFAULT_SAVE_PATH, {})
+	var block_del_2: bool = not SaveService.delete_save("user://career_save_slot2.json")
+	var block_del_3: bool = not SaveService.delete_save("user://career_save_slot3.json")
+	SaveService.report_rejections = prev_report
+	_assert_true(
+		block_write_1 and block_del_2 and block_del_3 and SaveService.get_slot_path(2).find("_test_slots") >= 0,
+		"Wave 6: SaveService protege las partidas reales del jugador y redirige ranuras de prueba a _test_slots",
+		"w1=%s d2=%s d3=%s p2=%s" % [str(block_write_1), str(block_del_2), str(block_del_3), SaveService.get_slot_path(2)]
+	)
+
+	# 3. LGA nota 5 alcanzable bajo ex_mt_6 (590) y monotónica en score_1000
+	var lga_cfg: Dictionary = card_db.get_grading_config("LGA")
+	var saw_lga5: bool = false
+	var lga_mono_ok: bool = true
+	var prev_grade: int = 0
+	var score_grade_pairs: Array[Vector2i] = []
+	for step_i: int in range(18):
+		var wear_v: float = 0.05 + float(step_i) * 0.045
+		var c_lga: CardCondition = CardCondition.create_from_params(6100 + step_i, 0.56 + float(step_i) * 0.012, 0.50, wear_v, wear_v, wear_v)
+		var rep_lga: Dictionary = GradingService.evaluate_condition(c_lga, lga_cfg)
+		var g_i: int = int(rep_lga.get("grade", 0))
+		var sc_i: int = int(rep_lga.get("score_1000", 0))
+		score_grade_pairs.append(Vector2i(sc_i, g_i))
+		if g_i == 5:
+			saw_lga5 = true
+	score_grade_pairs.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x < b.x)
+	for pair: Vector2i in score_grade_pairs:
+		if pair.y < prev_grade:
+			lga_mono_ok = false
+		prev_grade = pair.y
+	var has_json_ex6: bool = (lga_cfg.get("score_bands", {}) as Dictionary).has("ex_mt_6")
+	_assert_true(
+		saw_lga5 and lga_mono_ok and has_json_ex6,
+		"Wave 6: Escalera LGA bajo 590 produce nota 5 alcanzable, monotónica y anclada a score_bands.ex_mt_6",
+		"lga5=%s mono=%s json_ex6=%s" % [str(saw_lga5), str(lga_mono_ok), str(has_json_ex6)]
+	)
+
+	# 4. MarketService: prospect_profile_weights + mensaje confiscada + porcentaje postal desde config
+	var set_cards_w6: Array[CardDefinition] = card_db.get_all_set_cards("set_01_origins")
+	var no_trap_cfg: Dictionary = card_db.get_market_config().duplicate(true)
+	no_trap_cfg["prospect_profile_weights"] = {"hidden_gem": 0.4, "hidden_misprint": 0.2, "hidden_trap": 0.0, "standard_clean": 0.4}
+	var zero_traps: bool = true
+	for d_pr: int in range(1, 21):
+		var pr_list: Array[Dictionary] = MarketService.generate_daily_raw_prospects(d_pr, set_cards_w6, no_trap_cfg)
+		for pr_d: Dictionary in pr_list:
+			var pr_inst: CardInstance = CardInstance.from_dict(pr_d.get("card_dict", {}) as Dictionary)
+			if pr_inst.condition != null and not pr_inst.condition.is_authentic():
+				zero_traps = false
+				break
+
+	var prof_m: PlayerProfile = PlayerProfile.create_default(card_db.get_career_config())
+	var inv_m: InventoryService = InventoryService.new()
+	var fake_cond: CardCondition = CardCondition.create_from_params(6201, 0.50, 0.50, 0.0, 0.0, 0.0)
+	fake_cond.authenticity_flag = "counterfeit"
+	var fake_c: CardInstance = CardInstance.create_new("w6_fake", "gpr_008", "set_01_origins", "holo_foil", fake_cond)
+	inv_m.register_new_card(fake_c, InventoryEntry.LOC_LISTED_FOR_SALE, -1, 1)
+	var offs_m: Array[Dictionary] = [{"offer_id": "off_w6_fake", "uid": "w6_fake", "card_name": "Fake", "buyer_name": "Buyer", "offered_usd": 10.0}]
+	var list_m: Dictionary = {"w6_fake": {"uid": "w6_fake", "asking_price_usd": 10.0}}
+	var fake_res: Dictionary = MarketService.accept_offer("off_w6_fake", offs_m, list_m, prof_m, inv_m, card_db.get_economy_config())
+	var fake_msg_ok: bool = bool(fake_res.get("counterfeit_dispute", false)) and str(fake_res.get("reason", "")).find("confiscada") >= 0
+
+	var custom_econ: Dictionary = card_db.get_economy_config().duplicate(true)
+	custom_econ["raw_unprotected_sale_penalty"] = 0.25
+	var dmg_pct_ok: bool = false
+	for k_dm: int in range(25):
+		var uid_dm: String = "w6_raw_%d" % k_dm
+		var c_dm: CardInstance = CardInstance.create_new(uid_dm, "gpr_008", "set_01_origins", "holo_foil", CardCondition.create_from_params(6250 + k_dm, 0.5, 0.5, 0.0, 0.0, 0.0))
+		inv_m.register_new_card(c_dm, InventoryEntry.LOC_LISTED_FOR_SALE, -1, 1)
+		var o_dm: Array[Dictionary] = [{"offer_id": "off_dm_%d" % k_dm, "uid": uid_dm, "card_name": "Raw", "buyer_name": "Buyer", "offered_usd": 10.0}]
+		var l_dm: Dictionary = {uid_dm: {"uid": uid_dm, "asking_price_usd": 10.0}}
+		var r_dm: Dictionary = MarketService.accept_offer("off_dm_%d" % k_dm, o_dm, l_dm, prof_m, inv_m, custom_econ)
+		if bool(r_dm.get("damaged_in_mail", false)):
+			dmg_pct_ok = str(r_dm.get("reason", "")).find("25%") >= 0
+			break
+	_assert_true(
+		zero_traps and fake_msg_ok and dmg_pct_ok,
+		"Wave 6: MarketService respeta prospect_profile_weights, informa confiscación en disputas y usa %% postal configurado",
+		"zero_traps=%s fake_msg=%s dmg25=%s" % [str(zero_traps), str(fake_msg_ok), str(dmg_pct_ok)]
+	)
+
+	# 5. VIP bounty bloqueado para slabs en vitrina de Convención + accept_all_offers no cuenta disputas como venta
+	career.reset_career(false)
+	career.profile.cash_usd = 500.0
+	career.profile.reputation_points = 25
+	career.ensure_bounties_and_auctions(true)
+	var b_target: Dictionary = career.active_bounties[0] if not career.active_bounties.is_empty() else {}
+	var b_co: String = str(b_target.get("target_company", "PCA"))
+	var b_id: String = str(b_target.get("bounty_id", ""))
+	var slab_v: CardInstance = CardInstance.create_new("w6_vip_slab", "gpr_010", "set_01_origins", "gold_etched", CardCondition.create_from_params(6301, 0.50, 0.50, 0.0, 0.0, 0.0))
+	GradingService.apply_grade_to_card(slab_v, card_db.get_grading_config(b_co))
+	career.inventory.register_new_card(slab_v, InventoryEntry.LOC_SLAB_VAULT, -1, 1)
+	career.start_convention("local_meetup", ["w6_vip_slab"], true)
+	var vip_blocked: Dictionary = career.fulfill_vip_bounty(b_id, "w6_vip_slab")
+	career.finish_convention(false)
+
+	var fake_hub_c: CardInstance = CardInstance.create_new("w6_hub_fake", "gpr_008", "set_01_origins", "holo_foil", fake_cond)
+	career.inventory.register_new_card(fake_hub_c, InventoryEntry.LOC_LISTED_FOR_SALE, -1, 1)
+	career.active_listings["w6_hub_fake"] = {"uid": "w6_hub_fake", "asking_price_usd": 10.0, "day_listed": 1}
+	career.buyer_offers = [{"offer_id": "off_hub_fake", "uid": "w6_hub_fake", "card_name": "Fake", "buyer_name": "B", "offered_usd": 10.0}]
+	var hub_disp: MerchantHubModal = MerchantHubModal.new()
+	root.add_child(hub_disp)
+	var sold_from_dispute: int = hub_disp.accept_all_offers()
+	var disp_color_ok: bool = hub_disp._feedback_label != null and hub_disp._feedback_label.get_theme_color("font_color") == UiPalette.BRICK
+	root.remove_child(hub_disp)
+	hub_disp.free()
+	_assert_true(
+		not bool(vip_blocked.get("ok", true)) and career.inventory.has_uid("w6_vip_slab")
+		and sold_from_dispute == 0 and disp_color_ok,
+		"Wave 6: VIP bounty bloquea slabs en vitrina activa y accept_all_offers excluye disputas de falsificación (color rojo)",
+		"vip_ok=%s sold=%d col=%s" % [str(vip_blocked.get("ok")), sold_from_dispute, str(disp_color_ok)]
+	)
+
+	# 6. ConventionService aplica vip_weight_mult: Gran Convención Nacional atrae más VIPs que Bazar Local
+	var defs_w6: Dictionary = card_db.get_cards_by_id_map()
+	var comps_w6: Dictionary = card_db.get_all_grading_companies()
+	var inv_vip: InventoryService = InventoryService.new()
+	var sc_uids_w6: Array[String] = []
+	for s_i: int in range(4):
+		var sc_c: CardInstance = CardInstance.create_new("w6_pca_%d" % s_i, "gpr_010", "set_01_origins", "gold_etched", CardCondition.create_from_params(6400 + s_i, 0.50, 0.50, 0.0, 0.0, 0.0))
+		GradingService.apply_grade_to_card(sc_c, card_db.get_grading_config("PCA"))
+		inv_vip.register_new_card(sc_c, InventoryEntry.LOC_SLAB_VAULT, -1, 1)
+		sc_uids_w6.append(sc_c.instance_uid)
+	var local_vips: int = 0
+	var nat_vips: int = 0
+	for d_v: int in range(1, 16):
+		var p_loc: PlayerProfile = PlayerProfile.create_default(card_db.get_career_config())
+		p_loc.cash_usd = 500.0
+		p_loc.reputation_points = 30
+		p_loc.current_day = d_v
+		var s_loc: Dictionary = ConventionService.start_session(p_loc, inv_vip, "local_meetup", sc_uids_w6, defs_w6, comps_w6, card_db.get_convention_config(), true).get("session", {}) as Dictionary
+		s_loc["current_turn"] = 0
+		var e_loc: Dictionary = ConventionService.generate_next_encounter(s_loc, inv_vip, defs_w6, comps_w6, set_cards_w6, card_db.get_market_config(), career.get_price_guide_config())
+		if str(e_loc.get("archetype_id", "")) == "vip_whale":
+			local_vips += 1
+		var p_nat: PlayerProfile = PlayerProfile.create_default(card_db.get_career_config())
+		p_nat.cash_usd = 500.0
+		p_nat.reputation_points = 30
+		p_nat.current_day = d_v
+		var s_nat: Dictionary = ConventionService.start_session(p_nat, inv_vip, "national_championship", sc_uids_w6, defs_w6, comps_w6, card_db.get_convention_config(), true).get("session", {}) as Dictionary
+		s_nat["current_turn"] = 0
+		var e_nat: Dictionary = ConventionService.generate_next_encounter(s_nat, inv_vip, defs_w6, comps_w6, set_cards_w6, card_db.get_market_config(), career.get_price_guide_config())
+		if str(e_nat.get("archetype_id", "")) == "vip_whale":
+			nat_vips += 1
+	_assert_true(
+		nat_vips > local_vips,
+		"Wave 6: vip_weight_mult activo en Convenciones (Nacional atrae más ballenas VIP que Bazar Local)",
+		"local=%d national=%d" % [local_vips, nat_vips]
+	)
+
+	# 7. DeskCardShowcase archiva definiciones ausentes, PackOpeningController aísla materiales de chispas y PauseSettingsModal avisa error al guardar
+	career.reset_career(false)
+	var sc_node: DeskCardShowcase = DeskCardShowcase.new()
+	root.add_child(sc_node)
+	var ghost_c: CardInstance = CardInstance.create_new("w6_ghost", "def_inexistente_w6", "set_01_origins", "standard", CardCondition.create_from_params(6501, 0.5, 0.5, 0.0, 0.0, 0.0))
+	career.inventory.register_new_card(ghost_c, InventoryEntry.LOC_PLAYMAT, 0, 1)
+	sc_node.restore_from_career()
+	var ghost_entry: InventoryEntry = career.inventory.get_entry("w6_ghost")
+	var ghost_stowed: bool = ghost_entry != null and ghost_entry.location != InventoryEntry.LOC_PLAYMAT
+	root.remove_child(sc_node)
+	sc_node.free()
+
+	PackOpeningController.clear_caches()
+	var po_spark: PackOpeningController = PackOpeningController.new()
+	root.add_child(po_spark)
+	po_spark._spawn_spark_burst(Vector3.ZERO, Color("#FF0000"), 6)
+	po_spark._spawn_spark_burst(Vector3.ZERO, Color("#00FF00"), 6)
+	var spark_isolated_ok: bool = false
+	var spark_nodes: Array[CPUParticles3D] = []
+	for ch: Node in po_spark.get_children():
+		if ch is CPUParticles3D:
+			spark_nodes.append(ch as CPUParticles3D)
+	if spark_nodes.size() >= 2:
+		var m0: StandardMaterial3D = spark_nodes[0].material_override as StandardMaterial3D
+		var m1: StandardMaterial3D = spark_nodes[1].material_override as StandardMaterial3D
+		spark_isolated_ok = m0 != null and m1 != null and m0 != m1 and m0.albedo_color.is_equal_approx(Color("#FF0000")) and m1.albedo_color.is_equal_approx(Color("#00FF00"))
+	root.remove_child(po_spark)
+	po_spark.free()
+
+	var pause_m: PauseSettingsModal = PauseSettingsModal.new()
+	root.add_child(pause_m)
+	var prev_prof: PlayerProfile = career.profile
+	career.profile = null
+	pause_m._on_save_now_pressed()
+	var save_err_lbl_ok: bool = pause_m._btn_save_now != null and pause_m._btn_save_now.text == "Error al Guardar"
+	career.profile = prev_prof
+	root.remove_child(pause_m)
+	pause_m.free()
+	await process_frame
+
+	_assert_true(
+		ghost_stowed and spark_isolated_ok and save_err_lbl_ok,
+		"Wave 6: DeskCardShowcase archiva fantasmas, chispas por color no se repintan y PauseSettingsModal muestra error al guardar",
+		"ghost=%s sparks=%s save_err=%s" % [str(ghost_stowed), str(spark_isolated_ok), str(save_err_lbl_ok)]
+	)
+	career.reset_career(false)

@@ -17,6 +17,7 @@ const MAX_SLOW_ROLL_PULL: float = 0.105
 
 static var _shared_spark_mesh: BoxMesh = null
 static var _shared_spark_mat: StandardMaterial3D = null
+static var _spark_mats: Dictionary = {}
 
 @export var card_showcase_path: NodePath = ^"../CardShowcase"
 
@@ -54,6 +55,7 @@ var _target_front_rot: Vector3 = Vector3.ZERO
 static func clear_caches() -> void:
 	_shared_spark_mesh = null
 	_shared_spark_mat = null
+	_spark_mats.clear()
 
 
 func _ready() -> void:
@@ -131,7 +133,10 @@ func start_pack_opening(custom_seed: int = -1, instant: bool = false) -> void:
 		if active_set_id != preview_set_id:
 			set_cards = _load_set_cards(card_db, active_set_id)
 			if set_cards.is_empty():
-				return
+				# El sobre ya se descontó: si el set activo no tiene definiciones (partida antigua), se abre
+				# con el pool de vista previa (ya validado) en vez de perderlo en silencio.
+				active_set_id = preview_set_id
+				set_cards = _load_set_cards(card_db, preview_set_id)
 
 	if _card_showcase != null:
 		_card_showcase.stow_all_to_collection()
@@ -756,8 +761,18 @@ func _spawn_spark_burst(world_pos: Vector3, spark_color: Color, base_amount: int
 		_shared_spark_mat.emission_energy_multiplier = 2.6
 		_shared_spark_mesh.material = _shared_spark_mat
 
-	_shared_spark_mat.albedo_color = spark_color
-	_shared_spark_mat.emission = spark_color
+	# Material por color (compartido entre ráfagas del mismo color): así una ráfaga nueva no repinta
+	# las partículas que siguen vivas de otra ráfaga con distinto color.
+	var mat_key: String = spark_color.to_html(false)
+	var spark_mat_v: Variant = _spark_mats.get(mat_key, null)
+	var spark_mat: StandardMaterial3D = spark_mat_v as StandardMaterial3D
+	if spark_mat == null:
+		spark_mat = StandardMaterial3D.new()
+		spark_mat.albedo_color = spark_color
+		spark_mat.emission_enabled = true
+		spark_mat.emission = spark_color
+		spark_mat.emission_energy_multiplier = 2.6
+		_spark_mats[mat_key] = spark_mat
 
 	var particles: CPUParticles3D = CPUParticles3D.new()
 	particles.one_shot = true
@@ -773,6 +788,7 @@ func _spawn_spark_burst(world_pos: Vector3, spark_color: Color, base_amount: int
 	particles.scale_amount_min = 0.004
 	particles.scale_amount_max = 0.009
 	particles.mesh = _shared_spark_mesh
+	particles.material_override = spark_mat
 
 	add_child(particles)
 	particles.global_position = world_pos

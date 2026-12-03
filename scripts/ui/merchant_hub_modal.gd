@@ -13,6 +13,8 @@ var _active_tab: String = "shop"
 var _sell_search_text: String = ""
 var _sell_kind_filter: String = "all"
 var _bounty_selected_uid_by_id: Dictionary = {}
+var _pending_open_tab: String = ""
+var _sell_rebuild_seq: int = 0
 
 var _header_stats_label: Label = null
 var _trend_label: Label = null
@@ -58,10 +60,20 @@ func _ready() -> void:
 
 
 func open_modal(preferred_tab: String = "") -> void:
-	if not preferred_tab.is_empty():
-		_active_tab = preferred_tab
+	var tab_wanted: String = preferred_tab if not preferred_tab.is_empty() else _pending_open_tab
+	_pending_open_tab = ""
+	if not tab_wanted.is_empty():
+		_active_tab = tab_wanted
 	visible = true
 	refresh_view()
+
+
+## Fija la pestaña con la que abrirá el modal la próxima vez, sin reconstruirlo (ni sonar) mientras está oculto.
+func preset_open_tab(tab_id: String) -> void:
+	if visible:
+		set_active_tab(tab_id)
+	else:
+		_pending_open_tab = tab_id
 
 
 func close_modal() -> void:
@@ -70,6 +82,7 @@ func close_modal() -> void:
 
 func reset_state() -> void:
 	_active_tab = "shop"
+	_pending_open_tab = ""
 	_sell_search_text = ""
 	_sell_kind_filter = "all"
 	_bounty_selected_uid_by_id.clear()
@@ -84,7 +97,8 @@ func reset_state() -> void:
 
 func set_active_tab(tab_id: String) -> void:
 	_active_tab = tab_id
-	_play_ui_tick()
+	if visible:
+		_play_ui_tick()
 	refresh_view()
 
 
@@ -94,7 +108,7 @@ func refresh_view() -> void:
 		return
 
 	var trend: Dictionary = career.get_daily_market_trend()
-	var hot_el: String = str(trend.get("hot_element", "fire")).to_upper()
+	var hot_el: String = HudStyle.translate_element_name(str(trend.get("hot_element", "fire"))).to_upper()
 	var hot_pct: int = roundi((float(trend.get("hot_bonus_mult", 1.12)) - 1.0) * 100.0)
 	var claimable_cnt: int = career.get_claimable_milestones_count()
 
@@ -115,7 +129,7 @@ func refresh_view() -> void:
 		_btn_tab_shop.set_pressed_no_signal(_active_tab == "shop")
 	if _btn_tab_sell != null:
 		_btn_tab_sell.set_pressed_no_signal(_active_tab == "sell")
-		_btn_tab_sell.text = "2. Vender y Ofertas (%d)" % career.buyer_offers.size()
+		_btn_tab_sell.text = "2. Vender y Ofertas (%d)" % career.buyer_offers.size() if career.buyer_offers.size() > 0 else "2. Vender y Ofertas"
 	if _btn_tab_hunt != null:
 		_btn_tab_hunt.set_pressed_no_signal(_active_tab == "hunt")
 	if _btn_tab_career != null:
@@ -200,13 +214,11 @@ func _build_ui() -> void:
 	_header_stats_label.add_theme_color_override("font_color", UiPalette.PAPER_DIM)
 	title_box.add_child(_header_stats_label)
 
+	# El cambio de día emite career_state_changed y DeskHUD refresca este modal si está visible: no se reconstruye dos veces.
 	var btn_day: Button = Button.new()
 	btn_day.text = "Avanzar Día →"
 	btn_day.custom_minimum_size = Vector2(138.0, 36.0)
-	btn_day.pressed.connect(func() -> void:
-		advance_day_requested.emit()
-		refresh_view()
-	)
+	btn_day.pressed.connect(func() -> void: advance_day_requested.emit())
 	header_row.add_child(btn_day)
 
 	var btn_close: Button = Button.new()
@@ -337,9 +349,7 @@ func _build_ui() -> void:
 	_sell_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_sell_search_edit.text_changed.connect(func(txt: String) -> void:
 		_sell_search_text = txt
-		var c_s: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
-		if c_s != null:
-			_rebuild_sell_and_offers(c_s)
+		_schedule_sell_rebuild()
 	)
 	sell_filter_row.add_child(_sell_search_edit)
 
@@ -672,6 +682,23 @@ func _rebuild_shop(career: CareerManager) -> void:
 		uvb.add_child(btn_u)
 
 
+## La búsqueda reconstruye toda la lista de venta y las ofertas: se difiere unos ms para no hacerlo en cada tecla.
+func _schedule_sell_rebuild() -> void:
+	if not visible:
+		return
+	_sell_rebuild_seq += 1
+	var my_seq: int = _sell_rebuild_seq
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return
+	await tree.create_timer(0.18).timeout
+	if my_seq != _sell_rebuild_seq or not is_inside_tree() or not is_visible_in_tree():
+		return
+	var career_s: CareerManager = get_node_or_null("/root/CareerData") as CareerManager
+	if career_s != null:
+		_rebuild_sell_and_offers(career_s)
+
+
 func _rebuild_sell_and_offers(career: CareerManager) -> void:
 	_clear_children(_owned_sell_vbox)
 	_clear_children(_offers_vbox)
@@ -746,7 +773,10 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 				btn_slv.pressed.connect(func() -> void:
 					var s_res: Dictionary = career.try_change_card_protection(card, "sleeved")
 					var ok_s: bool = bool(s_res.get("ok", false))
-					_set_feedback(str(s_res.get("reason", "Funda aplicada.")), UiPalette.MINT if ok_s else UiPalette.BRICK)
+					var msg_s: String = str(s_res.get("reason", ""))
+					if msg_s.is_empty():
+						msg_s = "Funda aplicada." if ok_s else "No se pudo aplicar la funda."
+					_set_feedback(msg_s, UiPalette.MINT if ok_s else UiPalette.BRICK)
 					if ok_s:
 						playmat_cards_mutated.emit()
 					refresh_view()
@@ -791,6 +821,12 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 					refresh_view()
 				)
 				act_row.add_child(b_scan)
+			elif career.is_card_in_active_convention(uid):
+				var tag_booth: Label = Label.new()
+				tag_booth.text = "En vitrina de Convención (cierra la mesa antes de publicar)"
+				tag_booth.add_theme_font_size_override("font_size", 13)
+				tag_booth.add_theme_color_override("font_color", UiPalette.LAMP)
+				act_row.add_child(tag_booth)
 			else:
 				var p95: float = snappedf(maxf(0.50, val_usd * 0.95), 0.01)
 				var p100: float = snappedf(maxf(0.50, val_usd), 0.01)
@@ -875,13 +911,18 @@ func _rebuild_sell_and_offers(career: CareerManager) -> void:
 			var off_entry: InventoryEntry = career.inventory.get_entry(str(off.get("uid", "")))
 			var app_px: float = career.get_known_app_price(off_entry.card) if (off_entry != null and off_entry.card != null) else -1.0
 
+			# Carta raw sin funda/toploader: el pago se reduce si llega dañada al comprador, así que no es un "recibes" garantizado.
+			var mail_risk_note: String = ""
+			if off_entry != null and off_entry.card != null and (not off_entry.card.is_graded) and off_entry.card.protection == "raw":
+				mail_risk_note = " · sin funda: -%d%% si llega dañada" % roundi(float(econ_cfg.get("raw_unprotected_sale_penalty", 0.15)) * 100.0)
+
 			var o_amt: Label = Label.new()
 			if app_px > 0.0:
 				var pct_vs_app: int = roundi(((off_usd / app_px) - 1.0) * 100.0)
-				o_amt.text = "$%.2f (%s%d%% vs %s) · recibes $%.2f" % [off_usd, "+" if pct_vs_app >= 0 else "", pct_vs_app, career.get_price_app_name(), net_usd]
+				o_amt.text = "$%.2f (%s%d%% vs %s) · recibes $%.2f%s" % [off_usd, "+" if pct_vs_app >= 0 else "", pct_vs_app, career.get_price_app_name(), net_usd, mail_risk_note]
 				o_amt.add_theme_color_override("font_color", UiPalette.MINT if pct_vs_app >= 0 else UiPalette.LAMP)
 			else:
-				o_amt.text = "$%.2f · recibes $%.2f" % [off_usd, net_usd]
+				o_amt.text = "$%.2f · recibes $%.2f%s" % [off_usd, net_usd, mail_risk_note]
 				o_amt.add_theme_color_override("font_color", UiPalette.PAPER)
 			o_amt.add_theme_font_size_override("font_size", 15)
 			top_o.add_child(o_amt)
@@ -1024,6 +1065,8 @@ func _on_list_pressed(uid: String, price: float) -> void:
 		return
 	if career.list_card_for_sale(uid, price):
 		_set_feedback("Publicada en línea a $%.2f. Revisa las ofertas a la derecha o avanza un día." % price, UiPalette.SKY)
+	else:
+		_set_feedback("No se pudo publicar: la carta está en tu vitrina de Convención o está bloqueada (favorita, venta o gradeo).", UiPalette.BRICK)
 	refresh_view()
 
 
@@ -1041,7 +1084,10 @@ func _on_accept_offer_pressed(offer_id: String) -> void:
 	if career == null:
 		return
 	var res: Dictionary = career.accept_buyer_offer(offer_id)
-	_set_feedback(str(res.get("reason", "")), UiPalette.MINT if bool(res.get("ok", false)) else UiPalette.BRICK)
+	# Una disputa de autenticidad devuelve ok=true pero paga $0 y resta reputación: nunca se muestra en verde.
+	var is_dispute: bool = bool(res.get("counterfeit_dispute", false))
+	var col_offer: Color = UiPalette.MINT if (bool(res.get("ok", false)) and not is_dispute) else UiPalette.BRICK
+	_set_feedback(str(res.get("reason", "")), col_offer)
 	refresh_view()
 
 
@@ -1084,14 +1130,23 @@ func accept_all_offers() -> int:
 	for off: Dictionary in career.buyer_offers:
 		ids.append(str(off.get("offer_id", "")))
 	var sold_cnt: int = 0
+	var dispute_cnt: int = 0
 	var total_usd: float = 0.0
 	for oid: String in ids:
 		var res: Dictionary = career.accept_buyer_offer(oid)
-		if bool(res.get("ok", false)):
-			sold_cnt += 1
-			total_usd = snappedf(total_usd + float(res.get("payout_usd", 0.0)), 0.01)
-	if sold_cnt > 0:
-		_set_feedback("¡%d ventas completadas! Cobraste +$%.2f en total." % [sold_cnt, total_usd], UiPalette.MINT)
+		if not bool(res.get("ok", false)):
+			continue
+		if bool(res.get("counterfeit_dispute", false)):
+			dispute_cnt += 1 # $0 pagados y -4 Reputación: no cuenta como venta
+			continue
+		sold_cnt += 1
+		total_usd = snappedf(total_usd + float(res.get("payout_usd", 0.0)), 0.01)
+	if sold_cnt > 0 or dispute_cnt > 0:
+		var msg_all: String = "¡%d ventas completadas! Cobraste +$%.2f en total." % [sold_cnt, total_usd] if sold_cnt > 0 else ""
+		if dispute_cnt > 0:
+			var dispute_note: String = "⚠ %d disputa%s de autenticidad: $0 pagado y -4 Reputación cada una." % [dispute_cnt, "" if dispute_cnt == 1 else "s"]
+			msg_all = (msg_all + "  " if not msg_all.is_empty() else "") + dispute_note
+		_set_feedback(msg_all, UiPalette.BRICK if dispute_cnt > 0 else UiPalette.MINT)
 	refresh_view()
 	return sold_cnt
 
@@ -1321,7 +1376,11 @@ func _rebuild_vip_and_auctions(career: CareerManager) -> void:
 		vb.add_child(d_lbl)
 
 		if not done:
-			var matches: Array[InventoryEntry] = BountyAuctionService.find_matching_slabs_for_bounty(b, career.inventory, defs_map, false)
+			var raw_matches: Array[InventoryEntry] = BountyAuctionService.find_matching_slabs_for_bounty(b, career.inventory, defs_map, false)
+			var matches: Array[InventoryEntry] = []
+			for m_e: InventoryEntry in raw_matches:
+				if m_e != null and not career.is_card_in_active_convention(m_e.get_uid()):
+					matches.append(m_e)
 			matches.sort_custom(func(a: InventoryEntry, b_e: InventoryEntry) -> bool:
 				return career.estimate_entry_value(a) < career.estimate_entry_value(b_e)
 			)
@@ -1485,8 +1544,10 @@ func _count_fulfillable_bounties(career: CareerManager) -> int:
 	for b: Dictionary in career.active_bounties:
 		if bool(b.get("fulfilled", false)):
 			continue
-		if not BountyAuctionService.find_matching_slabs_for_bounty(b, career.inventory, defs_map, false).is_empty():
-			cnt += 1
+		for m_c: InventoryEntry in BountyAuctionService.find_matching_slabs_for_bounty(b, career.inventory, defs_map, false):
+			if m_c != null and not career.is_card_in_active_convention(m_c.get_uid()):
+				cnt += 1
+				break
 	return cnt
 
 

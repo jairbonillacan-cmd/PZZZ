@@ -1272,9 +1272,14 @@ func _on_inline_protect_pressed(target_prot: String) -> void:
 	if entry == null or entry.card == null:
 		return
 	var res: Dictionary = career.try_change_card_protection(entry.card, target_prot)
-	if bool(res.get("ok", false)):
+	var ok_p: bool = bool(res.get("ok", false))
+	if ok_p:
 		playmat_cards_mutated.emit()
-	bulk_action_feedback.emit(str(res.get("reason", "Protección actualizada.")), bool(res.get("ok", false)))
+	# El servicio devuelve reason="" al éxito: se sustituye para que el aviso nunca salga vacío.
+	var msg_p: String = str(res.get("reason", ""))
+	if msg_p.is_empty():
+		msg_p = (("Toploader puesto." if target_prot == "toploader" else "Funda aplicada.") if ok_p else "No se pudo cambiar la protección.")
+	bulk_action_feedback.emit(msg_p, ok_p)
 	refresh_view()
 
 

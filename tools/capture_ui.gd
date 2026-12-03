@@ -112,7 +112,7 @@ func _initialize() -> void:
 		func() -> void:
 			var binder: CollectionBinderModal = _hud.get_node_or_null("CollectionBinderModal") as CollectionBinderModal
 			if binder != null:
-				binder.call("_on_tab_selected", "set_dex")
+				binder._on_tab_selected("set_dex")
 			_wait(60),
 		func() -> void: _shot("07b_set_dex"),
 		func() -> void:

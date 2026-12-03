@@ -233,7 +233,8 @@
         "nm_mt_plus_8_5": 840,
         "nm_mt_8": 790,
         "nm_plus_7_5": 740,
-        "nm_7": 690
+        "nm_7": 690,
+        "ex_mt_6": 590
       },
       "strictness": {
         "corner_wear_slope": 11.2,
